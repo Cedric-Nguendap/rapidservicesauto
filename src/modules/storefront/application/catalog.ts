@@ -49,10 +49,13 @@ export interface ListingQuery {
   page: number;
   pageSize?: number;
   featured?: boolean;
+  /** Uniquement les articles dont le prix final est inférieur au prix de base. */
+  onSale?: boolean;
 }
 
-export async function searchCatalog({ q, categoryId, vehicle, filters, sort, page, pageSize = 24, featured }: ListingQuery) {
+export async function searchCatalog({ q, categoryId, vehicle, filters, sort, page, pageSize = 24, featured, onSale }: ListingQuery) {
   const where: SQL[] = [eq(products.status, 'published'), firstVariant];
+  if (onSale) where.push(sql`${variantOffers.finalPrice} < ${variantOffers.listPrice}`);
   if (categoryId) where.push(sql`${products.categoryId} in (select id from categories where path @> array[${categoryId}]::uuid[] and is_active)`);
   if (featured) where.push(eq(products.isFeatured, true));
   const tsquery = q ? toPrefixQuery(q) : null;
@@ -148,7 +151,7 @@ export async function getProductPage(slug: string, vehicle: VehicleSelection | n
   const [variants, images, oem, compat, trail] = await Promise.all([
     db.select({
       id: productVariants.id, sku: productVariants.sku, label: productVariants.label, availability: productVariants.availability, leadTimeDays: productVariants.leadTimeDays,
-      threshold: productVariants.lowStockThreshold, listPrice: variantOffers.listPrice, finalPrice: variantOffers.finalPrice, available: variantOffers.available,
+      threshold: productVariants.lowStockThreshold, weightG: productVariants.weightG, listPrice: variantOffers.listPrice, finalPrice: variantOffers.finalPrice, available: variantOffers.available,
       saleEndsAt: productVariants.saleEndsAt, salePrice: productVariants.salePrice, bucket: bucketSql,
     }).from(productVariants).innerJoin(variantOffers, eq(variantOffers.variantId, productVariants.id))
       .where(and(eq(productVariants.productId, id), isNull(productVariants.archivedAt))).orderBy(asc(productVariants.position)),
@@ -162,7 +165,7 @@ export async function getProductPage(slug: string, vehicle: VehicleSelection | n
       .leftJoin(vehicleModels, eq(vehicleModels.id, productCompatibilities.modelId)).leftJoin(vehicleEngines, eq(vehicleEngines.id, productCompatibilities.engineId))
       .where(eq(productCompatibilities.productId, id)).orderBy(asc(vehicleMakes.name), asc(vehicleModels.name)),
     db.select({ id: categories.id, name: categories.name, slug: categories.slug }).from(categories)
-      .where(sql`${categories.id} = any((select path from categories where id = ${product.product.categoryId}))`).orderBy(sql`array_length(${categories.path}, 1)`),
+      .where(sql`${categories.id} in (select unnest(path) from categories where id = ${product.product.categoryId})`).orderBy(sql`array_length(${categories.path}, 1)`),
   ]);
   if (!variants.length) return null;
   const related = await db.select({ id: productRelations.relatedId }).from(productRelations)

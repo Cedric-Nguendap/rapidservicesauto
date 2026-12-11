@@ -12,12 +12,16 @@ export const f = {
   optEmail: () =>
     z.email({ error: 'Adresse e-mail incomplète, par ex. nom@gmail.com' }).max(200).toLowerCase().optional()
       .transform((v) => v ?? null),
-  bool: () => z.any().transform((v) => v === true || v === 'on' || v === 'true' || v === '1'),
+  /** Case à cocher : une case décochée est absente du formulaire et vaut `false`. */
+  bool: () => z.any().optional().transform((v) => v === true || v === 'on' || v === 'true' || v === '1'),
   int: (min = 0, max = 1_000_000_000) =>
     z.coerce.number({ error: 'Nombre entier attendu' }).int('Nombre entier attendu').min(min).max(max),
+  /** Champ absent ou vide → `null` (la conversion numérique de Zod transformerait `undefined` en NaN). */
   optInt: (min = 0, max = 1_000_000_000) =>
-    z.coerce.number({ error: 'Nombre entier attendu' }).int().min(min).max(max).optional()
-      .transform((v) => v ?? null),
+    z.preprocess(
+      (v) => (v === undefined || v === null || v === '' ? undefined : v),
+      z.coerce.number({ error: 'Nombre entier attendu' }).int('Nombre entier attendu').min(min).max(max).optional(),
+    ).transform((v) => v ?? null),
   /** Montant en FCFA saisi avec ou sans espaces : « 26 100 ». */
   amount: () =>
     z.string({ error: 'Montant obligatoire' }).transform((v) => v.replace(/[\s  ]/g, ''))

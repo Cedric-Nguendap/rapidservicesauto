@@ -3,7 +3,7 @@ import type { Route } from 'next';
 import type { ComponentProps } from 'react';
 import { cn } from './cn';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'neutral' | 'white' | 'danger' | 'link';
+export type ButtonVariant = 'primary' | 'secondary' | 'dark' | 'outline' | 'neutral' | 'white' | 'danger' | 'link';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const base =
@@ -13,6 +13,7 @@ const base =
 const variants: Record<ButtonVariant, string> = {
   primary: 'bg-orange-500 text-blue-900 hover:bg-orange-600 hover:text-blue-900 focus-visible:outline-blue-900',
   secondary: 'bg-blue-600 text-white hover:bg-blue-700 hover:text-white',
+  dark: 'bg-blue-900 text-white hover:bg-blue-700 hover:text-white',
   outline: 'border-2 border-blue-600 bg-white text-blue-600 hover:bg-blue-100',
   neutral: 'border border-steel-300 bg-white text-steel-900 hover:bg-steel-50 font-sans normal-case font-semibold tracking-normal',
   white: 'bg-white text-blue-900 hover:bg-blue-100',
