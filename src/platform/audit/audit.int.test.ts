@@ -37,9 +37,9 @@ describe('journal d’audit (base réelle)', () => {
 
     await expect(
       db.update(auditLogs).set({ action: 'falsifié' }).where(eq(auditLogs.entityId, 'audit-2')),
-    ).rejects.toThrow(/ajout seul/);
-    await expect(db.delete(auditLogs).where(eq(auditLogs.entityId, 'audit-2'))).rejects.toThrow(/ajout seul/);
-    await expect(db.execute(sql`truncate table audit_logs`)).rejects.toThrow(/ajout seul/);
+    ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/ajout seul/) } });
+    await expect(db.delete(auditLogs).where(eq(auditLogs.entityId, 'audit-2'))).rejects.toMatchObject({ cause: { message: expect.stringMatching(/ajout seul/) } });
+    await expect(db.execute(sql`truncate table audit_logs`)).rejects.toMatchObject({ cause: { message: expect.stringMatching(/ajout seul/) } });
   });
 
   it('disparaît avec la transaction de l’opération auditée en cas d’échec', async () => {

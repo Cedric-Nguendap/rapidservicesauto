@@ -2,9 +2,9 @@ import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 const alias = {
-  '@': path.resolve(__dirname, 'src'),
+  '@': path.resolve(import.meta.dirname, 'src'),
   // `server-only` lève une erreur hors de Next.js : neutralisé dans les tests.
-  'server-only': path.resolve(__dirname, 'src/platform/server-only-noop.ts'),
+  'server-only': path.resolve(import.meta.dirname, 'src/platform/server-only-noop.ts'),
 };
 
 export default defineConfig({

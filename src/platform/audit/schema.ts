@@ -5,7 +5,7 @@ export const auditActorType = pgEnum('audit_actor_type', ['user', 'system', 'web
 /**
  * Journal d'audit des opérations sensibles (§21, §23-10).
  * Table en ajout seul : un trigger PostgreSQL refuse toute modification ou suppression
- * (migration 0001_platform_guards).
+ * (migration 0002_platform_guards).
  */
 export const auditLogs = pgTable(
   'audit_logs',
