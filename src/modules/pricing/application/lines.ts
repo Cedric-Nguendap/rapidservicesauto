@@ -23,7 +23,7 @@ export async function priceLines(items: { variantId: string; quantity: number }[
       variantId: productVariants.id, productId: products.id, slug: products.slug, name: products.name, label: productVariants.label, sku: productVariants.sku,
       weightG: productVariants.weightG, availability: productVariants.availability, status: products.status, archivedAt: productVariants.archivedAt,
       listPrice: variantOffers.listPrice, unitPrice: variantOffers.finalPrice, available: variantOffers.available,
-      imageKey: sql<string | null>`(select m.object_key from product_images i join media_assets m on m.id = i.media_id where i.product_id = ${products.id} order by i.position limit 1)`,
+      imageKey: sql<string | null>`(select m.object_key from product_images i join media_assets m on m.id = i.media_id where i.product_id = "products"."id" order by i.position limit 1)`,
     })
     .from(productVariants)
     .innerJoin(products, eq(products.id, productVariants.productId))

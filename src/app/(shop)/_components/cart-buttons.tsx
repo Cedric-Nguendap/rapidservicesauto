@@ -1,12 +1,28 @@
 'use client';
 
 import { useState } from 'react';
-import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { Heart, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { type ButtonVariant } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { toast } from '@/ui/toast';
-import { addToCartAction, backInStockAction, updateCartLineAction } from '../actions';
+import { addToCartAction, backInStockAction, toggleFavoriteAction, updateCartLineAction } from '../actions';
+
+/** Favori : pour un visiteur, l'action renvoie vers la connexion puis revient sur la page. */
+export function FavoriteButton({ productId, active, returnTo, withLabel = false }: { productId: string; active: boolean; returnTo: string; withLabel?: boolean }) {
+  return (
+    <ActionForm action={toggleFavoriteAction} success="toast" className="contents">
+      <input type="hidden" name="productId" value={productId} />
+      <input type="hidden" name="suite" value={returnTo} />
+      <button type="submit" aria-pressed={active} aria-label={withLabel ? undefined : active ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+        className={cn('flex min-h-12 min-w-12 flex-none items-center justify-center gap-2 rounded-sm border px-3 text-sm font-semibold',
+          active ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-steel-300 bg-white text-blue-900 hover:bg-steel-50')}>
+        <Heart size={20} strokeWidth={1.75} fill={active ? 'currentColor' : 'none'} aria-hidden="true" />
+        {withLabel && (active ? 'Retirer des favoris' : 'Ajouter aux favoris')}
+      </button>
+    </ActionForm>
+  );
+}
 
 const added = (message?: string) => toast(message ?? 'Article ajouté au panier.', { href: '/panier', label: 'Voir le panier' });
 

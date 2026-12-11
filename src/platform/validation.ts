@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseLocalDateTime } from './time';
 
 z.config(z.locales.fr());
 
@@ -32,6 +33,18 @@ export const f = {
       .transform((v) => (v === undefined ? null : BigInt(v))),
   decimal: () => z.string().trim().regex(/^\d{1,8}([.,]\d{1,2})?$/, 'Quantité invalide').transform((v) => v.replace(',', '.')),
   optDate: () => z.coerce.date().optional().transform((v) => v ?? null),
+  /** Date et heure saisies à l'heure de Libreville (champ `datetime-local` ou `date`). */
+  dateTime: () => z.string({ error: 'Date obligatoire' }).transform((v, ctx) => {
+    const date = parseLocalDateTime(v);
+    if (!date) ctx.addIssue({ code: 'custom', message: 'Date invalide' });
+    return date ?? new Date(0);
+  }),
+  optDateTime: () => z.string().optional().transform((v, ctx) => {
+    if (!v) return null;
+    const date = parseLocalDateTime(v);
+    if (!date) ctx.addIssue({ code: 'custom', message: 'Date invalide' });
+    return date;
+  }),
   phone: () => z.string({ error: 'Téléphone obligatoire' }).transform((v, ctx) => {
     const phone = normalizePhone(v);
     if (!phone) {

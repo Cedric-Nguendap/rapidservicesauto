@@ -1,0 +1,45 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { archiveAddress, archiveCustomerVehicle, getOrCreateCustomerForUser, saveAddress, saveCustomerVehicle } from '@/modules/customers';
+import { requireActionUser } from '@/modules/identity/session';
+import { parseForm, runAction, type ActionState } from '@/platform/http/action';
+import { f } from '@/platform/validation';
+import { addressSchema, vehicleSchema } from '@/app/_shared/schemas';
+
+const myCustomerId = async () => (await getOrCreateCustomerForUser(await requireActionUser())).id;
+const done = (message: string) => {
+  revalidatePath('/compte', 'layout');
+  return message;
+};
+
+export async function saveMyAddressAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { id, ...input } = parseForm(addressSchema, form);
+    await saveAddress(await myCustomerId(), id, input);
+    return done('Adresse enregistrée.');
+  });
+}
+
+export async function archiveMyAddressAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    await archiveAddress(await myCustomerId(), parseForm(z.object({ id: f.id() }), form).id);
+    return done('Adresse supprimée.');
+  });
+}
+
+export async function saveMyVehicleAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { id, ...input } = parseForm(vehicleSchema, form);
+    await saveCustomerVehicle(await myCustomerId(), id, input);
+    return done('Véhicule enregistré.');
+  });
+}
+
+export async function archiveMyVehicleAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    await archiveCustomerVehicle(await myCustomerId(), parseForm(z.object({ id: f.id() }), form).id);
+    return done('Véhicule retiré.');
+  });
+}

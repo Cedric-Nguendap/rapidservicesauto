@@ -18,4 +18,5 @@ export * from '@/modules/pricing/infra/schema';
 export * from '@/modules/sales/infra/schema';
 export * from '@/modules/content/infra/schema';
 export * from '@/modules/requests/infra/schema';
+export * from '@/modules/engagement/infra/schema';
 export * from '@/modules/notifications/infra/schema';

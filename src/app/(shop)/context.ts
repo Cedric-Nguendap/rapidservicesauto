@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { getOrCreateCustomerForUser } from '@/modules/customers';
-import { getSessionUser } from '@/modules/identity/session';
+import { getSessionUser, requireUser } from '@/modules/identity/session';
 import { mergeGuestCart, type CartOwner } from '@/modules/sales';
 import { describeVehicle, listEngines, listMakes, listModels, listYears, type DescribedVehicle } from '@/modules/vehicles';
 import { getEnv } from '@/platform/config/env';
@@ -42,6 +42,13 @@ export const getCartOwner = cache(async (): Promise<CartOwner> => {
   if (token) await mergeGuestCart(token, customer.id);
   return { customerId: customer.id, token: null };
 });
+
+/** Espace client : compte connecté et sa fiche client. */
+export async function requireCustomer(returnTo: string) {
+  const user = await requireUser(returnTo);
+  const customer = await getOrCreateCustomerForUser(user);
+  return { user, customer };
+}
 
 export interface Option { value: string; label: string }
 export interface SelectorData { makeId: string; modelId: string; year: number | null; engineId: string | null; models: Option[]; years: number[]; engines: Option[] }

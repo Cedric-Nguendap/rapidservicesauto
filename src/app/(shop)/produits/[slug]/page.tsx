@@ -4,13 +4,14 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { ChevronRight, CircleAlert, CircleX, MessageCircle, ShieldCheck, Store, Truck } from 'lucide-react';
 import { listFooterPages } from '@/modules/content';
+import { favoriteSet } from '@/modules/engagement';
 import { getProductPage } from '@/modules/storefront';
 import { getEnv } from '@/platform/config/env';
 import { cleanHtml } from '@/platform/html';
 import { ButtonLink } from '@/ui/button';
 import { Breadcrumbs, Details, fcfa, formatDate, Pill, Price, Tag } from '@/ui/display';
-import { getShopInfo, getVehicle, whatsappHref } from '../../context';
-import { BackInStockForm, BuyBox } from '../../_components/cart-buttons';
+import { getCartOwner, getShopInfo, getVehicle, whatsappHref } from '../../context';
+import { BackInStockForm, BuyBox, FavoriteButton } from '../../_components/cart-buttons';
 import { AXLE_LABELS, CONDITION_LABELS } from '../../_components/labels';
 import { first, type SearchParams } from '../../_components/listing-params';
 import { MiniProductCard } from '../../_components/product-card';
@@ -36,6 +37,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   if (!product) notFound();
   const variant = product.variants.find((v) => v.sku === first(sp.variante)) ?? product.variants[0]!;
   const path = `/produits/${slug}`;
+  const isFavorite = (await favoriteSet((await getCartOwner()).customerId, [product.id])).has(product.id);
   const saving = variant.listPrice - variant.finalPrice;
   const promoEnd = saving > 0n && variant.salePrice !== null && variant.finalPrice === variant.salePrice ? variant.saleEndsAt : null;
   const absolute = (url: string) => (url.startsWith('/') ? `${getEnv().APP_URL}${url}` : url);
@@ -123,9 +125,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
           <StockStatus bucket={variant.bucket} available={variant.available} lowStock={variant.lowStock} leadTimeDays={variant.leadTimeDays} className="text-base"
             suffix={info.pickup ? '· disponible au retrait après confirmation' : undefined} />
 
-          {variant.bucket === 'out'
-            ? <div id="alerte" className="rounded-sm border border-steel-200 p-4"><BackInStockForm variantId={variant.id} /></div>
-            : <BuyBox key={variant.id} variantId={variant.id} max={variant.available} onOrder={variant.bucket === 'order'} />}
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              {variant.bucket === 'out'
+                ? <div id="alerte" className="rounded-sm border border-steel-200 p-4"><BackInStockForm variantId={variant.id} /></div>
+                : <BuyBox key={variant.id} variantId={variant.id} max={variant.available} onOrder={variant.bucket === 'order'} />}
+            </div>
+            <FavoriteButton productId={product.id} active={isFavorite} returnTo={path} />
+          </div>
 
           {(info.pickup || info.delivery || info.paymentLabels.length > 0) && (
             <div className="rounded-sm border border-steel-200">

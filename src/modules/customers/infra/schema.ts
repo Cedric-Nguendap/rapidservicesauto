@@ -1,4 +1,6 @@
-import { bigint, boolean, index, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { bigint, boolean, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { fuelType, vehicleEngines, vehicleMakes, vehicleModels } from '@/modules/vehicles/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
 
@@ -26,6 +28,55 @@ export const customers = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index('customers_phone_idx').on(t.phone), index('customers_email_idx').on(t.email), index('customers_name_idx').on(t.name)],
+);
+
+/** Adresses de livraison. Repère et quartier sont essentiels au Gabon, la rue est souvent absente. */
+export const addresses = pgTable(
+  'addresses',
+  {
+    id: id(),
+    customerId: uuid().notNull().references(() => customers.id),
+    label: text(),
+    recipientName: text().notNull(),
+    phone: text().notNull(),
+    city: text().notNull(),
+    district: text(),
+    landmark: text(),
+    street: text(),
+    additionalInfo: text(),
+    isDefault: boolean().notNull().default(false),
+    archivedAt: at(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('addresses_customer_idx').on(t.customerId)],
+);
+
+/** Véhicules du client : rattachés au référentiel si possible, sinon saisis librement. */
+export const customerVehicles = pgTable(
+  'customer_vehicles',
+  {
+    id: id(),
+    customerId: uuid().notNull().references(() => customers.id),
+    makeId: uuid().references(() => vehicleMakes.id),
+    modelId: uuid().references(() => vehicleModels.id),
+    engineId: uuid().references(() => vehicleEngines.id),
+    makeText: text(),
+    modelText: text(),
+    year: integer(),
+    fuel: fuelType(),
+    registrationPlate: text(),
+    vin: text(),
+    nickname: text(),
+    mileage: integer(),
+    archivedAt: at(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('customer_vehicles_customer_idx').on(t.customerId),
+    uniqueIndex('customer_vehicles_plate_uq').on(t.customerId, t.registrationPlate).where(sql`${t.archivedAt} is null and ${t.registrationPlate} is not null`),
+  ],
 );
 
 export const consentPurpose = pgEnum('consent_purpose', ['terms', 'privacy', 'marketing_email', 'marketing_sms']);

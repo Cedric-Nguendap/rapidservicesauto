@@ -1,0 +1,45 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
+import { Car, Heart, MapPin, ShieldCheck } from 'lucide-react';
+import { signOutAction } from '@/app/(auth)/actions';
+import { listAddresses, listCustomerVehicles } from '@/modules/customers';
+import { listFavoriteProductIds } from '@/modules/engagement';
+import { Alert, Card, Details } from '@/ui/display';
+import { requireCustomer } from '../context';
+
+export const metadata: Metadata = { title: 'Mon compte', robots: { index: false } };
+
+export default async function AccountPage() {
+  const { user, customer } = await requireCustomer('/compte');
+  const [vehicles, addressList, favorites] = await Promise.all([listCustomerVehicles(customer.id), listAddresses(customer.id), listFavoriteProductIds(customer.id)]);
+  const tiles = [
+    { href: '/compte/vehicules', icon: Car, label: 'Mes véhicules', value: vehicles.length },
+    { href: '/compte/adresses', icon: MapPin, label: 'Adresses', value: addressList.length },
+    { href: '/compte/favoris', icon: Heart, label: 'Favoris', value: favorites.length },
+  ];
+  return (
+    <>
+      <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Bonjour {user.name.split(' ')[0]}</h1>
+      {!user.phoneVerified && user.phone && (
+        <Alert tone="warning" title="Téléphone à confirmer">Confirmez votre numéro pour recevoir les codes de retrait et le suivi par SMS. <Link href="/verification">Confirmer</Link></Alert>
+      )}
+      <ul className="grid gap-3 sm:grid-cols-3">
+        {tiles.map(({ href, icon: Icon, label, value }) => (
+          <li key={href}>
+            <Link href={href as Route} className="flex items-center gap-4 rounded-sm border border-steel-200 bg-white p-5 text-steel-900 no-underline hover:border-blue-600 hover:shadow-md">
+              <Icon size={28} strokeWidth={1.75} className="text-blue-600" aria-hidden="true" />
+              <span className="flex flex-col"><span className="font-display text-3xl leading-none font-bold">{value}</span><span className="text-sm text-steel-700">{label}</span></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Card title="Mes informations">
+        <Details items={[['Nom', user.name], ['E-mail', user.email.endsWith('.invalid') ? null : user.email], ['Téléphone', user.phone]]} />
+        <p className="text-sm text-steel-500">Pour modifier ces informations, contactez-nous : la vérification de votre identité est nécessaire.</p>
+      </Card>
+      <Link href="/compte/securite" className="flex items-center gap-2 text-sm"><ShieldCheck size={16} aria-hidden="true" />Mot de passe et double authentification</Link>
+      <form action={signOutAction} className="lg:hidden"><button className="min-h-11 text-sm text-steel-700 underline">Se déconnecter</button></form>
+    </>
+  );
+}

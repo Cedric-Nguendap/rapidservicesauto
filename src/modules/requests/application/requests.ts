@@ -58,7 +58,7 @@ export async function listRequests(actor: Actor, { status, type, q, page = 1, pa
     db.select({
       id: customerRequests.id, number: customerRequests.number, type: customerRequests.type, status: customerRequests.status, name: customerRequests.name,
       phone: customerRequests.phone, subject: customerRequests.subject, reference: customerRequests.reference, createdAt: customerRequests.createdAt, assignee: users.name,
-      photos: sql<number>`(select count(*)::int from customer_request_photos p where p.request_id = ${customerRequests.id})`,
+      photos: sql<number>`(select count(*)::int from customer_request_photos p where p.request_id = "customer_requests"."id")`,
     }).from(customerRequests).leftJoin(users, eq(users.id, customerRequests.assignedTo)).where(where)
       .orderBy(desc(customerRequests.createdAt)).limit(pageSize).offset((page - 1) * pageSize),
     db.select({ n: count() }).from(customerRequests).where(where),

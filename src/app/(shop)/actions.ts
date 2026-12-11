@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { safeReturnTo } from '@/modules/identity/session';
+import { toggleFavorite } from '@/modules/engagement';
 import { subscribeBackInStock } from '@/modules/inventory';
 import { submitRequest } from '@/modules/requests';
 import { getProductPage } from '@/modules/storefront';
@@ -103,6 +104,17 @@ export async function clearVehicleAction(_: ActionState, form: FormData): Promis
     revalidatePath('/', 'layout');
     const suite = form.get('suite');
     redirect(safeReturnTo(typeof suite === 'string' ? suite : undefined, '/vehicule'));
+  });
+}
+
+export async function toggleFavoriteAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({ productId: f.id(), suite: f.optText(300) }), form);
+    const { customerId } = await getCartOwner();
+    if (!customerId) redirect(`/connexion?suite=${encodeURIComponent(safeReturnTo(input.suite ?? undefined, '/'))}`);
+    const active = await toggleFavorite(customerId, input.productId);
+    revalidatePath('/', 'layout');
+    return { message: active ? 'Ajouté à vos favoris.' : 'Retiré de vos favoris.', data: { active } };
   });
 }
 

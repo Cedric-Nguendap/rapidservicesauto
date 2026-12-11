@@ -57,6 +57,13 @@
       "when": 1797023294210,
       "tag": "0007_content_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797024297378,
+      "tag": "0008_customers_engagement",
+      "breakpoints": true
     }
   ]
 }

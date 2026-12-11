@@ -138,7 +138,7 @@ const listImages = async (productId: string) => {
 
 export async function addProductImages(actor: Actor, productId: string, files: File[]) {
   requirePermission(actor, 'catalog.manage');
-  const [product] = await getDb().select({ name: products.name, n: sql<number>`(select coalesce(max(position), -1) + 1 from product_images where product_id = ${products.id})::int` }).from(products).where(eq(products.id, productId));
+  const [product] = await getDb().select({ name: products.name, n: sql<number>`(select coalesce(max(position), -1) + 1 from product_images where product_id = "products"."id")::int` }).from(products).where(eq(products.id, productId));
   if (!product) throw new AppError('NOT_FOUND', 'Produit introuvable.');
   for (const [i, file] of files.entries()) {
     const media = await storeImage(file, 'produits', actor.userId);
@@ -178,10 +178,10 @@ export async function listProducts(
   const [rows, [total]] = await Promise.all([
     db.select({
       id: products.id, name: products.name, slug: products.slug, status: products.status, category: categories.name, brand: productBrands.name, updatedAt: products.updatedAt,
-      sku: sql<string>`(select string_agg(v.sku, ', ' order by v.position) from product_variants v where v.product_id = ${products.id} and v.archived_at is null)`,
-      minPrice: sql<string | null>`(select min(o.final_price)::text from variant_offers o where o.product_id = ${products.id})`,
-      available: sql<number>`(select coalesce(sum(o.available), 0)::int from variant_offers o where o.product_id = ${products.id})`,
-      imageKey: sql<string | null>`(select m.object_key from product_images i join media_assets m on m.id = i.media_id where i.product_id = ${products.id} order by i.position limit 1)`,
+      sku: sql<string>`(select string_agg(v.sku, ', ' order by v.position) from product_variants v where v.product_id = "products"."id" and v.archived_at is null)`,
+      minPrice: sql<string | null>`(select min(o.final_price)::text from variant_offers o where o.product_id = "products"."id")`,
+      available: sql<number>`(select coalesce(sum(o.available), 0)::int from variant_offers o where o.product_id = "products"."id")`,
+      imageKey: sql<string | null>`(select m.object_key from product_images i join media_assets m on m.id = i.media_id where i.product_id = "products"."id" order by i.position limit 1)`,
     })
       .from(products).innerJoin(categories, eq(categories.id, products.categoryId)).leftJoin(productBrands, eq(productBrands.id, products.brandId))
       .where(and(...where)).orderBy(desc(products.updatedAt)).limit(pageSize).offset((page - 1) * pageSize),

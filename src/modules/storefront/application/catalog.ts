@@ -101,9 +101,9 @@ export async function getProductCards(ids: string[], vehicle: VehicleSelection |
       sku: productVariants.sku, variantId: productVariants.id, threshold: productVariants.lowStockThreshold, leadTimeDays: productVariants.leadTimeDays,
       listPrice: variantOffers.listPrice, finalPrice: variantOffers.finalPrice, available: variantOffers.available, bucket: bucketSql,
       compat: sql<Compat>`${compatSql(vehicle)}`,
-      oem: sql<string | null>`(select o.number from product_oem_references o where o.product_id = ${products.id} order by o.number limit 1)`,
-      imageKey: sql<string | null>`(select m.object_key from product_images i join media_assets m on m.id = i.media_id where i.product_id = ${products.id} order by i.position limit 1)`,
-      variantCount: sql<number>`(select count(*)::int from product_variants v where v.product_id = ${products.id} and v.archived_at is null)`,
+      oem: sql<string | null>`(select o.number from product_oem_references o where o.product_id = "products"."id" order by o.number limit 1)`,
+      imageKey: sql<string | null>`(select m.object_key from product_images i join media_assets m on m.id = i.media_id where i.product_id = "products"."id" order by i.position limit 1)`,
+      variantCount: sql<number>`(select count(*)::int from product_variants v where v.product_id = "products"."id" and v.archived_at is null)`,
     })
     .from(products)
     .innerJoin(productVariants, and(eq(productVariants.productId, products.id), firstVariant))
