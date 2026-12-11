@@ -1,0 +1,14 @@
+import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
+import type { JobName, JobPayload } from '@/platform/jobs/definitions';
+
+export type JobHandler<N extends JobName> = (payload: JobPayload<N>, meta: { jobId: string }) => Promise<void>;
+
+/**
+ * Traitements des tâches. Chaque traitement doit être IDEMPOTENT :
+ * une tâche peut être exécutée plusieurs fois (réessai après expiration, redémarrage du worker).
+ */
+export const handlers: { [N in JobName]: JobHandler<N> } = {
+  'system.heartbeat': async () => {
+    await recordHeartbeat(WORKER_HEARTBEAT);
+  },
+};

@@ -1,0 +1,36 @@
+# Reverse proxy de production.
+# Le domaine est lu depuis la variable d'environnement APP_DOMAIN (ex. www.exemple.ga).
+# Caddy obtient et renouvelle automatiquement le certificat HTTPS (Let's Encrypt).
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Les images transitent directement entre le navigateur et Google Cloud Storage :
+	# les corps de requête vers l'application restent petits.
+	request_body {
+		max_size 5MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+		-X-Powered-By
+	}
+
+	reverse_proxy web:3000 {
+		header_up X-Real-IP {remote_host}
+		health_uri /api/health/live
+		health_interval 30s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

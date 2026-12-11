@@ -1,0 +1,7 @@
+.next
+dist
+node_modules
+pnpm-lock.yaml
+drizzle
+coverage
+*.md

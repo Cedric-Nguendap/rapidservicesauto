@@ -1,0 +1,132 @@
+# PRODUCTION (et staging) sur le VPS.
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d
+#
+# Seul Caddy est exposé (ports 80/443). PostgreSQL n'est accessible que sur le réseau interne.
+# Les secrets sont lus depuis le fichier .env du serveur (droits 600) et le dossier ./secrets.
+
+name: rsa-${APP_ENV:-production}
+
+x-app: &app
+  image: ${APP_IMAGE:?APP_IMAGE est obligatoire (ex. ghcr.io/organisation/rapide-services-auto:1.0.0)}
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    GCS_CREDENTIALS_FILE: /run/secrets/gcs-app.json
+  volumes:
+    - ./secrets/gcs-app.json:/run/secrets/gcs-app.json:ro
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: '20m'
+      max-file: '5'
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN est obligatoire}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL est obligatoire}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    logging: *logging
+
+  migrate:
+    <<: *app
+    command: ['node', 'dist/migrate.js']
+    restart: 'no'
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    environment:
+      NODE_ENV: production
+      SERVICE_NAME: web
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      GCS_CREDENTIALS_FILE: /run/secrets/gcs-app.json
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/worker.js']
+    environment:
+      NODE_ENV: production
+      SERVICE_NAME: worker
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      GCS_CREDENTIALS_FILE: /run/secrets/gcs-app.json
+    healthcheck:
+      disable: true
+    stop_grace_period: 60s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER est obligatoire}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est obligatoire}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB est obligatoire}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 256mb
+    logging: *logging
+
+  backup:
+    build: ./docker/backup
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Africa/Libreville}
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_CRON: ${BACKUP_CRON:-30 2 * * *}
+      BACKUP_PREFIX: ${APP_ENV:-production}
+      BACKUP_PASSPHRASE_FILE: /run/secrets/backup-passphrase
+      GCS_BACKUP_BUCKET: ${GCS_BACKUP_BUCKET:?GCS_BACKUP_BUCKET est obligatoire}
+      GCS_CREDENTIALS_FILE: /run/secrets/gcs-backup.json
+    volumes:
+      - ./secrets/backup-passphrase:/run/secrets/backup-passphrase:ro
+      - ./secrets/gcs-backup.json:/run/secrets/gcs-backup.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

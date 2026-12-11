@@ -1,0 +1,36 @@
+# Dépendances
+node_modules/
+.pnpm-store/
+
+# Builds
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environnements et secrets (ne jamais commiter)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+gcs-key*.json
+service-account*.json
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Claude Code (paramètres locaux)
+.claude/settings.local.json

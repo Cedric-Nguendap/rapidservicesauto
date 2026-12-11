@@ -1,0 +1,45 @@
+# Environnement de DÉVELOPPEMENT local uniquement.
+# Lance les services dont l'application a besoin ; l'application elle-même tourne avec `pnpm dev`
+# et le worker avec `pnpm worker`.
+#
+#   docker compose up -d
+#
+# - PostgreSQL         : localhost:5433 (utilisateur/mot de passe : rsa / rsa_dev — développement seulement)
+# - Faux Cloud Storage : http://localhost:4443 (émulateur fake-gcs-server)
+# - Mailpit            : SMTP localhost:1025, interface web http://localhost:8025
+
+name: rsa-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rsa
+      POSTGRES_PASSWORD: rsa_dev
+      POSTGRES_DB: rsa
+    ports:
+      - '5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U rsa -d rsa']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gcs:
+    image: fsouza/fake-gcs-server:1
+    command: ['-scheme', 'http', '-port', '4443', '-external-url', 'http://localhost:4443', '-public-host', 'localhost:4443']
+    ports:
+      - '4443:4443'
+    volumes:
+      - ./docker/dev/gcs-buckets:/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+
+volumes:
+  postgres-data:
