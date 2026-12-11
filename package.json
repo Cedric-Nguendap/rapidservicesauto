@@ -21,6 +21,7 @@
     "test:all": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/platform/db/migrate-cli.ts",
+    "seed:demo": "tsx --conditions=react-server --env-file=.env src/cli/seed-demo.ts",
     "admin:create": "tsx --conditions=react-server --env-file=.env src/cli/create-admin.ts",
     "db:studio": "drizzle-kit studio"
   },

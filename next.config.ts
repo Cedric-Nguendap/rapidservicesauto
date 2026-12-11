@@ -35,7 +35,12 @@ const nextConfig: NextConfig = {
   agentRules: false,
   reactStrictMode: true,
 
+  experimental: {
+    // Envoi de photos (10 Mo par image) et de fichiers d'import par les Server Actions.
+    serverActions: { bodySizeLimit: '25mb' },
+  },
   images: {
+    localPatterns: [{ pathname: '/api/media/**' }, { pathname: '/brand/**' }],
     remotePatterns: [{ protocol: 'https', hostname: 'storage.googleapis.com' }],
   },
   async headers() {

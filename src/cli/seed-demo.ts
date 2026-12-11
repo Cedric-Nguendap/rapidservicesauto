@@ -1,0 +1,110 @@
+/**
+ * Données de DÉMONSTRATION, clairement fictives (marques « Exemple », SKU « DEMO- »).
+ * Refusé en production. Idempotent : relancer ne crée pas de doublon.
+ * Usage : pnpm seed:demo
+ */
+import { eq } from 'drizzle-orm';
+import { saveCategory, getCategoryTree, saveProduct, type ProductInput } from '@/modules/catalog';
+import { productVariants } from '@/modules/catalog/infra/schema';
+import { ensureDefaultRoles } from '@/modules/identity';
+import { adjustStock } from '@/modules/inventory';
+import { ensureMake, ensureModel, saveEngine } from '@/modules/vehicles';
+import { getEnv } from '@/platform/config/env';
+import { closeDb, getDb } from '@/platform/db/client';
+import { uuidv7 } from '@/platform/ids';
+import { createLogger } from '@/platform/logger';
+import { systemActor } from '@/platform/rbac';
+import { stopProducer } from '@/platform/jobs';
+
+const log = createLogger({ service: 'seed' });
+const actor = systemActor('seed-demo');
+
+const CATEGORIES: [string, string, string[]][] = [
+  ['Freinage', 'disc', ['Disques', 'Plaquettes', 'Tambours']],
+  ['Filtration', 'filter', ['Filtres à huile', 'Filtres à air', 'Filtres à carburant']],
+  ['Huiles et lubrifiants', 'oil', []],
+  ['Batterie et électricité', 'battery', []],
+  ['Suspension et direction', 'shock', []],
+  ['Pneumatiques', 'tire', []],
+  ['Climatisation', 'snow', []],
+  ['Accessoires', 'wheel', []],
+];
+
+/** Référentiel de véhicules courants au Gabon (années indicatives, à faire valider par le garage). */
+const VEHICLES: [string, string, [string, number, number | null, 'diesel' | 'petrol'][]][] = [
+  ['Toyota', 'Hilux', [['2.4 D-4D', 2016, null, 'diesel'], ['2.8 D-4D', 2016, null, 'diesel']]],
+  ['Toyota', 'Corolla', [['1.6 VVT-i', 2013, 2019, 'petrol'], ['1.8 Hybride', 2019, null, 'petrol']]],
+  ['Toyota', 'Land Cruiser', [['4.5 V8 D-4D', 2008, 2021, 'diesel']]],
+  ['Hyundai', 'Tucson', [['2.0 CRDi', 2015, 2020, 'diesel']]],
+  ['Nissan', 'Navara', [['2.3 dCi', 2015, null, 'diesel']]],
+  ['Mitsubishi', 'L200', [['2.4 DI-D', 2015, null, 'diesel']]],
+  ['Suzuki', 'Swift', [['1.2 Dualjet', 2017, null, 'petrol']]],
+];
+
+const PRODUCTS: { name: string; cat: string; sku: string; price: number; sale?: number; stock: number; threshold: number; oem?: string; universal?: boolean; axle?: 'front' | 'rear'; availability?: 'on_order'; specs?: [string, string][] }[] = [
+  { name: 'Disque de frein avant ventilé 296 mm', cat: 'Disques', sku: 'DEMO-FR-0412', price: 45_000, sale: 38_250, stock: 6, threshold: 4, oem: '43512-0K060', axle: 'front', specs: [['Diamètre', '296 mm'], ['Épaisseur', '28 mm']] },
+  { name: 'Plaquettes de frein avant', cat: 'Plaquettes', sku: 'DEMO-FR-0418', price: 18_500, stock: 12, threshold: 5, oem: '04465-0K290', axle: 'front' },
+  { name: 'Kit tambours arrière', cat: 'Tambours', sku: 'DEMO-FR-0733', price: 52_000, stock: 0, threshold: 3, axle: 'rear' },
+  { name: 'Filtre à huile', cat: 'Filtres à huile', sku: 'DEMO-FI-0044', price: 6_500, stock: 1, threshold: 8, oem: '90915-YZZD4' },
+  { name: 'Filtre à gazole avec décanteur', cat: 'Filtres à carburant', sku: 'DEMO-FI-0120', price: 9_500, stock: 0, threshold: 2, availability: 'on_order' },
+  { name: 'Filtre à air moteur', cat: 'Filtres à air', sku: 'DEMO-FI-0201', price: 11_000, stock: 9, threshold: 4 },
+  { name: 'Huile moteur diesel 10W-40 – 5 L', cat: 'Huiles et lubrifiants', sku: 'DEMO-HU-0105', price: 22_000, stock: 2, threshold: 10, universal: true, specs: [['Viscosité', '10W-40'], ['Contenance', '5 L']] },
+  { name: 'Batterie 12 V 80 Ah – 680 A', cat: 'Batterie et électricité', sku: 'DEMO-BA-0080', price: 78_000, stock: 4, threshold: 2, universal: true },
+  { name: 'Amortisseur avant', cat: 'Suspension et direction', sku: 'DEMO-SU-0310', price: 64_000, stock: 3, threshold: 2, axle: 'front' },
+  { name: 'Pneu 265/65 R17 tout-terrain', cat: 'Pneumatiques', sku: 'DEMO-PN-2656', price: 95_000, stock: 8, threshold: 4 },
+  { name: 'Recharge de gaz de climatisation R134a', cat: 'Climatisation', sku: 'DEMO-CL-0134', price: 15_000, stock: 10, threshold: 3, universal: true },
+  { name: 'Tapis de sol caoutchouc (jeu de 4)', cat: 'Accessoires', sku: 'DEMO-AC-0004', price: 19_000, stock: 5, threshold: 2, universal: true },
+];
+
+async function main() {
+  if (getEnv().APP_ENV === 'production') throw new Error('Données de démonstration interdites en production');
+  await ensureDefaultRoles();
+
+  const existing = new Set((await getCategoryTree({ includeInactive: true })).flatMap((c) => [c.name, ...c.children.map((x) => x.name)]));
+  for (const [position, [name, icon, children]] of CATEGORIES.entries()) {
+    if (!existing.has(name)) await saveCategory(actor, { id: null, parentId: null, name, icon, description: null, position, isActive: true });
+    const parent = (await getCategoryTree({ includeInactive: true })).find((c) => c.name === name)!;
+    for (const child of children) {
+      if (!existing.has(child)) await saveCategory(actor, { id: null, parentId: parent.id, name: child, icon, description: null, position: 0, isActive: true });
+    }
+  }
+  const flat = (await getCategoryTree()).flatMap((c) => [c, ...c.children]);
+
+  const engines: { makeId: string; modelId: string }[] = [];
+  for (const [make, model, variants] of VEHICLES) {
+    const makeId = await ensureMake(getDb(), make);
+    const modelId = await ensureModel(getDb(), makeId, model);
+    for (const [label, yearFrom, yearTo, fuel] of variants) {
+      await saveEngine(actor, { id: null, modelId, label, yearFrom, yearTo, fuel, displacementCc: null, engineCode: null, isActive: true });
+    }
+    engines.push({ makeId, modelId });
+  }
+  const hilux = engines[0]!;
+
+  for (const [i, p] of PRODUCTS.entries()) {
+    const [known] = await getDb().select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.sku, p.sku));
+    if (known) continue;
+    const input: ProductInput = {
+      id: null, name: p.name, shortDescription: 'Article de démonstration (données fictives).', description: 'Fiche de **démonstration** : texte, prix et stock fictifs, à remplacer par le catalogue réel.',
+      categoryId: flat.find((c) => c.name === p.cat)!.id, brandId: null, condition: 'new', axle: p.axle ?? null, isUniversal: !!p.universal, warranty: null,
+      specs: (p.specs ?? []).map(([label, value]) => ({ label, value })), status: 'published', isFeatured: i < 8, newUntil: i === 4 ? new Date(Date.now() + 30 * 86_400_000) : null,
+      oemNumbers: p.oem ? [p.oem] : [], relations: [],
+      compatibilities: p.universal ? [] : [{ ...hilux, engineId: null, yearFrom: 2016, yearTo: null, notes: null, verified: i % 4 !== 3 }],
+      variants: [{ id: null, sku: p.sku, barcode: null, label: null, price: BigInt(p.price), salePrice: p.sale ? BigInt(p.sale) : null, saleStartsAt: null, saleEndsAt: null, availability: p.availability ?? 'stock', leadTimeDays: p.availability ? 7 : null, lowStockThreshold: p.threshold, weightG: null }],
+    };
+    await saveProduct(actor, input);
+    const [variant] = await getDb().select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.sku, p.sku));
+    if (p.stock) await adjustStock(actor, { variantId: variant!.id, quantity: p.stock, type: 'initial', reason: 'Démonstration', unitCost: null, requestId: uuidv7() });
+  }
+  log.info('Données de démonstration prêtes');
+}
+
+main()
+  .catch((error: unknown) => {
+    log.error('Échec du chargement des données de démonstration', { error });
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await stopProducer();
+    await closeDb();
+  });
