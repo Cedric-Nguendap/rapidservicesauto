@@ -6,6 +6,8 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { safeReturnTo } from '@/modules/identity/session';
 import { subscribeBackInStock } from '@/modules/inventory';
+import { submitRequest } from '@/modules/requests';
+import { getProductPage } from '@/modules/storefront';
 import { addToCart, setCartCoupon, updateCartLine } from '@/modules/sales';
 import { describeVehicle } from '@/modules/vehicles';
 import { AppError } from '@/platform/errors';
@@ -13,7 +15,43 @@ import { parseForm, runAction, type ActionState } from '@/platform/http/action';
 import { enforceRateLimit } from '@/platform/http/rate-limit';
 import { clientIp } from '@/platform/http/request';
 import { f, normalizePhone } from '@/platform/validation';
-import { CART_COOKIE, cookieOptions, getCartOwner, VEHICLE_COOKIE } from './context';
+import { CART_COOKIE, cookieOptions, getCartOwner, getVehicle, VEHICLE_COOKIE } from './context';
+
+/** Champ piège invisible : un robot le remplit, un humain non. */
+const honeypot = { website: f.optText(200) };
+const SENT = 'Merci, votre message a bien été envoyé.';
+
+export async function contactAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({
+      name: f.text(120), phone: f.optPhone(), email: f.optEmail(), subject: f.optText(160), message: f.text(4000), produit: f.optText(200), ...honeypot,
+    }), form);
+    if (input.website) return SENT;
+    await enforceRateLimit(`request:${await clientIp()}`, 5, 3600);
+    const product = input.produit ? await getProductPage(input.produit, null) : null;
+    const number = await submitRequest({
+      type: product ? 'product_question' : 'contact', name: input.name, phone: input.phone, email: input.email, customerId: (await getCartOwner()).customerId,
+      subject: input.subject ?? (product ? `Question sur « ${product.name} »` : null), message: input.message, vehicle: (await getVehicle())?.label ?? null,
+      reference: product?.variants[0]?.sku ?? null, productId: product?.id ?? null,
+    });
+    return `Message envoyé (demande ${number}). Nous vous répondons au plus vite.`;
+  });
+}
+
+export async function partRequestAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({
+      name: f.text(120), phone: f.phone(), email: f.optEmail(), vehicle: f.text(160), reference: f.optText(120), message: f.text(4000), ...honeypot,
+    }), form);
+    if (input.website) return SENT;
+    await enforceRateLimit(`request:${await clientIp()}`, 5, 3600);
+    const number = await submitRequest({
+      type: 'part_search', name: input.name, phone: input.phone, email: input.email, customerId: (await getCartOwner()).customerId, subject: null,
+      message: input.message, vehicle: input.vehicle, reference: input.reference, productId: null,
+    }, form.getAll('photos'));
+    return `Demande ${number} envoyée. Notre équipe recherche la pièce et vous recontacte.`;
+  });
+}
 
 export async function addToCartAction(_: ActionState, form: FormData): Promise<ActionState> {
   return runAction(async () => {

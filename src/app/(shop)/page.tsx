@@ -1,17 +1,20 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { ArrowRight, Camera, Car, Check, Disc3, MessageCircle, ShieldCheck, Smartphone, Store, Wrench } from 'lucide-react';
+import Image from 'next/image';
 import { getCategoryTree } from '@/modules/catalog';
+import { getActiveBanners, listArticles } from '@/modules/content';
 import { searchCatalog } from '@/modules/storefront';
 import { ButtonLink } from '@/ui/button';
 import { PartIcon } from '@/ui/part-icon';
 import { getSelectorData, getShopInfo, getVehicle, whatsappHref } from './context';
 import { NO_FILTERS } from './_components/listing-params';
+import { ArticleCard } from './_components/article-card';
 import { ProductCard } from './_components/product-card';
 import { VehicleSelector } from './_components/vehicle-selector';
 
 export default async function HomePage() {
-  const [vehicle, tree, info] = await Promise.all([getVehicle(), getCategoryTree(), getShopInfo()]);
+  const [vehicle, tree, info, bannerList, articles] = await Promise.all([getVehicle(), getCategoryTree(), getShopInfo(), getActiveBanners(), listArticles({ pageSize: 3 })]);
   const [selector, picks] = await Promise.all([
     getSelectorData(vehicle),
     searchCatalog({ vehicle, filters: NO_FILTERS, sort: vehicle ? 'pertinence' : 'nouveautes', page: 1, pageSize: 4, featured: !vehicle }),
@@ -78,6 +81,18 @@ export default async function HomePage() {
       </section>
 
       <div className="container-rsa flex flex-col gap-14 py-12 lg:gap-16 lg:py-16">
+        {bannerList.length > 0 && (
+          <section aria-label="À la une" className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+            {bannerList.map((b) => (
+              <div key={b.id} className="chamfer relative flex min-h-40 flex-col justify-end gap-2 overflow-hidden bg-orange-500 p-6 text-blue-900">
+                {b.imageUrl && <Image src={b.imageUrl} alt="" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover opacity-25" />}
+                <p className="relative font-display text-2xl font-bold uppercase">{b.title}</p>
+                {b.text && <p className="relative max-w-xl">{b.text}</p>}
+                {b.href && b.ctaLabel && <ButtonLink href={b.href} variant="dark" size="sm" className="relative self-start">{b.ctaLabel}</ButtonLink>}
+              </div>
+            ))}
+          </section>
+        )}
         <section aria-label="Nos deux univers" className="grid gap-4 md:grid-cols-2">
           {[
             { href: '/boutique', kicker: 'BOUTIQUE EN LIGNE', title: 'Pièces et accessoires', text: 'Freinage, filtration, huiles, batteries, pneus : recherchez par véhicule ou par référence.', cta: 'Explorer le catalogue', bg: 'bg-blue-600', Icon: Disc3 },
@@ -191,6 +206,16 @@ export default async function HomePage() {
             ))}
           </ol>
         </section>
+
+        {articles.rows.length > 0 && (
+          <section aria-labelledby="conseils">
+            <div className="mb-5 flex items-end justify-between gap-4">
+              <h2 id="conseils" className="font-display text-3xl font-bold uppercase">Conseils d’atelier</h2>
+              <Link href="/conseils" className="text-sm underline">Tous les articles</Link>
+            </div>
+            <ul className="grid gap-5 md:grid-cols-3">{articles.rows.map((a) => <li key={a.id}><ArticleCard article={a} /></li>)}</ul>
+          </section>
+        )}
       </div>
     </>
   );

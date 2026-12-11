@@ -100,6 +100,10 @@ export const EVENTS = define({
     email: { subject: 'Réponse à votre demande {{number}}', body: 'Bonjour {{name}},\n\n{{message}}' },
     sms: 'Rapide Services Auto, demande {{number}} : {{message}}',
   },
+  'request.staff_alert': {
+    label: 'Alerte équipe : nouvelle demande client', category: 'transactional', variables: ['number', 'type', 'name', 'url'],
+    email: { subject: 'Nouvelle demande {{number}} : {{type}}', body: 'Nouvelle demande {{number}} ({{type}}) de {{name}}.\n\nTraiter la demande : {{url}}' },
+  },
   'appointment.requested': {
     label: 'Demande de rendez-vous reçue', category: 'transactional', variables: ['name', 'number', 'date', 'url'],
     email: { subject: 'Demande de rendez-vous {{number}}', body: 'Bonjour {{name}},\n\nVotre demande pour le {{date}} est reçue. Le garage va la confirmer.\n\n{{url}}' },

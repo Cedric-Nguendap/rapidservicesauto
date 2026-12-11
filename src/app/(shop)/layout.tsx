@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { Car, Heart, Menu, ShoppingCart, User } from 'lucide-react';
 import { getCategoryTree } from '@/modules/catalog';
+import { listFaq, listFooterPages } from '@/modules/content';
 import { getSessionUser } from '@/modules/identity/session';
 import { countItems } from '@/modules/sales';
 import { Logo } from '@/ui/logo';
@@ -10,7 +11,7 @@ import { Toaster } from '@/ui/toast';
 import { getCartOwner, getShopInfo, getVehicle, type ShopInfo } from './context';
 import { MobileMenu, MobileTabBar, SearchBox, SectionToggle } from './_components/nav';
 
-function Footer({ info }: { info: ShopInfo }) {
+function Footer({ info, pages }: { info: ShopInfo; pages: [string, string][] }) {
   const column = (title: string, links: [string, string][]) => (
     <div className="flex flex-col gap-2">
       <h2 className="font-display text-sm font-bold tracking-wider text-yellow-500 uppercase">{title}</h2>
@@ -29,7 +30,7 @@ function Footer({ info }: { info: ShopInfo }) {
         </div>
         {column('Boutique', [['/boutique', 'Catalogue'], ['/vehicule', 'Recherche par véhicule'], ['/boutique?promo=1', 'Promotions'], ['/suivi', 'Suivre ma commande']])}
         {column('Garage', [['/garage', 'Prestations'], ['/garage/rendez-vous', 'Prendre rendez-vous'], ['/garage/devis', 'Demander un devis'], ['/conseils', 'Conseils']])}
-        {column('Informations', [['/livraison-retours', 'Livraison, retours et remboursements'], ['/cgv', 'Conditions générales de vente'], ['/confidentialite', 'Confidentialité'], ['/faq', 'FAQ'], ['/contact', 'Contact']])}
+        {column('Informations', [...pages, ['/demande-piece', 'Pièce introuvable'], ['/contact', 'Contact']])}
       </div>
       <div className="border-t border-white/10">
         <p className="container-rsa py-4 text-xs text-blue-200">© Rapide Services Auto · Gabon · Prix en francs CFA (XAF)</p>
@@ -39,7 +40,10 @@ function Footer({ info }: { info: ShopInfo }) {
 }
 
 export default async function ShopLayout({ children }: { children: ReactNode }) {
-  const [info, vehicle, owner, tree, user] = await Promise.all([getShopInfo(), getVehicle(), getCartOwner(), getCategoryTree(), getSessionUser()]);
+  const [info, vehicle, owner, tree, user, footerPages, faq] = await Promise.all([
+    getShopInfo(), getVehicle(), getCartOwner(), getCategoryTree(), getSessionUser(), listFooterPages(), listFaq(),
+  ]);
+  const pages: [string, string][] = [...footerPages.map((p): [string, string] => [`/${p.slug}`, p.title]), ...(faq.length ? [['/faq', 'Questions fréquentes'] as [string, string]] : [])];
   const count = await countItems(owner);
   const roots = tree.map((c) => ({ name: c.name, slug: c.slug }));
   const utility = [info.address?.split('\n')[0], info.hours?.split('\n')[0], info.phone].filter(Boolean);
@@ -54,7 +58,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
             <div className="flex gap-6">{utility.map((u) => <span key={u}>{u}</span>)}</div>
             <div className="flex items-center gap-5">
               <Link href={'/suivi' as Route} className="text-white no-underline hover:underline">Suivre ma commande</Link>
-              <Link href={'/faq' as Route} className="text-white no-underline hover:underline">Aide</Link>
+              <Link href={(faq.length ? '/faq' : '/contact') as Route} className="text-white no-underline hover:underline">Aide</Link>
               {info.demo && <span className="rounded-sm bg-yellow-500 px-1.5 py-0.5 font-semibold text-blue-900">DÉMONSTRATION · DONNÉES FICTIVES</span>}
             </div>
           </div>
@@ -96,7 +100,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
         </nav>
       </header>
       <main id="contenu" className="flex-1">{children}</main>
-      <Footer info={info} />
+      <Footer info={info} pages={pages} />
       <MobileTabBar />
       <Toaster />
     </div>

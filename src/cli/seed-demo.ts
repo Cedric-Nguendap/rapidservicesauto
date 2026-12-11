@@ -5,6 +5,8 @@
  */
 import { eq } from 'drizzle-orm';
 import { saveCategory, getCategoryTree, saveProduct, type ProductInput } from '@/modules/catalog';
+import { listFaq, saveContent, saveFaq } from '@/modules/content';
+import { contentPages } from '@/modules/content/infra/schema';
 import { productVariants } from '@/modules/catalog/infra/schema';
 import { ensureDefaultRoles } from '@/modules/identity';
 import { adjustStock } from '@/modules/inventory';
@@ -96,7 +98,42 @@ async function main() {
     const [variant] = await getDb().select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.sku, p.sku));
     if (p.stock) await adjustStock(actor, { variantId: variant!.id, quantity: p.stock, type: 'initial', reason: 'Démonstration', unitCost: null, requestId: uuidv7() });
   }
+  await seedContent();
   log.info('Données de démonstration prêtes');
+}
+
+/** Contenus de démonstration, signalés comme fictifs. Les textes légaux réels (CGV…) sont fournis par l'entreprise. */
+async function seedContent() {
+  const DEMO = '\n\n_Texte de démonstration (données fictives)._';
+  const articles: [string, string, string, string][] = [
+    ['Quand faut-il changer ses plaquettes de frein ?', 'Freinage', 'Les signes qui ne trompent pas : bruit métallique, pédale plus longue, témoin d’usure.',
+      '## Les signes d’usure\n- Un sifflement ou un bruit métallique au freinage\n- Une distance de freinage plus longue\n- Le témoin d’usure allumé au tableau de bord\n\n## Notre conseil\nFaites contrôler l’épaisseur des plaquettes à chaque vidange.'],
+    ['Choisir la bonne huile moteur pour un climat chaud', 'Entretien', 'Viscosité, norme constructeur, fréquence de vidange : l’essentiel pour bien choisir.',
+      '## Lire la viscosité\nLe second chiffre (par ex. 40 dans 10W-40) indique la tenue à chaud.\n\n## Respecter la norme\nLe carnet d’entretien du véhicule indique la norme à respecter.'],
+  ];
+  for (const [title, topic, excerpt, body] of articles) {
+    const [known] = await getDb().select({ id: contentPages.id }).from(contentPages).where(eq(contentPages.title, title));
+    if (!known) await saveContent(actor, { id: null, kind: 'article', title, slug: null, excerpt, body: body + DEMO, topic, seoDescription: excerpt, showInFooter: false, status: 'published' });
+  }
+  const [page] = await getDb().select({ id: contentPages.id }).from(contentPages).where(eq(contentPages.slug, 'livraison-et-retours'));
+  if (!page) {
+    await saveContent(actor, {
+      id: null, kind: 'page', title: 'Livraison et retours', slug: 'livraison-et-retours', excerpt: 'Retrait au garage, livraison et retours.',
+      body: '## Retrait au garage\nVotre code de retrait vous est envoyé par SMS dès que la commande est prête.\n\n## Livraison\nLes frais dépendent de votre zone et sont indiqués avant le paiement.' + DEMO,
+      topic: null, seoDescription: null, showInFooter: true, status: 'published',
+    });
+  }
+  if (!(await listFaq({ includeHidden: true })).length) {
+    const faq: [string, string, string][] = [
+      ['Commande', 'Comment savoir si une pièce est compatible avec mon véhicule ?', 'Indiquez votre véhicule : chaque fiche affiche « Compatible · vérifié » ou « Compatibilité à confirmer ». En cas de doute, demandez-nous confirmation.'],
+      ['Paiement', 'Quels moyens de paiement acceptez-vous ?', 'Les moyens de paiement disponibles sont indiqués à la commande : Mobile Money, paiement à la caisse ou à la livraison selon les cas.'],
+      ['Livraison', 'Puis-je retirer ma commande au garage ?', 'Oui : un code de retrait vous est envoyé par SMS quand la commande est prête.'],
+      ['Garage', 'Pouvez-vous poser une pièce achetée en ligne ?', 'Oui, prenez rendez-vous pour la pose : le garage vous confirme le créneau et le devis.'],
+    ];
+    for (const [position, [topic, question, answer]] of faq.entries()) {
+      await saveFaq(actor, { id: null, topic, question, answer: `${answer} (Données fictives.)`, position, isPublished: true });
+    }
+  }
 }
 
 main()

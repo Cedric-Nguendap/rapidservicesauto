@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { ChevronRight, CircleAlert, CircleX, MessageCircle, ShieldCheck, Store, Truck } from 'lucide-react';
+import { listFooterPages } from '@/modules/content';
 import { getProductPage } from '@/modules/storefront';
 import { getEnv } from '@/platform/config/env';
 import { cleanHtml } from '@/platform/html';
@@ -29,7 +30,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProductPage({ params, searchParams }: Props) {
-  const [{ slug }, sp, vehicle, info] = await Promise.all([params, searchParams, getVehicle(), getShopInfo()]);
+  const [{ slug }, sp, vehicle, info, infoPages] = await Promise.all([params, searchParams, getVehicle(), getShopInfo(), listFooterPages()]);
+  const returnsPage = infoPages.find((p) => p.slug.includes('retour'));
   const product = await getProductPage(slug, vehicle);
   if (!product) notFound();
   const variant = product.variants.find((v) => v.sku === first(sp.variante)) ?? product.variants[0]!;
@@ -137,6 +139,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             </div>
           )}
 
+          <Link href={`/contact?produit=${encodeURIComponent(slug)}` as Route} className="text-sm underline">Poser une question sur cette pièce</Link>
           {info.whatsapp && (
             <a href={whatsappHref(info.whatsapp, waText)} target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-3 rounded-sm border border-steel-200 p-4 text-steel-900 no-underline hover:border-success-600">
@@ -191,7 +194,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                 {info.returnsDays
                   ? `Vous pouvez demander un retour dans les ${info.returnsDays} jours suivant la réception, pièce non montée et dans son emballage d’origine.`
                   : 'Les retours sont étudiés au cas par cas : contactez le garage.'}{' '}
-                <Link href={'/livraison-retours' as Route} className="underline">Livraison, retours et remboursements</Link>
+                {returnsPage && <Link href={`/${returnsPage.slug}` as Route} className="underline">{returnsPage.title}</Link>}
               </p>
             </div>
           ),
