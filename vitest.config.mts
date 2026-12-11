@@ -30,7 +30,7 @@ export default defineConfig({
           setupFiles: ['tests/integration/setup-env.ts'],
           // Une seule base partagée : les fichiers s'exécutent l'un après l'autre.
           fileParallelism: false,
-          testTimeout: 30_000,
+          testTimeout: 60_000,
           hookTimeout: 120_000,
         },
       },

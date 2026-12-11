@@ -1,3 +1,4 @@
+import { notifyBackInStock } from '@/modules/inventory';
 import { sendNotification } from '@/modules/notifications';
 import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
 import { purgeRateLimits } from '@/platform/http/rate-limit';
@@ -16,5 +17,6 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   'system.cleanup': async () => {
     await purgeRateLimits();
   },
+  'inventory.back_in_stock': ({ variantId }) => notifyBackInStock(variantId),
   'notifications.send': ({ notificationId }) => sendNotification(notificationId),
 };

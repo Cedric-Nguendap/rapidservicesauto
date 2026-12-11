@@ -55,7 +55,7 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
   return (
     <div className="min-h-dvh bg-steel-50 lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
       {open && <button aria-label="Fermer le menu" className="fixed inset-0 z-40 bg-blue-900/60 lg:hidden" onClick={() => setDrawerFor(null)} />}
-      <aside className={cn('fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col overflow-y-auto bg-blue-900 pb-8 text-white transition-transform duration-250 ease-out-rsa lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0 print:hidden', open ? 'translate-x-0' : '-translate-x-full max-lg:invisible')}>
+      <aside className={cn('fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col overflow-y-auto bg-blue-900 pb-8 text-white duration-250 ease-out-rsa max-lg:transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0 print:hidden', open ? 'translate-x-0' : '-translate-x-full max-lg:invisible')}>
         <div className="flex items-center justify-between px-5 py-5">
           <Link href="/admin" className="no-underline"><Wordmark subtitle="Back-office" /></Link>
           <button className="flex size-11 items-center justify-center lg:hidden" aria-label="Fermer le menu" onClick={() => setDrawerFor(null)}><X /></button>

@@ -29,6 +29,20 @@
       "when": 1796990851838,
       "tag": "0003_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796994054597,
+      "tag": "0004_catalog_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796994078248,
+      "tag": "0005_catalog_views",
+      "breakpoints": true
     }
   ]
 }

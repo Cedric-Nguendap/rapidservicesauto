@@ -38,6 +38,14 @@ export const jobDefinitions = {
     expireInSeconds: 300,
     cron: '15 3 * * *',
   }),
+  'inventory.back_in_stock': define({
+    payload: z.object({ variantId: z.uuid() }).strict(),
+    description: 'Prévient les clients inscrits du retour en stock d’un article.',
+    retryLimit: 5,
+    retryDelaySeconds: 60,
+    retryBackoff: true,
+    expireInSeconds: 120,
+  }),
   'notifications.send': define({
     payload: z.object({ notificationId: z.uuid() }).strict(),
     description: 'Envoie un e-mail ou un SMS.',
