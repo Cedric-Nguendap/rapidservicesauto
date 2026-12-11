@@ -29,6 +29,23 @@ export const jobDefinitions = {
     expireInSeconds: 60,
     cron: '* * * * *',
   }),
+  'system.cleanup': define({
+    payload: z.object({}).strict(),
+    description: 'Purge les compteurs de débit et les données techniques expirées.',
+    retryLimit: 1,
+    retryDelaySeconds: 60,
+    retryBackoff: false,
+    expireInSeconds: 300,
+    cron: '15 3 * * *',
+  }),
+  'notifications.send': define({
+    payload: z.object({ notificationId: z.uuid() }).strict(),
+    description: 'Envoie un e-mail ou un SMS.',
+    retryLimit: 5,
+    retryDelaySeconds: 30,
+    retryBackoff: true,
+    expireInSeconds: 120,
+  }),
 } as const satisfies Record<string, JobDefinition>;
 
 export type JobName = keyof typeof jobDefinitions;

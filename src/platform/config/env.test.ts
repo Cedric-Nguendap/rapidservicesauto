@@ -4,12 +4,14 @@ import { InvalidEnvironmentError, parseEnv } from './env';
 const base = {
   APP_URL: 'http://localhost:3000',
   DATABASE_URL: 'postgres://rsa:rsa@localhost:5433/rsa',
+  APP_SECRET: 'x'.repeat(40),
 };
 
 const productionComplete = {
   APP_ENV: 'production',
   APP_URL: 'https://www.exemple.ga',
   DATABASE_URL: 'postgres://rsa:secret@postgres:5432/rsa',
+  APP_SECRET: 'x'.repeat(40),
   STORAGE_DRIVER: 'gcs',
   GCS_PUBLIC_BUCKET: 'public',
   GCS_PRIVATE_BUCKET: 'private',
@@ -54,11 +56,9 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...productionComplete, EMAIL_DRIVER: 'fake' })).toThrow(/EMAIL_DRIVER=fake/);
   });
 
-  it('exige https et interdit l’émulateur GCS en production', () => {
+  it('exige https et la double authentification du personnel en production', () => {
     expect(() => parseEnv({ ...productionComplete, APP_URL: 'http://www.exemple.ga' })).toThrow(/https/);
-    expect(() =>
-      parseEnv({ ...productionComplete, GCS_API_ENDPOINT: 'http://localhost:4443' }),
-    ).toThrow(/GCS_API_ENDPOINT/);
+    expect(() => parseEnv({ ...productionComplete, STAFF_MFA_REQUIRED: 'false' })).toThrow(/STAFF_MFA_REQUIRED/);
   });
 
   it('exige les identifiants d’un adaptateur réel dès qu’il est activé', () => {

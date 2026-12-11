@@ -9,11 +9,14 @@ import { z } from 'zod';
  *   elles apparaissent « à renseigner » dans le back-office tant que l'entreprise ne les a pas saisies.
  */
 
+export type SettingGroup =
+  | 'commande' | 'paiement' | 'stock' | 'contact' | 'facturation' | 'notifications' | 'garage' | 'fidelite';
+
 export interface SettingDefinition<S extends z.ZodType = z.ZodType> {
   schema: S;
   label: string;
   description: string;
-  group: 'commande' | 'paiement' | 'stock' | 'contact' | 'facturation';
+  group: SettingGroup;
   /** Valeur appliquée tant que l'admin n'a rien saisi. Absente = paramètre « à renseigner ». */
   default?: z.infer<S>;
 }
@@ -86,6 +89,20 @@ export const settingsRegistry = {
       'À activer uniquement après validation de la numérotation, des mentions légales et des taxes par l’entreprise et son conseil comptable.',
     group: 'facturation',
     default: false,
+  }),
+  'notifications.email_enabled': define({
+    schema: z.boolean(),
+    label: 'Envoi des e-mails',
+    description: 'Coupe tous les e-mails, sauf ceux de sécurité (mot de passe, vérification).',
+    group: 'notifications',
+    default: true,
+  }),
+  'notifications.sms_enabled': define({
+    schema: z.boolean(),
+    label: 'Envoi des SMS',
+    description: 'Coupe tous les SMS, sauf ceux de sécurité (codes de vérification).',
+    group: 'notifications',
+    default: true,
   }),
 } as const satisfies Record<string, SettingDefinition>;
 

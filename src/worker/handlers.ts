@@ -1,4 +1,6 @@
+import { sendNotification } from '@/modules/notifications';
 import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
+import { purgeRateLimits } from '@/platform/http/rate-limit';
 import type { JobName, JobPayload } from '@/platform/jobs/definitions';
 
 export type JobHandler<N extends JobName> = (payload: JobPayload<N>, meta: { jobId: string }) => Promise<void>;
@@ -11,4 +13,8 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   'system.heartbeat': async () => {
     await recordHeartbeat(WORKER_HEARTBEAT);
   },
+  'system.cleanup': async () => {
+    await purgeRateLimits();
+  },
+  'notifications.send': ({ notificationId }) => sendNotification(notificationId),
 };

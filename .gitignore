@@ -34,3 +34,6 @@ Thumbs.db
 
 # Claude Code (paramètres locaux)
 .claude/settings.local.json
+
+# Données locales des pilotes fake
+.data/

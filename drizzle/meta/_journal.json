@@ -22,6 +22,13 @@
       "when": 1796150863862,
       "tag": "0002_platform_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796990851838,
+      "tag": "0003_identity",
+      "breakpoints": true
     }
   ]
 }

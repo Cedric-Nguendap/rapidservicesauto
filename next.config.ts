@@ -33,7 +33,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   reactStrictMode: true,
-  typedRoutes: true,
+
   images: {
     remotePatterns: [{ protocol: 'https', hostname: 'storage.googleapis.com' }],
   },

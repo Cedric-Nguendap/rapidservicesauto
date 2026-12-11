@@ -29,6 +29,11 @@ export const envSchema = z
     APP_URL: z.url({ protocol: /^https?$/ }),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
+    /** Secret applicatif (sessions, liens signés, codes de retrait). 32 caractères minimum. */
+    APP_SECRET: z.string().min(32),
+    /** Double authentification obligatoire pour le personnel (désactivable hors production seulement). */
+    STAFF_MFA_REQUIRED: booleanString.default(true),
+
     DATABASE_URL: z.string().min(1).startsWith('postgres'),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 
@@ -38,8 +43,8 @@ export const envSchema = z
     GCS_PUBLIC_BUCKET: optionalString,
     GCS_PRIVATE_BUCKET: optionalString,
     GCS_CREDENTIALS_FILE: optionalString,
-    /** Uniquement pour le développement local avec fake-gcs-server. */
-    GCS_API_ENDPOINT: optionalString,
+    /** Dossier des pilotes `fake` (images et messages sortants de développement). */
+    FAKE_DATA_DIR: z.string().default('.data'),
 
     /** E-mail : SMTP générique (SendGrid, Brevo, Mailgun, serveur de l'hébergeur…). */
     EMAIL_DRIVER: z.enum(['smtp', 'fake']).default('fake'),
@@ -105,11 +110,11 @@ export const envSchema = z
           message: 'APP_URL doit être en https en production',
         });
       }
-      if (env.GCS_API_ENDPOINT) {
+      if (!env.STAFF_MFA_REQUIRED) {
         ctx.addIssue({
           code: 'custom',
-          path: ['GCS_API_ENDPOINT'],
-          message: 'GCS_API_ENDPOINT (émulateur local) est interdit en production',
+          path: ['STAFF_MFA_REQUIRED'],
+          message: 'La double authentification du personnel est obligatoire en production',
         });
       }
     }
