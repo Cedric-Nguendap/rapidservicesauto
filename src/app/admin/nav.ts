@@ -1,0 +1,59 @@
+import type { Permission } from '@/platform/rbac/permissions';
+
+export interface NavItem {
+  href: string;
+  label: string;
+  anyOf: Permission[];
+  counter?: 'orders' | 'stock' | 'appointments' | 'requests' | 'deliveries' | 'reviews';
+}
+
+/** Organisation validée sur la maquette « Navigation et organisation ». */
+export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
+  { label: 'Pilotage', items: [
+    { href: '/admin', label: 'Tableau de bord', anyOf: ['dashboard.read'] },
+    { href: '/admin/rapports', label: 'Rapports et exports', anyOf: ['reports.finance'] },
+  ] },
+  { label: 'Ventes', items: [
+    { href: '/admin/commandes', label: 'Commandes', anyOf: ['orders.read'], counter: 'orders' },
+    { href: '/admin/retours', label: 'Retours', anyOf: ['orders.read'] },
+    { href: '/admin/paiements', label: 'Paiements', anyOf: ['payments.read'] },
+    { href: '/admin/livraisons', label: 'Livraisons', anyOf: ['deliveries.manage'], counter: 'deliveries' },
+    { href: '/admin/tournees', label: 'Mes livraisons', anyOf: ['deliveries.assigned'] },
+    { href: '/admin/clients', label: 'Clients', anyOf: ['customers.read'] },
+    { href: '/admin/demandes', label: 'Demandes clients', anyOf: ['requests.manage'], counter: 'requests' },
+  ] },
+  { label: 'Catalogue et stock', items: [
+    { href: '/admin/produits', label: 'Produits', anyOf: ['catalog.read'] },
+    { href: '/admin/categories', label: 'Catégories et marques', anyOf: ['catalog.read'] },
+    { href: '/admin/vehicules', label: 'Véhicules', anyOf: ['catalog.read'] },
+    { href: '/admin/stock', label: 'Stock', anyOf: ['stock.read'], counter: 'stock' },
+    { href: '/admin/fournisseurs', label: 'Fournisseurs et achats', anyOf: ['purchasing.read'] },
+    { href: '/admin/promotions', label: 'Promotions', anyOf: ['promotions.manage'] },
+  ] },
+  { label: 'Garage', items: [
+    { href: '/admin/planning', label: 'Planning', anyOf: ['garage.read'] },
+    { href: '/admin/rendez-vous', label: 'Rendez-vous', anyOf: ['garage.read'], counter: 'appointments' },
+    { href: '/admin/devis', label: 'Devis', anyOf: ['quotes.read'] },
+    { href: '/admin/interventions', label: 'Interventions', anyOf: ['interventions.manage'] },
+    { href: '/admin/atelier', label: 'Mes interventions', anyOf: ['interventions.assigned'] },
+    { href: '/admin/prestations', label: 'Prestations', anyOf: ['garage.read'] },
+    { href: '/admin/factures', label: 'Factures', anyOf: ['invoices.read'] },
+  ] },
+  { label: 'Administration', items: [
+    { href: '/admin/contenus', label: 'Contenus et pages', anyOf: ['content.edit', 'content.manage'] },
+    { href: '/admin/avis', label: 'Avis clients', anyOf: ['content.manage'], counter: 'reviews' },
+    { href: '/admin/notifications', label: 'Notifications', anyOf: ['settings.read'] },
+    { href: '/admin/personnel', label: 'Personnel et rôles', anyOf: ['staff.read'] },
+    { href: '/admin/parametres', label: 'Paramètres', anyOf: ['settings.read'] },
+    { href: '/admin/audit', label: "Journal d'audit", anyOf: ['audit.read'] },
+  ] },
+];
+
+export const CREATE_LINKS: NavItem[] = [
+  { href: '/admin/commandes/nouvelle', label: 'Commande', anyOf: ['orders.manage'] },
+  { href: '/admin/produits/nouveau', label: 'Produit', anyOf: ['catalog.manage'] },
+  { href: '/admin/clients/nouveau', label: 'Client', anyOf: ['customers.manage', 'garage.manage'] },
+  { href: '/admin/rendez-vous/nouveau', label: 'Rendez-vous', anyOf: ['garage.manage'] },
+  { href: '/admin/devis/nouveau', label: 'Devis', anyOf: ['quotes.manage'] },
+  { href: '/admin/interventions/nouvelle', label: 'Intervention', anyOf: ['interventions.manage'] },
+];

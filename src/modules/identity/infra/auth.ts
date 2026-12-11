@@ -4,7 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { phoneNumber, twoFactor } from 'better-auth/plugins';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { notifyNow } from '@/modules/notifications';
 import { getEnv } from '@/platform/config/env';
 import { getDb } from '@/platform/db/client';
@@ -62,8 +62,10 @@ function createAuth() {
       },
       onPasswordReset: async ({ user }) => {
         // Le lien reçu par e-mail prouve la possession de l'adresse et active un compte invité.
-        await getDb().update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
-        await getDb().update(users).set({ status: 'active' }).where(eq(users.id, user.id)).returning();
+        await getDb()
+          .update(users)
+          .set({ emailVerified: true, status: sql`case when ${users.status} = 'invited' then 'active' else ${users.status} end` })
+          .where(eq(users.id, user.id));
       },
     },
     databaseHooks: {
