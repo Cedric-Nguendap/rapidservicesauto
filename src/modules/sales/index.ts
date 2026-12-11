@@ -1,3 +1,14 @@
 export {
   addToCart, updateCartLine, setCartCoupon, countItems, getCart, getCartItems, mergeGuestCart, MAX_LINE_QUANTITY, type CartOwner, type CartView,
 } from './application/cart';
+export { getCheckoutContext, placeOrder, onlinePaymentAvailable, orderAccessToken, type CheckoutInput } from './application/checkout';
+export {
+  startPreparing, markReadyForPickup, collectPayment, completePickup, assignDriver, dispatchOrder, completeDelivery, failDelivery, cancelOrder,
+  cancelOrderAsCustomer, expireOrders,
+} from './application/orders';
+export {
+  listOrders, countOrdersToProcess, getOrderForStaff, getOrderForCustomer, listCustomerOrders, findOrderForTracking, listDeliveries, listMyDeliveries,
+  ORDER_TABS, type OrderTab,
+} from './application/queries';
+export * from './domain/order-status';
+export type { ShippingAddress } from './infra/schema';

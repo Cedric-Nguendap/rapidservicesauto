@@ -6,7 +6,7 @@ import { addresses } from '../infra/schema';
 
 export interface AddressInput {
   label: string | null; recipientName: string; phone: string; city: string; district: string | null; landmark: string | null;
-  street: string | null; additionalInfo: string | null; isDefault: boolean;
+  street: string | null; additionalInfo: string | null; isDefault: boolean; deliveryZoneId?: string | null;
 }
 
 const live = (customerId: string) => and(eq(addresses.customerId, customerId), isNull(addresses.archivedAt));

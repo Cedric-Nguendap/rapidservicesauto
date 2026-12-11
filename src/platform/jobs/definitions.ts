@@ -46,6 +46,15 @@ export const jobDefinitions = {
     retryBackoff: true,
     expireInSeconds: 120,
   }),
+  'orders.expire': define({
+    payload: z.object({}).strict(),
+    description: 'Annule les commandes non payées dont la réservation de stock a expiré.',
+    retryLimit: 1,
+    retryDelaySeconds: 60,
+    retryBackoff: false,
+    expireInSeconds: 240,
+    cron: '*/5 * * * *',
+  }),
   'notifications.send': define({
     payload: z.object({ notificationId: z.uuid() }).strict(),
     description: 'Envoie un e-mail ou un SMS.',

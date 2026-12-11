@@ -1,5 +1,6 @@
 export { registerCustomer, getOrCreateCustomerForUser, findMergeableCustomers } from './application/registration';
 export { recordConsents, hasConsent, type ConsentPurpose } from './application/consents';
+export { createWebCustomer } from './application/guests';
 export { listAddresses, getAddress, saveAddress, archiveAddress, type AddressInput } from './application/addresses';
 export { listCustomerVehicles, saveCustomerVehicle, archiveCustomerVehicle, normalizePlate, type CustomerVehicleInput, type Fuel } from './application/vehicles';
 export {

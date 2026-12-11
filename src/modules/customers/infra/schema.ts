@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, boolean, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { fuelType, vehicleEngines, vehicleMakes, vehicleModels } from '@/modules/vehicles/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
+import { deliveryZones } from '@/modules/fulfillment/infra/schema';
 import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
 
 export const customerType = pgEnum('customer_type', ['individual', 'business']);
@@ -44,6 +45,8 @@ export const addresses = pgTable(
     landmark: text(),
     street: text(),
     additionalInfo: text(),
+    /** Zone de livraison choisie par le client : fixe les frais. */
+    deliveryZoneId: uuid().references(() => deliveryZones.id),
     isDefault: boolean().notNull().default(false),
     archivedAt: at(),
     createdAt: createdAt(),

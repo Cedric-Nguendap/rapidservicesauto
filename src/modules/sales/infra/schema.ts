@@ -1,8 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgEnum, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgEnum, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { productVariants } from '@/modules/catalog/infra/schema';
-import { customers } from '@/modules/customers/infra/schema';
-import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
+import { customers, customerVehicles } from '@/modules/customers/infra/schema';
+import { deliveryZones } from '@/modules/fulfillment/infra/schema';
+import { users } from '@/modules/identity/infra/schema';
+import { stockLocations } from '@/modules/inventory/infra/schema';
+import { coupons } from '@/modules/pricing/infra/schema';
+import { amount, at, createdAt, id, updatedAt } from '@/platform/db/columns';
+import { DELIVERY_STATUSES, FULFILLMENT_METHODS, ORDER_PAYMENT_METHODS, ORDER_PAYMENT_STATUSES, ORDER_STATUSES } from '../domain/order-status';
 
 export const cartStatus = pgEnum('cart_status', ['active', 'converted', 'merged']);
 
@@ -33,4 +38,142 @@ export const cartItems = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [unique().on(t.cartId, t.variantId), check('cart_items_quantity_check', sql`${t.quantity} between 1 and 999`)],
+);
+
+export const orderStatus = pgEnum('order_status', ORDER_STATUSES);
+export const orderPaymentStatus = pgEnum('order_payment_status', ORDER_PAYMENT_STATUSES);
+export const fulfillmentMethod = pgEnum('fulfillment_method', FULFILLMENT_METHODS);
+export const orderPaymentMethod = pgEnum('order_payment_method', ORDER_PAYMENT_METHODS);
+export const orderSource = pgEnum('order_source', ['web', 'backoffice']);
+
+/** Adresse de livraison figée au moment de la commande. */
+export interface ShippingAddress {
+  recipientName: string; phone: string; city: string; district: string | null; landmark: string | null; street: string | null;
+  additionalInfo: string | null; zoneName: string;
+}
+
+/**
+ * Commande. Les montants et les coordonnées sont des instantanés : modifier un prix ou une fiche
+ * client ne change jamais une commande passée. Les prix sont TTC ; `taxIncluded` est informatif.
+ */
+export const orders = pgTable(
+  'orders',
+  {
+    id: id(),
+    number: text().notNull().unique(),
+    customerId: uuid().notNull().references(() => customers.id),
+    status: orderStatus().notNull(),
+    paymentStatus: orderPaymentStatus().notNull().default('unpaid'),
+    contactName: text().notNull(),
+    contactPhone: text().notNull(),
+    contactEmail: text(),
+    fulfillmentMethod: fulfillmentMethod().notNull(),
+    pickupLocationId: uuid().references(() => stockLocations.id),
+    shippingAddress: jsonb().$type<ShippingAddress>(),
+    deliveryZoneId: uuid().references(() => deliveryZones.id),
+    paymentMethod: orderPaymentMethod().notNull(),
+    currency: text().notNull().default('XAF'),
+    subtotal: amount().notNull(),
+    discountTotal: amount().notNull().default(sql`0`),
+    shippingTotal: amount().notNull().default(sql`0`),
+    grandTotal: amount().notNull(),
+    taxIncluded: amount().notNull().default(sql`0`),
+    amountPaid: amount().notNull().default(sql`0`),
+    amountRefunded: amount().notNull().default(sql`0`),
+    couponId: uuid().references(() => coupons.id),
+    couponCode: text(),
+    customerNote: text(),
+    source: orderSource().notNull().default('web'),
+    /** Au-delà, une commande non payée est annulée et son stock libéré. Null : pas d'expiration automatique. */
+    reservedUntil: at(),
+    placedAt: at().notNull().defaultNow(),
+    paidAt: at(),
+    completedAt: at(),
+    cancelledAt: at(),
+    cancelReason: text(),
+    createdBy: uuid().references(() => users.id),
+    version: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('orders_total_check', sql`${t.grandTotal} = ${t.subtotal} - ${t.discountTotal} + ${t.shippingTotal}`),
+    check('orders_amounts_check', sql`${t.subtotal} >= 0 and ${t.discountTotal} >= 0 and ${t.shippingTotal} >= 0 and ${t.grandTotal} >= 0`),
+    index('orders_customer_idx').on(t.customerId, t.placedAt),
+    index('orders_status_idx').on(t.status, t.placedAt),
+    index('orders_expiry_idx').on(t.reservedUntil).where(sql`${t.status} in ('pending_payment', 'confirmed') and ${t.paymentStatus} = 'unpaid'`),
+  ],
+);
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: id(),
+    orderId: uuid().notNull().references(() => orders.id),
+    variantId: uuid().notNull().references(() => productVariants.id),
+    productId: uuid().notNull(),
+    productName: text().notNull(),
+    variantLabel: text(),
+    sku: text().notNull(),
+    /** Disponibilité au moment de la commande : seuls les articles en stock sont réservés tout de suite. */
+    availability: text().notNull(),
+    listPrice: amount().notNull(),
+    unitPrice: amount().notNull(),
+    quantity: integer().notNull(),
+    lineTotal: amount().notNull(),
+    customerVehicleId: uuid().references(() => customerVehicles.id),
+    qtyReturned: integer().notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index('order_items_order_idx').on(t.orderId), check('order_items_quantity_check', sql`${t.quantity} > 0`)],
+);
+
+export const orderStatusHistory = pgTable(
+  'order_status_history',
+  {
+    id: id(),
+    orderId: uuid().notNull().references(() => orders.id),
+    fromStatus: orderStatus(),
+    toStatus: orderStatus().notNull(),
+    actorType: text().notNull(),
+    changedBy: uuid().references(() => users.id),
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('order_status_history_order_idx').on(t.orderId, t.createdAt)],
+);
+
+export const deliveryStatus = pgEnum('delivery_status', DELIVERY_STATUSES);
+
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: id(),
+    orderId: uuid().notNull().unique().references(() => orders.id),
+    zoneId: uuid().references(() => deliveryZones.id),
+    driverUserId: uuid().references(() => users.id),
+    status: deliveryStatus().notNull().default('pending'),
+    departedAt: at(),
+    deliveredAt: at(),
+    proofType: text(),
+    failureReason: text(),
+    attemptCount: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('deliveries_driver_idx').on(t.driverUserId, t.status), index('deliveries_status_idx').on(t.status)],
+);
+
+export const deliveryStatusHistory = pgTable(
+  'delivery_status_history',
+  {
+    id: id(),
+    deliveryId: uuid().notNull().references(() => deliveries.id),
+    fromStatus: deliveryStatus(),
+    toStatus: deliveryStatus().notNull(),
+    changedBy: uuid().references(() => users.id),
+    note: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('delivery_status_history_delivery_idx').on(t.deliveryId)],
 );
