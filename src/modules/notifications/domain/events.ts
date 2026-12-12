@@ -112,6 +112,10 @@ export const EVENTS = define({
     label: 'Demande de rendez-vous reçue', category: 'transactional', variables: ['name', 'number', 'date', 'url'],
     email: { subject: 'Demande de rendez-vous {{number}}', body: 'Bonjour {{name}},\n\nVotre demande pour le {{date}} est reçue. Le garage va la confirmer.\n\n{{url}}' },
   },
+  'appointment.staff_alert': {
+    label: 'Alerte équipe : demande de rendez-vous', category: 'transactional', variables: ['number', 'name', 'date', 'url'],
+    email: { subject: 'Demande de rendez-vous {{number}} — {{date}}', body: 'Nouvelle demande de rendez-vous {{number}} de {{name}} pour le {{date}}.\n\nConfirmer ou proposer un autre horaire : {{url}}' },
+  },
   'appointment.confirmed': {
     label: 'Rendez-vous confirmé', category: 'transactional', variables: ['name', 'number', 'date', 'url'],
     email: { subject: 'Rendez-vous confirmé — {{date}}', body: 'Bonjour {{name}},\n\nVotre rendez-vous {{number}} est confirmé pour le {{date}}.\n\n{{url}}' },

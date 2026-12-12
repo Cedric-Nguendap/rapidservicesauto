@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgEnum, pgTable, smallint, text, time, uuid } from 'drizzle-orm/pg-core';
+import { bigserial, boolean, check, index, integer, pgEnum, pgTable, primaryKey, smallint, text, time, uuid } from 'drizzle-orm/pg-core';
+import { customers, customerVehicles } from '@/modules/customers/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { mediaAssets } from '@/modules/media/infra/schema';
 import { amount, at, createdAt, id, updatedAt } from '@/platform/db/columns';
@@ -64,3 +65,57 @@ export const garageResources = pgTable('garage_resources', {
   position: integer().notNull().default(0),
   createdAt: createdAt(),
 });
+
+export const appointmentStatus = pgEnum('appointment_status', ['requested', 'proposed', 'confirmed', 'checked_in', 'completed', 'cancelled', 'refused', 'no_show']);
+export const appointmentSource = pgEnum('appointment_source', ['web', 'phone', 'counter']);
+
+/**
+ * Rendez-vous atelier. `startsAt`/`endsAt` = créneau en vigueur (demandé puis confirmé) ;
+ * `proposedStartsAt` = autre horaire proposé par le garage, en attente de réponse du client.
+ * Deux rendez-vous confirmés ne peuvent pas occuper le même poste au même moment (contrainte d'exclusion, migration 0013).
+ */
+export const appointments = pgTable('appointments', {
+  id: id(),
+  number: text().notNull().unique(),
+  customerId: uuid().notNull().references(() => customers.id),
+  customerVehicleId: uuid().references(() => customerVehicles.id),
+  vehicleText: text(),
+  contactName: text().notNull(),
+  contactPhone: text().notNull(),
+  contactEmail: text(),
+  status: appointmentStatus().notNull().default('requested'),
+  startsAt: at().notNull(),
+  endsAt: at().notNull(),
+  proposedStartsAt: at(),
+  proposedEndsAt: at(),
+  resourceId: uuid().references(() => garageResources.id),
+  problemDescription: text(),
+  internalNotes: text(),
+  cancellationReason: text(),
+  source: appointmentSource().notNull(),
+  reminderSentAt: at(),
+  createdBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check('appointments_range_chk', sql`${t.startsAt} < ${t.endsAt}`),
+  check('appointments_proposal_chk', sql`(${t.proposedStartsAt} IS NULL) = (${t.proposedEndsAt} IS NULL)`),
+  index('appointments_starts_idx').on(t.startsAt),
+  index('appointments_status_idx').on(t.status),
+  index('appointments_customer_idx').on(t.customerId),
+]);
+
+export const appointmentServices = pgTable('appointment_services', {
+  appointmentId: uuid().notNull().references(() => appointments.id, { onDelete: 'cascade' }),
+  serviceId: uuid().notNull().references(() => garageServices.id),
+}, (t) => [primaryKey({ columns: [t.appointmentId, t.serviceId] })]);
+
+export const appointmentStatusHistory = pgTable('appointment_status_history', {
+  id: bigserial({ mode: 'number' }).primaryKey(),
+  appointmentId: uuid().notNull().references(() => appointments.id, { onDelete: 'cascade' }),
+  fromStatus: appointmentStatus(),
+  toStatus: appointmentStatus().notNull(),
+  changedBy: uuid().references(() => users.id),
+  note: text(),
+  createdAt: createdAt(),
+}, (t) => [index('appointment_history_idx').on(t.appointmentId, t.createdAt)]);

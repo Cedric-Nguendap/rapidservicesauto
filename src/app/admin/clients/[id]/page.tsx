@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
 import { notFound } from 'next/navigation';
 import { AddressForm } from '@/app/_shared/address-form';
 import { CustomerVehicleForm } from '@/app/_shared/customer-vehicle-form';
@@ -6,6 +6,7 @@ import { CONSENT_LABELS, CUSTOMER_SOURCES, getCustomer } from '@/modules/custome
 import { requireStaff } from '@/modules/identity/session';
 import { listMakes } from '@/modules/vehicles';
 import { can } from '@/platform/rbac';
+import { ButtonLink } from '@/ui/button';
 import { Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton } from '@/ui/form';
 import { archiveCustomerAddressAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
@@ -28,7 +29,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {customer.account ? <Pill tone="info">Compte en ligne</Pill> : <Pill>Sans compte</Pill>}
           {customer.anonymizedAt && <Pill tone="danger">Anonymisé</Pill>}
         </span>
-      } />
+      }>
+        {can(actor, 'garage.manage') && !customer.anonymizedAt && (
+          <ButtonLink href={`/admin/rendez-vous/nouveau?client=${customer.id}` as Route} size="sm" variant="outline">Prendre rendez-vous</ButtonLink>
+        )}
+      </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-5">
           <Card title="Identité"><CustomerForm values={customer} readOnly={!editable || !!customer.anonymizedAt} /></Card>

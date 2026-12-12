@@ -1,13 +1,14 @@
 import 'server-only';
-import { asc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { recordAudit } from '@/platform/audit';
-import { getDb } from '@/platform/db/client';
+import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { getSetting } from '@/platform/settings';
 import { addDays, checkOpeningHours, computeAvailability, localDay, type Booking, type DaySlots, type OpeningRange } from '../domain/availability';
+import { HOLDING_STATUSES } from '../domain/appointments';
 import type { ResourceType } from '../domain/services';
-import { businessHours, garageClosures, garageResources, garageServices } from '../infra/schema';
+import { appointments, businessHours, garageClosures, garageResources, garageServices } from '../infra/schema';
 
 const hm = (t: string) => t.slice(0, 5);
 
@@ -85,9 +86,21 @@ export async function getBookingRules() {
   return { enabled: enabled === true, stepMinutes, minNoticeHours, maxDaysAhead, missing };
 }
 
-/** Occupation des postes sur une période (rendez-vous confirmés : lot 2.2). */
-async function loadBookings(_from: Date, _to: Date): Promise<Booking[]> {
-  return [];
+/**
+ * Occupation des postes sur une période. Un rendez-vous confirmé occupe son poste ; une demande
+ * ou une proposition en attente réserve un poste quelconque (sans poste attribué).
+ */
+async function loadBookings(executor: Executor, from: Date, to: Date): Promise<Booking[]> {
+  const rows = await executor.select({
+    status: appointments.status, startsAt: appointments.startsAt, endsAt: appointments.endsAt,
+    proposedStartsAt: appointments.proposedStartsAt, proposedEndsAt: appointments.proposedEndsAt, resourceId: appointments.resourceId,
+  }).from(appointments).where(and(inArray(appointments.status, [...HOLDING_STATUSES]), or(
+    and(lt(appointments.startsAt, to), sql`${appointments.endsAt} > ${from}`),
+    and(lt(appointments.proposedStartsAt, to), sql`${appointments.proposedEndsAt} > ${from}`),
+  )));
+  return rows.map((r) => (r.status === 'proposed' && r.proposedStartsAt && r.proposedEndsAt
+    ? { start: r.proposedStartsAt, end: r.proposedEndsAt, resourceId: null }
+    : { start: r.startsAt, end: r.endsAt, resourceId: r.status === 'confirmed' || r.status === 'checked_in' ? r.resourceId : null }));
 }
 
 export type AvailabilityResult =
@@ -98,13 +111,13 @@ export type AvailabilityResult =
  * Créneaux libres pour un ensemble de prestations réservées ensemble.
  * Durée = somme des durées ; postes = ceux du type exigé (un seul type par rendez-vous), sinon tous les postes actifs.
  */
-export async function getAvailability(input: { serviceIds: string[]; firstDay?: string; days?: number; now?: Date }): Promise<AvailabilityResult> {
+export async function getAvailability(input: { serviceIds: string[]; firstDay?: string; days?: number; now?: Date; executor?: Executor }): Promise<AvailabilityResult> {
   const rules = await getBookingRules();
   if (!rules.enabled) return { status: 'unavailable', reason: 'La prise de rendez-vous en ligne est fermée pour le moment.' };
   if (rules.missing.length) return { status: 'unavailable', reason: 'La prise de rendez-vous en ligne n’est pas encore configurée.' };
   if (!input.serviceIds.length) return { status: 'unavailable', reason: 'Choisissez au moins une prestation.' };
 
-  const db = getDb();
+  const db = input.executor ?? getDb();
   const services = await db.select().from(garageServices).where(inArray(garageServices.id, input.serviceIds));
   if (services.length !== new Set(input.serviceIds).size || services.some((s) => !s.isActive || !s.bookableOnline || !s.durationMinutes)) {
     return { status: 'unavailable', reason: 'Une prestation choisie ne se réserve pas en ligne : demandez un devis.' };
@@ -127,7 +140,7 @@ export async function getAvailability(input: { serviceIds: string[]; firstDay?: 
   const windowEnd = new Date(`${addDays(lastDay, 1)}T00:00:00+01:00`);
   const hours = await getOpeningHours();
   const closures = (await listClosures(windowStart)).map((c) => ({ start: c.startsAt, end: c.endsAt }));
-  const bookings = await loadBookings(windowStart, windowEnd);
+  const bookings = await loadBookings(db, windowStart, windowEnd);
 
   const days = computeAvailability({
     hours, closures, bookings, resourceIds: resources.map((r) => r.id), durationMinutes, stepMinutes: rules.stepMinutes!,

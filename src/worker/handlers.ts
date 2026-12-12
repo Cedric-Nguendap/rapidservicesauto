@@ -1,4 +1,5 @@
 import { hasConsent } from '@/modules/customers';
+import { sendAppointmentReminders } from '@/modules/garage';
 import { notifyBackInStock } from '@/modules/inventory';
 import { registerConsentCheck, sendNotification } from '@/modules/notifications';
 import { checkDuePayments, expireOrders, reconcilePayments } from '@/modules/sales';
@@ -31,6 +32,9 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   'payments.reconcile': async () => {
     const to = new Date();
     await reconcilePayments(systemActor('payments.reconcile'), { from: new Date(to.getTime() - 2 * 86_400_000), to });
+  },
+  'appointments.remind': async () => {
+    await sendAppointmentReminders();
   },
   'orders.expire': async () => {
     await expireOrders();

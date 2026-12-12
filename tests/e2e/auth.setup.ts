@@ -26,5 +26,16 @@ setup('connexion administrateur', async ({ page }) => {
     await expect(page.locator('[role=status]')).toBeVisible();
   }
 
+  // Prise de rendez-vous en ligne : réglages minimaux s'ils ne sont pas encore renseignés.
+  const slot = page.locator('[name="garage.slot_minutes"]');
+  if (!(await slot.inputValue())) {
+    const garage = page.locator('form').filter({ has: slot });
+    await slot.fill('30');
+    await garage.locator('[name="garage.min_notice_hours"]').fill('2');
+    await garage.locator('[name="garage.max_days_ahead"]').fill('30');
+    await garage.locator('button[type=submit]').click();
+    await expect(page.locator('[role=status]').first()).toBeVisible();
+  }
+
   await page.context().storageState({ path: ADMIN_STATE });
 });

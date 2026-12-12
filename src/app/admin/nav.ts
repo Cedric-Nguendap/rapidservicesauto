@@ -37,7 +37,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Garage', items: [
     { href: '/admin/planning', label: 'Planning', anyOf: ['garage.read'] },
-    { href: '/admin/rendez-vous', label: 'Rendez-vous', anyOf: ['garage.read'], counter: 'appointments', upcoming: true },
+    { href: '/admin/rendez-vous', label: 'Rendez-vous', anyOf: ['garage.read'], counter: 'appointments' },
     { href: '/admin/devis', label: 'Devis', anyOf: ['quotes.read'], upcoming: true },
     { href: '/admin/interventions', label: 'Interventions', anyOf: ['interventions.manage'], upcoming: true },
     { href: '/admin/atelier', label: 'Mes interventions', anyOf: ['interventions.assigned'], upcoming: true },
@@ -58,7 +58,7 @@ export const CREATE_LINKS: NavItem[] = [
   { href: '/admin/commandes/nouvelle', label: 'Commande', anyOf: ['orders.manage'] },
   { href: '/admin/produits/nouveau', label: 'Produit', anyOf: ['catalog.manage'] },
   { href: '/admin/clients/nouveau', label: 'Client', anyOf: ['customers.manage', 'garage.manage'] },
-  { href: '/admin/rendez-vous/nouveau', label: 'Rendez-vous', anyOf: ['garage.manage'], upcoming: true },
+  { href: '/admin/rendez-vous/nouveau', label: 'Rendez-vous', anyOf: ['garage.manage'] },
   { href: '/admin/devis/nouveau', label: 'Devis', anyOf: ['quotes.manage'], upcoming: true },
   { href: '/admin/interventions/nouvelle', label: 'Intervention', anyOf: ['interventions.manage'], upcoming: true },
 ];

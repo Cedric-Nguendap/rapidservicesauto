@@ -4,3 +4,9 @@ export {
 } from './application/planning';
 export { WEEKDAYS, localDay, localInstant, addDays, type OpeningRange, type DaySlots } from './domain/availability';
 export { PRICING_TYPES, RESOURCE_TYPES, formatDuration, type PricingType, type ResourceType } from './domain/services';
+export {
+  bookAppointment, createStaffAppointment, confirmAppointment, proposeAppointment, changeAppointmentStatus, saveAppointmentNotes, listAppointments,
+  getAppointment, getAppointmentForCustomer, listCustomerAppointments, respondToProposal, cancelMyAppointment, countPendingAppointments,
+  sendAppointmentReminders, appointmentDate, appointmentUrl, APPOINTMENT_VIEWS, type AppointmentView, type BookingInput, type StaffAppointmentInput,
+} from './application/appointments';
+export { APPOINTMENT_STATUSES, APPOINTMENT_SOURCES, type AppointmentStatus } from './domain/appointments';

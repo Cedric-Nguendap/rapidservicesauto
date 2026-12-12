@@ -4,15 +4,16 @@ import { getDb } from '@/platform/db/client';
 import { systemActor, toAuditActor, type Actor } from '@/platform/rbac';
 import { updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
-import { businessHours, garageResources } from './infra/schema';
+import { appointments, businessHours, garageResources } from './infra/schema';
 import {
-  addClosure, deleteClosure, getAvailability, getOpeningHours, getPublicService, listClosures, listPublicServices, localInstant, saveOpeningHours,
+  addClosure, bookAppointment, cancelMyAppointment, changeAppointmentStatus, confirmAppointment, createStaffAppointment, deleteClosure, getAppointment,
+  getAppointmentForCustomer, getAvailability, proposeAppointment, respondToProposal, sendAppointmentReminders, getOpeningHours, getPublicService, listClosures, listPublicServices, localInstant, saveOpeningHours,
   saveResource, saveService, type ServiceInput,
 } from './index';
 
 const root = systemActor('test');
 const viewer: Actor = { type: 'user', userId: null as unknown as string, name: 'Lecteur', isStaff: true, permissions: new Set(['garage.read']) };
-const SETTINGS = ['garage.booking_enabled', 'garage.slot_minutes', 'garage.min_notice_hours', 'garage.max_days_ahead'] as const;
+const SETTINGS = ['garage.booking_enabled', 'garage.slot_minutes', 'garage.min_notice_hours', 'garage.max_days_ahead', 'garage.reminder_hours', 'garage.cancel_notice_hours'] as const;
 // Lundi 4 janvier 2027, 07:00 à Libreville.
 const NOW = localInstant('2027-01-04', '07:00');
 
@@ -26,6 +27,7 @@ let diagnostic: string;
 let liftA: string;
 
 beforeAll(async () => {
+  await getDb().delete(appointments);
   await getDb().delete(businessHours);
   await getDb().delete(garageResources);
   vidange = await saveService(root, service());
@@ -95,5 +97,78 @@ describe('planning', () => {
     // Le poste désactivé ne compte plus.
     await saveResource(root, { id: liftA, name: 'Pont A', type: 'lift', isActive: false, position: 0 });
     expect(await getAvailability({ serviceIds: [vidange], now: NOW })).toMatchObject({ status: 'unavailable' });
+  });
+});
+
+describe('rendez-vous', () => {
+  // Lundi 4 janvier 2027 : hors horizon par défaut, élargi pour ces tests (la réservation se fait « maintenant »).
+  const at = (h: string) => localInstant('2027-01-04', h);
+  const guest = { customerId: null, userId: null };
+  const booking = (startsAt: Date) => ({
+    serviceIds: [vidange], startsAt, contactName: 'Client RDV test', contactPhone: '+24177000001', contactEmail: null,
+    customerVehicleId: null, vehicleText: 'Toyota Hilux 2018', problemDescription: 'Bruit au freinage',
+  });
+
+  beforeAll(async () => {
+    const actor = toAuditActor(root);
+    await updateSetting('garage.max_days_ahead', 365, actor);
+    await saveResource(root, { id: liftA, name: 'Pont A', type: 'lift', isActive: true, position: 0 });
+  });
+
+  it('réserve un créneau libre et refuse un créneau déjà pris', async () => {
+    const first = await bookAppointment(guest, booking(at('09:00')));
+    expect(first.number).toMatch(/^RDV-\d{4}-\d{6}$/);
+    const seen = await getAppointmentForCustomer(first.number, { customerId: null, token: first.token });
+    expect(seen).toMatchObject({ status: 'requested', vehicleLabel: 'Toyota Hilux 2018' });
+    expect(await getAppointmentForCustomer(first.number, { customerId: null, token: 'faux' })).toBeNull();
+    // Un seul pont actif : la demande en attente occupe le créneau.
+    await expect(bookAppointment(guest, booking(at('09:00')))).rejects.toMatchObject({ code: 'CONFLICT' });
+    // Un horaire hors grille n'est jamais accepté.
+    await expect(bookAppointment(guest, booking(at('12:30')))).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('la base interdit deux rendez-vous confirmés sur le même poste au même moment', async () => {
+    const { id, number } = await bookAppointment(guest, booking(at('14:00')));
+    await confirmAppointment(root, id, null);
+    expect((await getAppointment(root, id))?.resource?.id).toBe(liftA);
+    await expect(createStaffAppointment(root, {
+      customerId: null, contactName: 'Client comptoir test', contactPhone: '+24177000002', contactEmail: null, vehicleText: null,
+      serviceIds: [vidange], startsAt: at('14:30'), resourceId: liftA, problemDescription: null, internalNotes: null, source: 'phone',
+    })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(changeAppointmentStatus(root, id, 'completed', null)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await changeAppointmentStatus(root, id, 'checked_in', null);
+    await changeAppointmentStatus(root, id, 'completed', null);
+    expect((await getAppointmentForCustomer(number, { customerId: null, token: null }))).toBeNull();
+  });
+
+  it('le client accepte un autre horaire proposé, puis annule', async () => {
+    const { id, number, token } = await bookAppointment(guest, booking(at('10:00')));
+    await proposeAppointment(root, id, at('11:00'), 'Pont occupé le matin.');
+    const busy = await getAvailability({ serviceIds: [vidange], firstDay: '2027-01-04', days: 1 });
+    const free = busy.status === 'ok' ? busy.days[0]!.slots.map((d) => d.getTime()) : [];
+    expect(free).toContain(at('10:00').getTime());
+    expect(free).not.toContain(at('11:00').getTime());
+
+    await respondToProposal(number, { customerId: null, token }, true);
+    const confirmed = await getAppointment(root, id);
+    expect(confirmed).toMatchObject({ status: 'confirmed', proposedStartsAt: null });
+    expect(confirmed?.startsAt.getTime()).toBe(at('11:00').getTime());
+    await expect(respondToProposal(number, { customerId: null, token }, true)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+
+    await cancelMyAppointment(number, { customerId: null, token });
+    expect((await getAppointment(root, id))?.status).toBe('cancelled');
+    expect((await getAppointment(root, id))?.history.map((h) => h.toStatus)).toEqual(['requested', 'proposed', 'confirmed', 'cancelled']);
+  });
+
+  it('envoie un seul rappel par rendez-vous confirmé', async () => {
+    await updateSetting('garage.reminder_hours', 24, toAuditActor(root));
+    const now = new Date();
+    const startsAt = new Date(now.getTime() + 3 * 3600_000);
+    await createStaffAppointment(root, {
+      customerId: null, contactName: 'Client rappel test', contactPhone: '+24177000003', contactEmail: null, vehicleText: null,
+      serviceIds: [vidange], startsAt, resourceId: null, problemDescription: null, internalNotes: null, source: 'counter',
+    });
+    expect(await sendAppointmentReminders(now)).toBeGreaterThanOrEqual(1);
+    expect(await sendAppointmentReminders(now)).toBe(0);
   });
 });

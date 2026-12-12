@@ -33,7 +33,13 @@ export function ActionForm({
   onSuccess?: (state: ActionState) => void;
   confirm?: string;
 } & Omit<ComponentProps<'form'>, 'action'>) {
-  const [state, dispatch, pending] = useActionState(action, {} as ActionState);
+  // La notification part dès le retour de l'action : le formulaire peut disparaître juste après
+  // (bouton « Confirmer » remplacé par l'étape suivante) sans que le message soit perdu.
+  const [state, dispatch, pending] = useActionState(async (previous: ActionState, data: FormData) => {
+    const next = await action(previous, data);
+    if (next.ok && success === 'toast' && next.message) toast(next.message);
+    return next;
+  }, {} as ActionState);
   const ref = useRef<HTMLFormElement>(null);
   const callback = useRef(onSuccess);
   useEffect(() => {
@@ -42,13 +48,12 @@ export function ActionForm({
 
   useEffect(() => {
     if (state.ok) {
-      if (success === 'toast' && state.message) toast(state.message);
       if (resetOnSuccess) ref.current?.reset();
       callback.current?.(state);
     } else if (state.ok === false) {
       ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     }
-  }, [state, success, resetOnSuccess]);
+  }, [state, resetOnSuccess]);
 
   return (
     <FormContext.Provider value={{ state, pending }}>
