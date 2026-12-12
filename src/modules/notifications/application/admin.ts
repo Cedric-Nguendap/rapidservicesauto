@@ -106,3 +106,9 @@ export async function retryNotification(actor: Actor, id: string) {
     await enqueue('notifications.send', { notificationId: id }, { tx });
   });
 }
+
+/** Notifications en échec définitif ou en attente de réessai (cloche du back-office). */
+export async function countFailedNotifications(): Promise<number> {
+  const [row] = await getDb().select({ n: count() }).from(notifications).where(eq(notifications.status, 'failed'));
+  return row?.n ?? 0;
+}

@@ -26,7 +26,8 @@ export async function listStock(actor: Actor, { q, filter = 'all', page = 1, pag
     filter === 'out' ? sql`${onHand} - ${reserved} <= 0`
     : filter === 'low' ? sql`${productVariants.lowStockThreshold} is not null and ${onHand} - ${reserved} <= ${productVariants.lowStockThreshold}`
     : undefined;
-  const base = getDb()
+  // Fabrique : un constructeur Drizzle est modifiable, réutiliser le même ferait porter la limite de page au comptage.
+  const base = () => getDb()
     .select({
       variantId: productVariants.id, productId: products.id, name: products.name, label: productVariants.label, sku: productVariants.sku,
       threshold: productVariants.lowStockThreshold, onHand: onHand.as('on_hand_total'), reserved: reserved.as('reserved_total'),
@@ -36,8 +37,8 @@ export async function listStock(actor: Actor, { q, filter = 'all', page = 1, pag
     .leftJoin(inventoryItems, eq(inventoryItems.variantId, productVariants.id))
     .where(and(...where)).groupBy(productVariants.id, products.id).having(having);
   const [rows, [total]] = await Promise.all([
-    base.orderBy(sql`${onHand} - ${reserved}`, asc(products.name)).limit(pageSize).offset((page - 1) * pageSize),
-    getDb().select({ n: count() }).from(base.as('stock')),
+    base().orderBy(sql`${onHand} - ${reserved}`, asc(products.name)).limit(pageSize).offset((page - 1) * pageSize),
+    getDb().select({ n: count() }).from(base().as('stock')),
   ]);
   return { rows: rows.map((r) => ({ ...r, available: r.onHand - r.reserved })), total: total!.n, pageCount: Math.ceil(total!.n / pageSize) };
 }
