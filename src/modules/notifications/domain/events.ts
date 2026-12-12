@@ -47,6 +47,10 @@ export const EVENTS = define({
     email: { subject: 'Commande {{number}} enregistrée', body: 'Bonjour {{name}},\n\nNous avons bien reçu votre commande {{number}} d’un montant de {{total}}.\n\nSuivre ma commande :\n\n{{url}}' },
     sms: 'Rapide Services Auto : commande {{number}} enregistrée ({{total}}). Suivi : {{url}}',
   },
+  'order.staff_alert': {
+    label: 'Alerte équipe : nouvelle commande', category: 'transactional', variables: ['number', 'total', 'name', 'mode', 'url'],
+    email: { subject: 'Nouvelle commande {{number}} ({{total}})', body: 'Nouvelle commande {{number}} de {{name}} : {{total}}, {{mode}}.\n\nTraiter la commande : {{url}}' },
+  },
   'payment.succeeded': {
     label: 'Paiement réussi', category: 'transactional', variables: ['name', 'number', 'amount', 'url'],
     email: { subject: 'Paiement reçu — {{number}}', body: 'Bonjour {{name}},\n\nVotre paiement de {{amount}} pour {{number}} est confirmé.\n\n{{url}}' },

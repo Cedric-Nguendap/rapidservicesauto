@@ -153,6 +153,13 @@ export async function placeOrder(owner: CartOwner, input: CheckoutInput, by: { u
       event: 'order.placed', to: { email: input.contactEmail, phone: input.contactPhone, customerId }, dedupeKey: `order:${order!.id}:placed`,
       data: { name: input.contactName, number, total: formatAmount(grandTotal), url: orderUrl(number, order!.id) },
     });
+    const team = await getSetting('contact.email', tx);
+    if (team) {
+      await notify(tx, {
+        event: 'order.staff_alert', to: { email: team }, channels: ['email'], dedupeKey: `order:${order!.id}:staff`,
+        data: { number, total: formatAmount(grandTotal), name: input.contactName, mode: input.fulfillmentMethod === 'delivery' ? 'livraison' : 'retrait au garage', url: `${getEnv().APP_URL}/admin/commandes/${order!.id}` },
+      });
+    }
     return { id: order!.id, number, customerId };
   });
 

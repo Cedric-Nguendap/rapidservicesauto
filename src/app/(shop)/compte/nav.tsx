@@ -11,6 +11,7 @@ const ITEMS = [
   { href: '/compte/vehicules', label: 'Mes véhicules' },
   { href: '/compte/adresses', label: 'Adresses' },
   { href: '/compte/favoris', label: 'Favoris' },
+  { href: '/compte/communications', label: 'Communications' },
   { href: '/compte/securite', label: 'Sécurité' },
 ];
 

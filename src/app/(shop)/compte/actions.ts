@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { archiveAddress, archiveCustomerVehicle, getOrCreateCustomerForUser, saveAddress, saveCustomerVehicle } from '@/modules/customers';
+import { archiveAddress, archiveCustomerVehicle, getOrCreateCustomerForUser, saveAddress, saveCustomerVehicle, setMarketingPreferences } from '@/modules/customers';
 import { requireActionUser } from '@/modules/identity/session';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
 import { f } from '@/platform/validation';
@@ -41,5 +41,13 @@ export async function archiveMyVehicleAction(_: ActionState, form: FormData): Pr
   return runAction(async () => {
     await archiveCustomerVehicle(await myCustomerId(), parseForm(z.object({ id: f.id() }), form).id);
     return done('Véhicule retiré.');
+  });
+}
+
+export async function saveMyPreferencesAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const wanted = parseForm(z.object({ email: f.bool(), sms: f.bool() }), form);
+    await setMarketingPreferences(await myCustomerId(), wanted, 'customer_account');
+    return done('Préférences enregistrées.');
   });
 }

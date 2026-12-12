@@ -1,10 +1,14 @@
+import { hasConsent } from '@/modules/customers';
 import { notifyBackInStock } from '@/modules/inventory';
-import { sendNotification } from '@/modules/notifications';
+import { registerConsentCheck, sendNotification } from '@/modules/notifications';
 import { checkDuePayments, expireOrders, reconcilePayments } from '@/modules/sales';
 import { systemActor } from '@/platform/rbac';
 import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
 import { purgeRateLimits } from '@/platform/http/rate-limit';
 import type { JobName, JobPayload } from '@/platform/jobs/definitions';
+
+// Un message marketing ne part que si le client y a consenti sur ce canal (dernier choix enregistré).
+registerConsentCheck((customerId, channel) => hasConsent(customerId, channel === 'email' ? 'marketing_email' : 'marketing_sms'));
 
 export type JobHandler<N extends JobName> = (payload: JobPayload<N>, meta: { jobId: string }) => Promise<void>;
 
