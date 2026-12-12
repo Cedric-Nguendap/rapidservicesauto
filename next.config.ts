@@ -31,6 +31,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Rendu PDF côté serveur : chargé tel quel par Node, sans passer par le bundler.
+  serverExternalPackages: ['@react-pdf/renderer'],
   poweredByHeader: false,
   agentRules: false,
   reactStrictMode: true,

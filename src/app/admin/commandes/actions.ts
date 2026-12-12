@@ -2,8 +2,9 @@
 
 import { z } from 'zod';
 import {
-  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, markReadyForPickup, refundOrder, startPreparing,
+  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, refundOrder, startPreparing,
 } from '@/modules/sales';
+import { issueCreditNote } from '@/modules/billing';
 import { requirePermission } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { f } from '@/platform/validation';
@@ -84,5 +85,20 @@ export async function cancelOrderAction(_: ActionState, form: FormData) {
     const input = parseForm(orderId.extend({ reason: f.text(300) }), form);
     await cancelOrder(actor, input.orderId, input.reason);
     return 'Commande annulée, stock libéré.';
+  });
+}
+
+export async function invoiceOrderAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    await invoiceOrder(actor, parseForm(orderId, form).orderId);
+    return 'Facture émise.';
+  });
+}
+
+export async function creditNoteAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(z.object({ invoiceId: f.id(), amount: f.amount(), reason: f.text(300) }), form);
+    await issueCreditNote(actor, input.invoiceId, { amount: input.amount, reason: input.reason });
+    return 'Avoir émis.';
   });
 }

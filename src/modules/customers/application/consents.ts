@@ -28,7 +28,9 @@ export type MarketingChannel = 'email' | 'sms';
 const purposeOf = (channel: MarketingChannel): ConsentPurpose => (channel === 'email' ? 'marketing_email' : 'marketing_sms');
 
 export async function getMarketingPreferences(customerId: string, executor: Executor = getDb()) {
-  const [email, sms] = await Promise.all([hasConsent(customerId, 'marketing_email', executor), hasConsent(customerId, 'marketing_sms', executor)]);
+  // Successif : l'exécuteur peut être une transaction (une seule connexion).
+  const email = await hasConsent(customerId, 'marketing_email', executor);
+  const sms = await hasConsent(customerId, 'marketing_sms', executor);
   return { email, sms };
 }
 

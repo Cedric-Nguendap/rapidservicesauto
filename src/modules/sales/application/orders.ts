@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { issueReceipt } from '@/modules/billing';
 import { getUserPermissions } from '@/modules/identity';
 import { consumeReservations, releaseReservations, reserveStock } from '@/modules/inventory';
 import { stockReservations } from '@/modules/inventory/infra/schema';
@@ -14,7 +15,7 @@ import { can, requirePermission, systemActor, toAuditActor, type Actor } from '@
 import { deriveCode } from '@/platform/security/derive';
 import { safeEqual } from '@/platform/security/tokens';
 import { getSetting } from '@/platform/settings';
-import { customerCanCancel, transitionError, type DeliveryStatus, type OrderStatus } from '../domain/order-status';
+import { customerCanCancel, PAYMENT_METHOD_LABELS, transitionError, type DeliveryStatus, type OrderStatus } from '../domain/order-status';
 import { deliveries, deliveryStatusHistory, orderItems, orders, orderStatusHistory } from '../infra/schema';
 import { formatAmount, orderAccessToken, orderUrl } from './checkout';
 
@@ -85,6 +86,10 @@ async function markPaid(tx: Transaction, order: Order, method: ManualMethod, act
   if (due <= 0n) return;
   const payment = await recordManualPayment(tx, { orderId: order.id, customerId: order.customerId, amount: due, method, collectedBy: actor.userId });
   await tx.update(orders).set({ amountPaid: order.grandTotal, paymentStatus: 'paid', paidAt: new Date(), reservedUntil: null }).where(eq(orders.id, order.id));
+  await issueReceipt(tx, {
+    paymentId: payment.id, paymentReference: payment.reference, orderId: order.id, orderNumber: order.number, customerId: order.customerId,
+    payerName: order.contactName, amount: due, methodLabel: PAYMENT_METHOD_LABELS[method] ?? method, providerReference: null,
+  });
   await recordAudit(tx, { actor: toAuditActor(actor), action: 'order.payment_collected', entityType: 'order', entityId: order.id, after: { amount: due.toString(), method, reference: payment.reference } });
   order.paymentStatus = 'paid';
   order.amountPaid = order.grandTotal;

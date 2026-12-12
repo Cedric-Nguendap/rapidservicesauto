@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
-import { Check, CircleX } from 'lucide-react';
+import { Check, CircleX, FileText } from 'lucide-react';
+import { listOrderDocuments } from '@/modules/billing';
 import {
   customerCanCancel, FULFILLMENT_LABELS, getOrderForCustomer, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
 } from '@/modules/sales';
@@ -30,7 +31,13 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const { customerId } = await getCartOwner();
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: query.t ?? null });
   if (!order) notFound();
-  const shop = await getShopInfo();
+  const [shop, documents] = await Promise.all([getShopInfo(), listOrderDocuments(order.id)]);
+  const docUrl = (kind: string, id: string) => `/api/documents/${kind}/${id}?t=${order.token}`;
+  const docs = [
+    ...documents.receipts.map((r) => ({ id: r.id, href: docUrl('recu', r.id), label: `Reçu ${r.number}`, amount: r.amount })),
+    ...(documents.invoice ? [{ id: documents.invoice.id, href: docUrl('facture', documents.invoice.id), label: `Facture ${documents.invoice.number}`, amount: documents.invoice.grandTotal }] : []),
+    ...documents.creditNotes.map((n) => ({ id: n.id, href: docUrl('avoir', n.id), label: `Avoir ${n.number}`, amount: -n.amount })),
+  ];
   const steps = orderSteps(order.fulfillmentMethod);
   const reached = new Set(order.history.map((h) => h.toStatus));
   const current = steps.findIndex((s) => s.status === order.status);
@@ -39,7 +46,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   return (
     <div className="container-rsa flex flex-col gap-6 py-6 lg:py-10">
       {query.paye && order.paymentStatus === 'paid' && (
-        <Alert tone="success" title="Paiement reçu, merci !">Votre commande est confirmée. Un reçu vous a été envoyé.</Alert>
+        <Alert tone="success" title="Paiement reçu, merci !">Votre commande est confirmée. Votre reçu est disponible dans « Documents ».</Alert>
       )}
       {order.paymentMethod === 'mobile_money_online' && ['unpaid', 'pending'].includes(order.paymentStatus) && order.status !== 'cancelled' && (
         <Alert tone="warning" title={order.paymentStatus === 'pending' ? 'Paiement en cours de validation' : 'Commande en attente de paiement'}>
@@ -114,8 +121,23 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           </Card>
           <Card title="Paiement">
             <Details items={[['Moyen', PAYMENT_METHOD_LABELS[order.paymentMethod]], ['Statut', PAYMENT_STATUS_LABELS[order.paymentStatus]],
-              ...order.payments.filter((p) => p.status === 'completed').map((p): [string, React.ReactNode] => [`Reçu ${p.reference}`, fcfa(p.amount)])]} />
+              ...order.payments.filter((p) => p.status === 'completed').map((p): [string, React.ReactNode] => [`Paiement ${p.reference}`, fcfa(p.amount)])]} />
           </Card>
+          {docs.length > 0 && (
+            <Card title="Documents">
+              <ul className="flex flex-col gap-1">
+                {docs.map((d) => (
+                  <li key={d.id}>
+                    <a href={d.href} target="_blank" rel="noopener" className="flex min-h-11 items-center justify-between gap-3 rounded-sm px-2 text-sm font-semibold no-underline hover:bg-steel-100">
+                      <span className="flex items-center gap-2"><FileText size={18} strokeWidth={1.75} aria-hidden="true" className="text-blue-600" />{d.label}</span>
+                      <span className="tabular-nums text-steel-700">{d.amount < 0n ? '−' : ''}{fcfa(d.amount < 0n ? -d.amount : d.amount)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-steel-500">PDF à télécharger ou imprimer.</p>
+            </Card>
+          )}
           {customerCanCancel(order.status, order.paymentStatus) && (
             <ActionButton action={cancelMyOrderAction} fields={{ orderId: order.id, token: query.t ?? '' }} variant="outline" confirm="Annuler cette commande ? Les articles réservés seront remis en vente.">
               <CircleX size={16} aria-hidden="true" />Annuler la commande

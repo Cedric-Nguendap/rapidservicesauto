@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { type ProviderCheck } from '@/integrations/pawapay';
+import { issueReceipt } from '@/modules/billing';
 import { notify } from '@/modules/notifications';
 import {
   ACTIVE_STATUSES, createOnlinePayment, createRefund, dueRefundIds, duePaymentIds, failureLabel, findPaymentByDeposit, findRefundByProviderId, getPayment,
@@ -86,6 +87,10 @@ async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<v
     amountPaid, paymentStatus: paid ? 'paid' : 'unpaid', ...(paid ? { paidAt: new Date(), reservedUntil: null } : {}),
   }).where(eq(orders.id, order.id));
   order.paymentStatus = paid ? 'paid' : 'unpaid';
+  await issueReceipt(tx, {
+    paymentId: payment.id, paymentReference: payment.reference, orderId: order.id, orderNumber: order.number, customerId: order.customerId,
+    payerName: order.contactName, amount: payment.amount, methodLabel: `Mobile Money${payment.providerChannel ? ` (${payment.providerChannel})` : ''}`, providerReference: payment.providerTransactionId,
+  });
   await recordAudit(tx, { actor: { type: 'webhook', source: 'pawapay' }, action: 'order.payment_received', entityType: 'order', entityId: order.id, after: { amount: payment.amount.toString(), reference: payment.reference } });
   if (order.status === 'cancelled') {
     logger.error('Paiement reçu pour une commande annulée : remboursement à prévoir', { orderId: order.id, paymentId: payment.id });

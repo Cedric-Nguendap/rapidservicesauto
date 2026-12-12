@@ -8,5 +8,5 @@ export { listAddresses, getAddress, saveAddress, archiveAddress, type AddressInp
 export { listCustomerVehicles, saveCustomerVehicle, archiveCustomerVehicle, normalizePlate, type CustomerVehicleInput, type Fuel } from './application/vehicles';
 export {
   listCustomers, getCustomer, saveCustomer, saveAddressForCustomer, archiveAddressForCustomer, saveVehicleForCustomer, archiveVehicleForCustomer,
-  CUSTOMER_SOURCES, CONSENT_LABELS, type CustomerInput,
+  getBillingIdentity, CUSTOMER_SOURCES, CONSENT_LABELS, type CustomerInput,
 } from './application/admin';

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
+import { FileText } from 'lucide-react';
+import { creditableAmount, invoicesEnabled, listOrderDocuments } from '@/modules/billing';
 import { listStaffWithPermission } from '@/modules/identity';
 import { requireStaff } from '@/modules/identity/session';
 import {
@@ -10,11 +12,11 @@ import {
 } from '@/modules/sales';
 import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
 import { can } from '@/platform/rbac';
-import { Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Alert, Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import {
   assignDriverAction, cancelOrderAction, checkPaymentAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
-  refundOrderAction,
+  creditNoteAction, invoiceOrderAction, refundOrderAction,
 } from '../actions';
 
 export const metadata: Metadata = { title: 'Commande' };
@@ -35,6 +37,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const refundList = await listRefundsForPayments(order.payments.map((p) => p.id));
   const refundable = order.amountPaid - order.amountRefunded - refundList.filter((r) => r.status === 'requested' || r.status === 'submitted').reduce((s, r) => s + r.amount, 0n);
   const canRefund = can(actor, 'payments.manage') && refundable > 0n;
+  const [documents, billingOn] = await Promise.all([listOrderDocuments(order.id), invoicesEnabled()]);
+  const manageInvoices = can(actor, 'invoices.manage');
+  const invoiceable = manageInvoices && billingOn && !documents.invoice && order.status !== 'cancelled' && ['paid', 'partially_refunded'].includes(order.paymentStatus);
+  const creditable = documents.invoice ? creditableAmount(documents.invoice.grandTotal, documents.invoice.credited) : 0n;
+  const uncredited = documents.invoice && order.amountRefunded > documents.invoice.credited;
+  const docLink = (kind: string, id: string, label: string) => (
+    <a href={`/api/documents/${kind}/${id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 font-mono font-semibold"><FileText size={16} strokeWidth={1.75} aria-hidden="true" />{label}</a>
+  );
 
   return (
     <>
@@ -111,6 +121,25 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <p className="text-xs text-steel-500">Mobile Money : remboursé sur le numéro d’origine via l’opérateur. Espèces ou carte : rendez l’argent au comptoir, le remboursement est enregistré tel quel.</p>
             </Card>
           )}
+          <Card title="Documents">
+            {documents.receipts.length + (documents.invoice ? 1 : 0) === 0 && <p className="text-sm text-steel-500">Aucun document : le reçu est émis automatiquement à chaque paiement.</p>}
+            <ul className="flex flex-col gap-2 text-sm">
+              {documents.receipts.map((r) => <li key={r.id} className="flex justify-between gap-3">{docLink('recu', r.id, r.number)}<span className="tabular-nums">{fcfa(r.amount)} · {formatDateTime(r.issuedAt)}</span></li>)}
+              {documents.invoice && <li className="flex justify-between gap-3">{docLink('facture', documents.invoice.id, documents.invoice.number)}<span className="tabular-nums">{fcfa(documents.invoice.grandTotal)} · {formatDateTime(documents.invoice.issuedAt)}</span></li>}
+              {documents.creditNotes.map((n) => <li key={n.id} className="flex justify-between gap-3">{docLink('avoir', n.id, n.number)}<span className="tabular-nums">−{fcfa(n.amount)} · {n.reason}</span></li>)}
+            </ul>
+            {invoiceable && <ActionButton action={invoiceOrderAction} fields={fields} variant="secondary" size="sm" confirm="Émettre la facture ? Elle ne pourra plus être modifiée, seulement corrigée par un avoir.">Émettre la facture</ActionButton>}
+            {!billingOn && !documents.invoice && <p className="text-xs text-steel-500">Facturation désactivée (Paramètres › Facturation) : seuls les reçus sont émis.</p>}
+            {uncredited && <Alert tone="warning" title="Avoir à émettre">Le montant remboursé dépasse les avoirs émis sur la facture.</Alert>}
+            {documents.invoice && manageInvoices && creditable > 0n && (
+              <ActionForm action={creditNoteAction} success="toast" confirm="Émettre cet avoir ?" className="sm:flex-row sm:items-end">
+                <input type="hidden" name="invoiceId" value={documents.invoice.id} />
+                <TextField label="Montant de l’avoir (FCFA)" name="amount" inputMode="numeric" defaultValue={(uncredited ? order.amountRefunded - documents.invoice.credited : creditable).toString()} required className="sm:w-48" />
+                <TextField label="Motif" name="reason" required className="flex-1" />
+                <SubmitButton variant="outline" size="md">Émettre un avoir</SubmitButton>
+              </ActionForm>
+            )}
+          </Card>
         </div>
 
         <div className="flex flex-col gap-5">

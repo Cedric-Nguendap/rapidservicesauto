@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import { users } from '@/modules/identity/infra/schema';
 import { recordAudit } from '@/platform/audit';
-import { getDb } from '@/platform/db/client';
+import { getDb, type Executor } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { can, requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
@@ -95,3 +95,12 @@ export const saveVehicleForCustomer = (actor: Actor, customerId: string, id: str
   audited(actor, id ? 'customer.vehicle_updated' : 'customer.vehicle_added', customerId, () => saveCustomerVehicle(customerId, id, input));
 export const archiveVehicleForCustomer = (actor: Actor, customerId: string, id: string) =>
   audited(actor, 'customer.vehicle_archived', customerId, () => archiveCustomerVehicle(customerId, id));
+
+/** Identité de facturation d'un client (instantané copié sur la facture). */
+export async function getBillingIdentity(executor: Executor, customerId: string) {
+  const [row] = await executor
+    .select({ name: customers.name, companyName: customers.companyName, taxId: customers.taxId, tradeRegister: customers.tradeRegister, email: customers.email, phone: customers.phone })
+    .from(customers)
+    .where(eq(customers.id, customerId));
+  return row ?? null;
+}

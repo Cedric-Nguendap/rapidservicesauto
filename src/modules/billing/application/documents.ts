@@ -1,0 +1,217 @@
+import 'server-only';
+import { and, asc, count, desc, eq, gte, ilike, lt, or, sql, sum } from 'drizzle-orm';
+import { notify } from '@/modules/notifications';
+import { recordAudit } from '@/platform/audit';
+import { getDb, type Executor, type Transaction } from '@/platform/db/client';
+import { AppError } from '@/platform/errors';
+import { format, money } from '@/platform/money';
+import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
+import { nextNumber } from '@/platform/sequences';
+import { getSetting } from '@/platform/settings';
+import {
+  checkInvoiceTotals, creditableAmount, taxFromInclusive, type BillToSnapshot, type InvoiceLineInput, type SellerSnapshot,
+} from '../domain/documents';
+import { creditNotes, invoiceLines, invoices, receipts } from '../infra/schema';
+
+/** Coordonnées du vendeur au moment de l'émission. La raison sociale est obligatoire sur tout document. */
+async function sellerSnapshot(executor: Executor): Promise<SellerSnapshot> {
+  // Requêtes successives : l'exécuteur peut être une transaction (une seule connexion).
+  const legalName = await getSetting('company.legal_name', executor);
+  const address = await getSetting('contact.address', executor);
+  const phone = await getSetting('contact.phone', executor);
+  const email = await getSetting('contact.email', executor);
+  const taxId = await getSetting('company.tax_id', executor);
+  const tradeRegister = await getSetting('company.trade_register', executor);
+  return { legalName: legalName ?? 'Rapide Services Auto', address: address ?? null, phone: phone ?? null, email: email ?? null, taxId: taxId ?? null, tradeRegister: tradeRegister ?? null };
+}
+
+/* ---------- Reçus ---------- */
+
+export interface ReceiptInput {
+  paymentId: string;
+  paymentReference: string;
+  orderId: string | null;
+  orderNumber: string | null;
+  customerId: string | null;
+  payerName: string;
+  amount: bigint;
+  methodLabel: string;
+  providerReference: string | null;
+}
+
+/** Émet le reçu d'un paiement réussi, dans la transaction du paiement. Idempotent : un seul reçu par paiement. */
+export async function issueReceipt(tx: Transaction, input: ReceiptInput): Promise<string> {
+  const [existing] = await tx.select({ id: receipts.id }).from(receipts).where(eq(receipts.paymentId, input.paymentId));
+  if (existing) return existing.id;
+  const [row] = await tx.insert(receipts).values({
+    number: await nextNumber(tx, 'REC'),
+    paymentId: input.paymentId,
+    orderId: input.orderId,
+    customerId: input.customerId,
+    amount: input.amount,
+    snapshot: {
+      seller: await sellerSnapshot(tx), payerName: input.payerName, orderNumber: input.orderNumber, methodLabel: input.methodLabel,
+      providerReference: input.providerReference, paymentReference: input.paymentReference,
+    },
+  }).returning({ id: receipts.id });
+  return row!.id;
+}
+
+/* ---------- Factures ---------- */
+
+export interface InvoiceInput {
+  type: 'parts_sale' | 'service';
+  customerId: string;
+  orderId?: string | null;
+  interventionId?: string | null;
+  reference: string | null;
+  billTo: BillToSnapshot;
+  lines: InvoiceLineInput[];
+  subtotal: bigint;
+  discountTotal: bigint;
+  shippingTotal: bigint;
+  grandTotal: bigint;
+  notifyTo?: { email: string | null; phone: string | null; url: string };
+}
+
+/** Les factures restent désactivées tant que la numérotation, les mentions et les taxes ne sont pas validées (A5/B5). */
+export async function invoicesEnabled(executor: Executor = getDb()): Promise<boolean> {
+  return (await getSetting('billing.invoices_enabled', executor)) === true;
+}
+
+/**
+ * Émet une facture dans la transaction appelante : numéro continu, coordonnées, taux et mentions figés.
+ * Refuse si la facturation est désactivée, si le document existe déjà ou si les montants sont incohérents.
+ */
+export async function issueInvoice(tx: Transaction, actor: Actor, input: InvoiceInput): Promise<{ id: string; number: string }> {
+  requirePermission(actor, 'invoices.manage');
+  if (!(await invoicesEnabled(tx))) throw new AppError('CONFLICT', 'La facturation n’est pas activée. Activez-la dans Paramètres › Facturation après validation comptable.');
+  const legalName = await getSetting('company.legal_name', tx);
+  const mentions = await getSetting('billing.legal_mentions', tx);
+  if (!legalName || !mentions) throw new AppError('CONFLICT', 'Renseignez la raison sociale et les mentions légales des factures avant d’émettre une facture.');
+  const problem = checkInvoiceTotals(input.lines, input.grandTotal);
+  if (problem) throw new AppError('VALIDATION_FAILED', problem);
+  if (input.orderId) {
+    const [existing] = await tx.select({ number: invoices.number }).from(invoices).where(eq(invoices.orderId, input.orderId));
+    if (existing) throw new AppError('CONFLICT', `Cette commande a déjà la facture ${existing.number}.`);
+  }
+
+  const taxRateBps = (await getSetting('billing.tax_rate_bps', tx)) ?? null;
+  const number = await nextNumber(tx, 'FAC');
+  const [invoice] = await tx.insert(invoices).values({
+    number, type: input.type, customerId: input.customerId, orderId: input.orderId ?? null, interventionId: input.interventionId ?? null,
+    seller: await sellerSnapshot(tx), billTo: input.billTo, reference: input.reference,
+    subtotal: input.subtotal, discountTotal: input.discountTotal, shippingTotal: input.shippingTotal, grandTotal: input.grandTotal,
+    taxRateBps, taxTotal: taxFromInclusive(input.grandTotal, taxRateBps), legalMentions: mentions, issuedBy: actor.type === 'user' ? actor.userId : null,
+  }).returning({ id: invoices.id });
+  await tx.insert(invoiceLines).values(input.lines.map((line, position) => ({ ...line, invoiceId: invoice!.id, position })));
+  await recordAudit(tx, { actor: toAuditActor(actor), action: 'invoice.issued', entityType: 'invoice', entityId: invoice!.id, after: { number, grandTotal: input.grandTotal.toString(), reference: input.reference } });
+  if (input.notifyTo) {
+    await notify(tx, {
+      event: 'invoice.issued', to: { email: input.notifyTo.email, phone: input.notifyTo.phone, customerId: input.customerId }, dedupeKey: `invoice:${invoice!.id}`,
+      data: { name: input.billTo.companyName ?? input.billTo.name, number, total: format(money(input.grandTotal)), url: input.notifyTo.url },
+    });
+  }
+  return { id: invoice!.id, number };
+}
+
+const creditedFor = (executor: Executor, invoiceId: string) =>
+  executor.select({ total: sum(creditNotes.amount).mapWith((v) => BigInt(v ?? 0)) }).from(creditNotes).where(eq(creditNotes.invoiceId, invoiceId)).then((r) => r[0]?.total ?? 0n);
+
+/** Avoir sur une facture émise : partiel ou total, jamais au-delà du montant facturé. */
+export async function issueCreditNote(actor: Actor, invoiceId: string, input: { amount: bigint; reason: string }): Promise<string> {
+  requirePermission(actor, 'invoices.manage');
+  return getDb().transaction(async (tx) => {
+    const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for('update');
+    if (!invoice) throw new AppError('NOT_FOUND', 'Facture introuvable.');
+    const remaining = creditableAmount(invoice.grandTotal, await creditedFor(tx, invoice.id));
+    if (input.amount <= 0n || input.amount > remaining) throw new AppError('VALIDATION_FAILED', `Montant de l’avoir : entre 1 et ${remaining} FCFA.`);
+    const number = await nextNumber(tx, 'AV');
+    const [note] = await tx.insert(creditNotes).values({
+      number, invoiceId, reason: input.reason, amount: input.amount, taxTotal: taxFromInclusive(input.amount, invoice.taxRateBps), issuedBy: actor.type === 'user' ? actor.userId : null,
+    }).returning({ id: creditNotes.id });
+    await recordAudit(tx, { actor: toAuditActor(actor), action: 'credit_note.issued', entityType: 'invoice', entityId: invoice.id, after: { number, amount: input.amount.toString() }, reason: input.reason });
+    return note!.id;
+  });
+}
+
+/* ---------- Consultation ---------- */
+
+export interface OrderDocuments {
+  receipts: { id: string; number: string; amount: bigint; issuedAt: Date }[];
+  invoice: { id: string; number: string; grandTotal: bigint; issuedAt: Date; credited: bigint } | null;
+  creditNotes: { id: string; number: string; amount: bigint; reason: string; issuedAt: Date }[];
+}
+
+export async function listOrderDocuments(orderId: string): Promise<OrderDocuments> {
+  const db = getDb();
+  const [receiptRows, [invoice]] = await Promise.all([
+    db.select({ id: receipts.id, number: receipts.number, amount: receipts.amount, issuedAt: receipts.issuedAt }).from(receipts).where(eq(receipts.orderId, orderId)).orderBy(asc(receipts.issuedAt)),
+    db.select({ id: invoices.id, number: invoices.number, grandTotal: invoices.grandTotal, issuedAt: invoices.issuedAt }).from(invoices).where(eq(invoices.orderId, orderId)),
+  ]);
+  const notes = invoice
+    ? await db.select({ id: creditNotes.id, number: creditNotes.number, amount: creditNotes.amount, reason: creditNotes.reason, issuedAt: creditNotes.issuedAt }).from(creditNotes).where(eq(creditNotes.invoiceId, invoice.id)).orderBy(asc(creditNotes.issuedAt))
+    : [];
+  return {
+    receipts: receiptRows,
+    invoice: invoice ? { ...invoice, credited: notes.reduce((s, n) => s + n.amount, 0n) } : null,
+    creditNotes: notes,
+  };
+}
+
+export type DocumentKind = 'receipt' | 'invoice' | 'credit_note';
+
+/** Rattachement d'un document, pour vérifier qui peut le télécharger. */
+export async function documentOwner(kind: DocumentKind, id: string): Promise<{ orderId: string | null; customerId: string | null } | null> {
+  const db = getDb();
+  if (kind === 'receipt') {
+    const [r] = await db.select({ orderId: receipts.orderId, customerId: receipts.customerId }).from(receipts).where(eq(receipts.id, id));
+    return r ?? null;
+  }
+  if (kind === 'invoice') {
+    const [r] = await db.select({ orderId: invoices.orderId, customerId: invoices.customerId }).from(invoices).where(eq(invoices.id, id));
+    return r ?? null;
+  }
+  const [r] = await db.select({ orderId: invoices.orderId, customerId: invoices.customerId }).from(creditNotes).innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId)).where(eq(creditNotes.id, id));
+  return r ?? null;
+}
+
+export async function loadReceipt(id: string) {
+  const [row] = await getDb().select().from(receipts).where(eq(receipts.id, id));
+  return row ?? null;
+}
+
+export async function loadInvoice(id: string) {
+  const [invoice] = await getDb().select().from(invoices).where(eq(invoices.id, id));
+  if (!invoice) return null;
+  const lines = await getDb().select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.position));
+  return { ...invoice, lines, credited: await creditedFor(getDb(), id) };
+}
+
+export async function loadCreditNote(id: string) {
+  const [note] = await getDb().select().from(creditNotes).where(eq(creditNotes.id, id));
+  if (!note) return null;
+  const [invoice] = await getDb().select().from(invoices).where(eq(invoices.id, note.invoiceId));
+  return { ...note, invoice: invoice! };
+}
+
+/** Liste du back-office : factures émises, avec les avoirs déjà imputés. */
+export async function listInvoices(actor: Actor, { q, from, to, page = 1, pageSize = 30 }: { q?: string; from?: Date; to?: Date; page?: number; pageSize?: number }) {
+  requirePermission(actor, 'invoices.read');
+  const term = q?.trim();
+  const where = and(
+    term ? or(ilike(invoices.number, `%${term}%`), ilike(invoices.reference, `%${term}%`), sql`${invoices.billTo}->>'name' ilike ${`%${term}%`}`) : undefined,
+    from ? gte(invoices.issuedAt, from) : undefined,
+    to ? lt(invoices.issuedAt, to) : undefined,
+  );
+  const db = getDb();
+  const [rows, [total]] = await Promise.all([
+    db.select({
+      id: invoices.id, number: invoices.number, type: invoices.type, reference: invoices.reference, orderId: invoices.orderId,
+      customerName: sql<string>`${invoices.billTo}->>'name'`, grandTotal: invoices.grandTotal, taxTotal: invoices.taxTotal, issuedAt: invoices.issuedAt,
+      credited: sql<string>`(select coalesce(sum(c.amount), 0) from credit_notes c where c.invoice_id = "invoices"."id")`.mapWith((v) => BigInt(v)),
+    }).from(invoices).where(where).orderBy(desc(invoices.issuedAt)).limit(pageSize).offset((page - 1) * pageSize),
+    db.select({ n: count(), amount: sum(invoices.grandTotal).mapWith((v) => BigInt(v ?? 0)) }).from(invoices).where(where),
+  ]);
+  return { rows, total: total?.amount ?? 0n, count: total?.n ?? 0, pageCount: Math.ceil((total?.n ?? 0) / pageSize) };
+}
