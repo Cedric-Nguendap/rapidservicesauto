@@ -23,3 +23,4 @@ export * from '@/modules/content/infra/schema';
 export * from '@/modules/requests/infra/schema';
 export * from '@/modules/engagement/infra/schema';
 export * from '@/modules/notifications/infra/schema';
+export * from '@/modules/garage/infra/schema';

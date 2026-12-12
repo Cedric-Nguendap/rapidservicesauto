@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { saveCategory, getCategoryTree, saveProduct, type ProductInput } from '@/modules/catalog';
 import { listFaq, saveContent, saveFaq } from '@/modules/content';
 import { listZones, saveRateRule, saveZone } from '@/modules/fulfillment';
+import { getOpeningHours, listPublicServices, saveOpeningHours, saveResource, saveService, type ServiceInput } from '@/modules/garage';
 import { contentPages } from '@/modules/content/infra/schema';
 import { productVariants } from '@/modules/catalog/infra/schema';
 import { ensureDefaultRoles } from '@/modules/identity';
@@ -101,6 +102,7 @@ async function main() {
   }
   await seedContent();
   await seedDeliveryZones();
+  await seedGarage();
   log.info('Données de démonstration prêtes');
 }
 
@@ -114,6 +116,30 @@ async function seedDeliveryZones() {
   for (const [position, [name, areas, fee, freeAboveAmount]] of zones.entries()) {
     const zoneId = await saveZone(actor, { id: null, name, description: 'Données fictives', areas, isActive: true, position });
     await saveRateRule(actor, { id: null, zoneId, ruleType: 'flat', minWeightG: null, maxWeightG: null, minAmount: null, maxAmount: null, fee, freeAboveAmount, priority: 0, isActive: true });
+  }
+}
+
+/**
+ * Atelier de démonstration : prestations sans prix (sur devis) ou à prix fictif signalé, horaires et postes fictifs.
+ * Les vrais tarifs, durées et horaires sont saisis par le garage.
+ */
+async function seedGarage() {
+  if ((await listPublicServices()).length) return;
+  const services: Omit<ServiceInput, 'id' | 'slug' | 'isActive' | 'description' | 'conditions'>[] = [
+    { name: 'Vidange moteur', shortDescription: 'Huile moteur et filtre à huile, contrôle des niveaux (démonstration).', pricingType: 'on_quote', price: null, durationMinutes: 60, bookableOnline: true, requiredResourceType: 'lift', position: 0 },
+    { name: 'Freinage', shortDescription: 'Contrôle et remplacement des plaquettes et disques (démonstration).', pricingType: 'on_quote', price: null, durationMinutes: 120, bookableOnline: true, requiredResourceType: 'lift', position: 1 },
+    { name: 'Diagnostic électronique', shortDescription: 'Lecture des codes défaut et recherche de panne (démonstration).', pricingType: 'on_quote', price: null, durationMinutes: 60, bookableOnline: true, requiredResourceType: 'diagnostic_station', position: 2 },
+    { name: 'Pneus : vente et montage', shortDescription: 'Montage, équilibrage, réparation de crevaison (démonstration).', pricingType: 'on_quote', price: null, durationMinutes: 60, bookableOnline: true, requiredResourceType: 'lift', position: 3 },
+    { name: 'Parallélisme', shortDescription: 'Réglage de la géométrie des trains roulants (démonstration).', pricingType: 'on_quote', price: null, durationMinutes: 60, bookableOnline: true, requiredResourceType: 'alignment_bench', position: 4 },
+    { name: 'Climatisation', shortDescription: 'Recharge et contrôle d’étanchéité (démonstration).', pricingType: 'on_quote', price: null, durationMinutes: null, bookableOnline: false, requiredResourceType: null, position: 5 },
+  ];
+  for (const s of services) await saveService(actor, { ...s, id: null, slug: null, isActive: true, description: null, conditions: 'Données de démonstration : tarif et durée à définir par le garage.' });
+  if (!(await getOpeningHours()).length) {
+    const weekdays = [1, 2, 3, 4, 5].flatMap((weekday) => [{ weekday, opensAt: '08:00', closesAt: '12:00' }, { weekday, opensAt: '14:00', closesAt: '18:00' }]);
+    await saveOpeningHours(actor, [...weekdays, { weekday: 6, opensAt: '08:00', closesAt: '13:00' }]);
+  }
+  for (const [position, [name, type]] of ([['Pont 1 (démo)', 'lift'], ['Pont 2 (démo)', 'lift'], ['Banc de diagnostic (démo)', 'diagnostic_station'], ['Banc de parallélisme (démo)', 'alignment_bench']] as const).entries()) {
+    await saveResource(actor, { id: null, name, type, isActive: true, position });
   }
 }
 

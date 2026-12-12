@@ -85,6 +85,13 @@
       "when": 1797042540333,
       "tag": "0011_billing_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797066197612,
+      "tag": "0012_garage_planning",
+      "breakpoints": true
     }
   ]
 }

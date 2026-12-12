@@ -36,12 +36,12 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     { href: '/admin/promotions', label: 'Promotions', anyOf: ['promotions.manage'] },
   ] },
   { label: 'Garage', items: [
-    { href: '/admin/planning', label: 'Planning', anyOf: ['garage.read'], upcoming: true },
+    { href: '/admin/planning', label: 'Planning', anyOf: ['garage.read'] },
     { href: '/admin/rendez-vous', label: 'Rendez-vous', anyOf: ['garage.read'], counter: 'appointments', upcoming: true },
     { href: '/admin/devis', label: 'Devis', anyOf: ['quotes.read'], upcoming: true },
     { href: '/admin/interventions', label: 'Interventions', anyOf: ['interventions.manage'], upcoming: true },
     { href: '/admin/atelier', label: 'Mes interventions', anyOf: ['interventions.assigned'], upcoming: true },
-    { href: '/admin/prestations', label: 'Prestations', anyOf: ['garage.read'], upcoming: true },
+    { href: '/admin/prestations', label: 'Prestations', anyOf: ['garage.read'] },
     { href: '/admin/factures', label: 'Factures', anyOf: ['invoices.read'] },
   ] },
   { label: 'Administration', items: [
