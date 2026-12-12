@@ -8,7 +8,7 @@ import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { Toaster } from '@/ui/toast';
 import { AdminShell } from './admin-shell';
-import { ADMIN_NAV, CREATE_LINKS } from './nav';
+import { ADMIN_NAV, CREATE_LINKS, isAvailable } from './nav';
 
 /** Couleur des pastilles, comme sur la maquette : à traiter (orange), alerte (rouge), demande (jaune). */
 const COUNTER_TONES = { orders: 'orange', deliveries: 'orange', stock: 'danger', requests: 'yellow', appointments: 'yellow', reviews: 'yellow' } as const;
@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const groups = ADMIN_NAV
     .map((g) => ({
       label: g.label,
-      items: g.items.filter((i) => can(actor, ...i.anyOf)).map(({ href, label, counter }) => ({
+      items: g.items.filter((i) => isAvailable(i) && can(actor, ...i.anyOf)).map(({ href, label, counter }) => ({
         href, label, count: counter && counter in counters ? counters[counter as keyof typeof counters] : undefined, tone: counter ? COUNTER_TONES[counter] : undefined,
       })),
     }))
@@ -34,7 +34,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     <>
       <AdminShell
         groups={groups}
-        create={CREATE_LINKS.filter((c) => can(actor, ...c.anyOf)).map(({ href, label }) => ({ href, label }))}
+        create={CREATE_LINKS.filter((c) => isAvailable(c) && can(actor, ...c.anyOf)).map(({ href, label }) => ({ href, label }))}
         user={{ name: actor.name, role: roleNames.join(', ') || 'Sans rôle' }}
         failedNotifications={failed}
         canSearch={can(actor, 'orders.read', 'customers.read', 'catalog.read')}

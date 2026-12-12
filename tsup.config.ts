@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 /**
- * Construit le worker et le script de migration en fichiers autonomes (dist/worker.js, dist/migrate.js)
+ * Construit le worker et le script de migration en fichiers autonomes (dist/worker.js, dist/migrate.js, dist/create-admin.js)
  * pour l'image Docker : toutes les dépendances sont incluses, sauf les modules natifs (voir `external`).
  */
 const NATIVE = ['pg-native', 'sharp', '@react-pdf/renderer'];
@@ -10,6 +10,8 @@ export default defineConfig({
   entry: {
     worker: 'src/worker/index.ts',
     migrate: 'src/platform/db/migrate-cli.ts',
+    // Création du premier administrateur en production : node dist/create-admin.js
+    'create-admin': 'src/cli/create-admin.ts',
   },
   format: ['cjs'],
   platform: 'node',

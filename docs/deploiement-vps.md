@@ -109,6 +109,20 @@ docker compose -f docker-compose.prod.yml logs web worker migrate
 Vérifier ensuite : `https://<domaine>/api/health` doit répondre `{"status":"ok", ...}`.
 Si `worker` est `down`, consulter `docker compose -f docker-compose.prod.yml logs worker`.
 
+### Premier administrateur
+
+Renseigner `ADMIN_EMAIL`, `ADMIN_NAME` et `ADMIN_PASSWORD` (12 caractères minimum, unique) dans `.env`, puis :
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm migrate node dist/create-admin.js
+```
+
+Le compte est créé, ou promu super administrateur s'il existe déjà ; un mot de passe existant n'est
+jamais modifié. Relancer la commande est sans effet. Une fois connecté (la double authentification
+est demandée au personnel si `STAFF_MFA_REQUIRED=true`), **retirer `ADMIN_PASSWORD` du fichier `.env`**.
+La suite de la configuration se fait dans le back-office : voir le
+[guide d'administration](guide-administration.md).
+
 ## 4. Mettre à jour
 
 ```bash

@@ -1118,6 +1118,28 @@ Chaque lot se termine par : tests (unitaires, intégration, E2E du parcours), re
 | **1.12 Espace client & back-office** | Tableau de bord client, tableau de bord direction (indicateurs réels), gestion clients, exports | 1.8–1.11 | Client consulte sa commande |
 | **1.13 Recette & mise en production** | Tests E2E complets, test de charge léger, revue de sécurité, test de **restauration**, guides d'installation et d'administration, passage PawaPay en production | tout | Bloc « Administration et sécurité » |
 
+#### État de la Phase 1 (décembre 2026)
+
+Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au plan initial :
+
+- **Deux axes sur la commande** : `status` (cycle logistique) et `payment_status` (non payée, en attente,
+  payée, partiellement remboursée, remboursée) évoluent séparément. Une commande peut être prête au retrait
+  sans être payée (paiement à la caisse) ; la remise exige alors un encaissement.
+- **PawaPay v2** : dépôts et remboursements avec identifiant généré par nous, callback simple déclencheur,
+  statut relu par l'API, `AMOUNT_MISMATCH` bloquant, vérifications planifiées et rapprochement quotidien.
+  Pilote simulé en développement (fin de numéro 048 / 068 / 128).
+- **Module `billing`** : reçus automatiques à chaque paiement (`REC-`), factures activables (`FAC-`, instantané
+  vendeur et client, taxe incluse arrondie au franc, demi vers le haut), avoirs (`AV-`). Tables rendues immuables par trigger.
+  PDF générés à la demande (`@react-pdf/renderer`), jamais stockés.
+- **Module `reporting`** : tableau de bord (encaissements nets = paiements − remboursements), compteurs du menu,
+  synthèse financière et exports Excel/CSV bornés à 366 jours.
+- **Vente au comptoir** : commande saisie au back-office (`placeBackofficeOrder`), remise immédiate possible
+  sans notifications intermédiaires.
+- **Tests** : unitaires et intégration (Vitest + PostgreSQL éphémère), parcours navigateur Playwright
+  (`tests/e2e`). Revue de sécurité : [securite.md](securite.md).
+- **Reste à faire hors code** : test de restauration sur la recette, comptes PawaPay / Twilio / SMTP réels,
+  test de charge sur l'environnement cible.
+
 ### Phase 2 — Gestion du garage
 
 | Lot | Contenu |

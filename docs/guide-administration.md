@@ -1,0 +1,95 @@
+# Guide d'administration
+
+Pour l'équipe de RAPIDE SERVICES AUTO qui utilise le back-office (`/admin`).
+L'installation technique est décrite dans [deploiement-vps.md](deploiement-vps.md).
+
+## 1. Première mise en service
+
+À faire une fois, connecté en super administrateur, dans **Administration → Paramètres**.
+Tant qu'un paramètre obligatoire manque, il est signalé « À renseigner » et la fonction concernée
+reste masquée côté client. Aucune valeur n'est inventée par le logiciel.
+
+| Groupe | À renseigner |
+|---|---|
+| Entreprise et contact | Raison sociale, NIF, RCCM, adresse, horaires, téléphone, e-mail, lien vers la carte, numéro WhatsApp |
+| Commande et réception | Commande sans compte, retrait au garage, livraison (puis zones et tarifs dans **Ventes → Livraisons**) |
+| Paiement | Moyens proposés : Mobile Money en ligne (PawaPay), caisse du garage, paiement à la livraison |
+| Stock | Durée de réservation pendant un paiement en ligne (minutes) et pour un paiement à la caisse ou à la livraison (heures) |
+| Facturation | Taux de taxe inclus dans les prix, mentions légales, puis **Émission de factures** (après validation par le comptable) |
+| Notifications | Activer l'envoi des e-mails et des SMS une fois les comptes SMTP et Twilio configurés |
+
+Chaque modification est enregistrée dans le **journal d'audit**.
+
+## 2. Personnel et rôles
+
+**Administration → Personnel et rôles** : inviter un membre de l'équipe et lui attribuer un ou plusieurs rôles.
+Rôles fournis : Super administrateur, Administrateur, Responsable commercial, Gestionnaire de stock,
+Responsable garage, Mécanicien, Comptable, Livreur. Chacun ne voit que les menus de ses permissions.
+
+- La double authentification est exigée pour le personnel si `STAFF_MFA_REQUIRED=true`.
+- Le dernier super administrateur ne peut pas être retiré.
+- Un compte désactivé perd immédiatement ses sessions.
+
+## 3. Catalogue et stock
+
+- **Catalogue et stock → Produits** : fiche produit, variantes (une variante = un SKU), photos (10 Mo maximum),
+  références OEM, compatibilités véhicules. Import et export par fichier Excel ou CSV (**Produits → Importer**).
+- **Stock** : entrées, ajustements (motif obligatoire), inventaire. Le seuil d'alerte de chaque variante
+  alimente le compteur « Stock » du menu et la carte du tableau de bord.
+- Le prix et la disponibilité affichés aux clients viennent toujours de l'offre de la variante.
+
+## 4. Commandes
+
+**Ventes → Commandes**. Une commande suit deux axes indépendants :
+
+- **Statut** : Confirmée → En préparation → Prête au retrait *ou* Expédiée → Terminée (ou Annulée).
+- **Paiement** : Non payée, En attente, Payée, Partiellement remboursée, Remboursée.
+
+Points clés :
+
+- **Retrait** : le client reçoit un code à 6 chiffres quand la commande est prête. La remise exige ce code ;
+  si la commande n'est pas payée, choisir le moyen d'encaissement au moment de la remise.
+- **Livraison** : le livreur voit ses tournées dans **Mes livraisons** et valide la remise avec le code du client.
+- **Vente au comptoir ou par téléphone** : bouton **Créer → Commande**. Option « remise immédiate » pour une
+  vente terminée en une fois (aucun SMS intermédiaire n'est envoyé).
+- Une commande non payée à l'échéance de réservation est annulée automatiquement et le stock libéré.
+- **Recherche globale** : `Ctrl K` (numéro de commande, client, SKU, téléphone). Un numéro exact ouvre la commande.
+
+## 5. Paiements
+
+**Ventes → Paiements** liste tous les encaissements et remboursements.
+
+- Mobile Money : le paiement n'est validé qu'après confirmation par PawaPay. Un paiement « en attente »
+  est revérifié automatiquement ; il n'y a rien à faire.
+- **Remboursement** : depuis la commande, montant plafonné à ce qui a été encaissé. Mobile Money : renvoyé
+  sur le numéro payeur ; espèces : à remettre en caisse.
+- **Rapprochement** : compare chaque jour nos paiements aux statuts PawaPay. Les écarts apparaissent avec
+  une action « Traité » accompagnée d'une note expliquant la résolution.
+
+## 6. Reçus, factures et avoirs
+
+- Un **reçu** (`REC-…`) est émis automatiquement à chaque paiement encaissé.
+- Les **factures** (`FAC-…`) s'émettent depuis la commande quand l'émission est activée dans les paramètres.
+  Elles reprennent la raison sociale, le NIF, le RCCM et les mentions légales du moment, et ne sont plus modifiables.
+- Un **avoir** (`AV-…`) corrige une facture, dans la limite du montant restant. Une alerte signale un
+  remboursement non couvert par un avoir.
+- Les PDF sont disponibles depuis la commande, **Garage → Factures**, et l'espace client.
+
+## 7. Notifications
+
+**Administration → Notifications** : historique des e-mails et SMS, échecs (compteur rouge dans l'en-tête),
+bouton pour relancer un envoi. Les messages marketing ne partent qu'aux clients ayant donné leur accord ;
+chaque message contient un lien de désabonnement.
+
+## 8. Pilotage
+
+- **Tableau de bord** : encaissements nets de la période, ventes par semaine, ventes par catégorie,
+  commandes par statut, paiements en attente, stock bas. Chaque bloc n'apparaît qu'avec la permission correspondante.
+- **Rapports et exports** : synthèse financière d'une période, exports Excel ou CSV (commandes, lignes,
+  paiements, remboursements, factures), 366 jours maximum par export.
+- **Journal d'audit** : qui a fait quoi et quand, avec l'état avant et après. Non modifiable.
+
+## 9. Données de démonstration
+
+`pnpm seed:demo` crée un catalogue fictif (marques « Exemple », SKU `DEMO-`). Il est refusé en production.
+Le bandeau « Démonstration · données fictives » de la boutique s'affiche tant que `APP_ENV` n'est pas `production`.
