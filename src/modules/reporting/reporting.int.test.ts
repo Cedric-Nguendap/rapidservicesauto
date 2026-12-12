@@ -8,7 +8,7 @@ import { uuidv7 } from '@/platform/ids';
 import { systemActor, toAuditActor, type Actor } from '@/platform/rbac';
 import { updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
-import { getDashboard, getNavCounters } from './index';
+import { exportReport, getDashboard, getFinanceSummary, getNavCounters, REPORTS, type ReportCode } from './index';
 
 const root = systemActor('test');
 const seller: Actor = { type: 'user', userId: null as unknown as string, name: 'Vendeur', isStaff: true, permissions: new Set(['dashboard.read', 'orders.read']) };
@@ -80,5 +80,30 @@ describe('tableau de bord', () => {
     const counters = await getNavCounters(root);
     expect(counters.stock).toBe((await listStock(root, { filter: 'low' })).total);
     await expect(getDashboard({ ...seller, permissions: new Set(['orders.read']) }, '7j')).rejects.toThrow();
+  });
+
+  it('résume la période et exporte chaque rapport en CSV et Excel', async () => {
+    const range = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000) };
+    const summary = await getFinanceSummary(root, range);
+    expect(summary.collected).toBeGreaterThanOrEqual(50_000n);
+    expect(summary.net).toBe(summary.collected - summary.refunded.amount);
+    expect(summary.byMethod.find((m) => m.method === 'cash_counter')!.amount).toBeGreaterThanOrEqual(50_000n);
+
+    const csv = (await exportReport(root, 'commandes', range, 'csv')).toString('utf8');
+    expect(csv.split('\r\n')[0]).toContain('Numéro;Date;Origine;Client');
+    expect(csv).toContain('Client Tableau');
+    expect((await exportReport(root, 'lignes', range, 'csv')).toString('utf8')).toContain('DASH-1');
+    for (const code of Object.keys(REPORTS) as ReportCode[]) {
+      const xlsx = await exportReport(root, code, range, 'xlsx');
+      expect(xlsx.subarray(0, 2).toString()).toBe('PK');
+    }
+  });
+
+  it('protège les rapports financiers et borne la période', async () => {
+    const range = { from: new Date(Date.now() - 86_400_000), to: new Date() };
+    await expect(getFinanceSummary(seller, range)).rejects.toThrow();
+    await expect(exportReport(seller, 'paiements', range, 'csv')).rejects.toThrow();
+    await expect(getFinanceSummary(root, { from: range.to, to: range.from })).rejects.toThrow(/fin/);
+    await expect(exportReport(root, 'commandes', { from: new Date(Date.now() - 400 * 86_400_000), to: new Date() }, 'csv')).rejects.toThrow(/366/);
   });
 });

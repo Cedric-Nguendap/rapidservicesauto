@@ -68,7 +68,10 @@ export interface SheetColumn<T> {
   width?: number;
 }
 
-/** Neutralise l'injection de formules dans Excel (cellule commençant par = + - @). */
+/**
+ * Neutralise l'injection de formules quand un CSV est ouvert dans un tableur (cellule commençant par = + - @).
+ * Inutile en .xlsx : une cellule écrite comme texte n'y est jamais interprétée comme formule.
+ */
 const safeText = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
 
 export async function writeSpreadsheet<T>(title: string, columns: SheetColumn<T>[], rows: T[], format: 'xlsx' | 'csv' = 'xlsx'): Promise<Buffer> {
@@ -76,7 +79,7 @@ export async function writeSpreadsheet<T>(title: string, columns: SheetColumn<T>
     const value = c.value(row);
     if (value === null || value === undefined) return '';
     if (typeof value === 'bigint') return Number(value);
-    return typeof value === 'string' ? safeText(value) : value;
+    return typeof value === 'string' && format === 'csv' ? safeText(value) : value;
   }));
   if (format === 'csv') {
     const text = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
