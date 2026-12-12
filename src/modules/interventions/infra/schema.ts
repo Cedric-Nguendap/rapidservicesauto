@@ -1,0 +1,121 @@
+import { sql } from 'drizzle-orm';
+import { bigserial, boolean, check, index, integer, pgEnum, pgTable, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { customers, customerVehicles } from '@/modules/customers/infra/schema';
+import { appointments, garageServices } from '@/modules/garage/infra/schema';
+import { users } from '@/modules/identity/infra/schema';
+import { mediaAssets } from '@/modules/media/infra/schema';
+import { quoteRevisions, quotes } from '@/modules/quotes/infra/schema';
+import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
+
+/** Phases système (décision A2) : elles portent les règles ; les libellés client en découlent. */
+export const interventionPhase = pgEnum('intervention_phase', [
+  'intake', 'diagnosis', 'awaiting_approval', 'awaiting_parts', 'in_progress', 'done', 'ready', 'released', 'cancelled',
+]);
+export const assignmentRole = pgEnum('intervention_assignment_role', ['lead', 'assistant']);
+export const taskStatus = pgEnum('intervention_task_status', ['todo', 'in_progress', 'done', 'cancelled']);
+export const noteVisibility = pgEnum('intervention_note_visibility', ['internal', 'customer']);
+export const mediaPhase = pgEnum('intervention_media_phase', ['before', 'during', 'after', 'diagnosis']);
+
+export const interventions = pgTable('interventions', {
+  id: id(),
+  number: text().notNull().unique(),
+  customerId: uuid().notNull().references(() => customers.id),
+  customerVehicleId: uuid().references(() => customerVehicles.id),
+  vehicleText: text(),
+  contactName: text().notNull(),
+  contactPhone: text(),
+  contactEmail: text(),
+  appointmentId: uuid().references(() => appointments.id).unique(),
+  quoteId: uuid().references(() => quotes.id).unique(),
+  acceptedRevisionId: uuid().references(() => quoteRevisions.id),
+  phase: interventionPhase().notNull().default('intake'),
+  mileageIn: integer(),
+  checkedInAt: at().notNull().defaultNow(),
+  estimatedCompletionAt: at(),
+  completedAt: at(),
+  releasedAt: at(),
+  /** Restitution sans facture : motif obligatoire, tracé (décision §4.4). */
+  releaseOverride: text(),
+  reportedProblem: text().notNull(),
+  diagnosis: text(),
+  workToDo: text(),
+  observations: text(),
+  internalNotes: text(),
+  createdBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('interventions_phase_idx').on(t.phase),
+  index('interventions_customer_idx').on(t.customerId),
+  check('interventions_mileage_chk', sql`${t.mileageIn} IS NULL OR ${t.mileageIn} >= 0`),
+]);
+
+export const interventionAssignments = pgTable('intervention_assignments', {
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  mechanicUserId: uuid().notNull().references(() => users.id),
+  role: assignmentRole().notNull().default('assistant'),
+  assignedBy: uuid().references(() => users.id),
+  assignedAt: createdAt(),
+}, (t) => [
+  primaryKey({ columns: [t.interventionId, t.mechanicUserId] }),
+  index('intervention_assignments_user_idx').on(t.mechanicUserId),
+  // Un seul responsable par intervention.
+  uniqueIndex('intervention_assignments_lead_uq').on(t.interventionId).where(sql`${t.role} = 'lead'`),
+]);
+
+export const interventionTasks = pgTable('intervention_tasks', {
+  id: id(),
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  serviceId: uuid().references(() => garageServices.id),
+  description: text().notNull(),
+  status: taskStatus().notNull().default('todo'),
+  position: integer().notNull().default(0),
+  completedAt: at(),
+  completedBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index('intervention_tasks_intervention_idx').on(t.interventionId, t.position)]);
+
+/** Temps passé : un chronomètre en cours au plus par mécanicien. */
+export const interventionTimeEntries = pgTable('intervention_time_entries', {
+  id: id(),
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  mechanicUserId: uuid().notNull().references(() => users.id),
+  startedAt: at().notNull(),
+  endedAt: at(),
+  durationMinutes: integer(),
+  note: text(),
+}, (t) => [
+  index('intervention_time_entries_intervention_idx').on(t.interventionId),
+  uniqueIndex('intervention_time_entries_running_uq').on(t.mechanicUserId).where(sql`${t.endedAt} IS NULL`),
+  check('intervention_time_entries_range_chk', sql`${t.endedAt} IS NULL OR ${t.endedAt} >= ${t.startedAt}`),
+]);
+
+export const interventionNotes = pgTable('intervention_notes', {
+  id: id(),
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  authorId: uuid().references(() => users.id),
+  body: text().notNull(),
+  visibility: noteVisibility().notNull().default('internal'),
+  createdAt: createdAt(),
+}, (t) => [index('intervention_notes_intervention_idx').on(t.interventionId)]);
+
+export const interventionMedia = pgTable('intervention_media', {
+  id: id(),
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  mediaId: uuid().notNull().references(() => mediaAssets.id),
+  phase: mediaPhase().notNull(),
+  caption: text(),
+  visibleToCustomer: boolean().notNull().default(false),
+  uploadedBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index('intervention_media_intervention_idx').on(t.interventionId)]);
+
+export const interventionPhaseHistory = pgTable('intervention_phase_history', {
+  id: bigserial({ mode: 'number' }).primaryKey(),
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  fromPhase: interventionPhase(),
+  toPhase: interventionPhase().notNull(),
+  changedBy: uuid().references(() => users.id),
+  note: text(),
+  createdAt: createdAt(),
+}, (t) => [index('intervention_phase_history_idx').on(t.interventionId)]);

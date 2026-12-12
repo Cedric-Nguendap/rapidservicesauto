@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { searchVariants } from '@/modules/catalog';
 import { getAppointment } from '@/modules/garage';
 import { getActor } from '@/modules/identity/session';
+import { linkQuote } from '@/modules/interventions';
 import {
   cancelQuote, createQuote, recordQuoteDecision, reviseQuote, saveQuoteDraft, sendQuote, type QuoteLineInput,
 } from '@/modules/quotes';
@@ -46,7 +47,7 @@ export async function createQuoteAction(_: ActionState, form: FormData): Promise
     const input = parseForm(z.object({
       customerId: f.optId(), contactName: f.optText(120), contactPhone: f.optPhone(), contactEmail: f.optEmail(),
       customerVehicleId: f.optId(), vehicleText: f.optText(160), kind: z.enum(['workshop', 'parts_only']),
-      requestId: f.optId(), appointmentId: f.optId(), validUntil: day(),
+      requestId: f.optId(), appointmentId: f.optId(), interventionId: f.optId(), validUntil: day(),
     }), form);
     // Depuis un rendez-vous : les prestations réservées deviennent les premières lignes de main-d'œuvre.
     const appointment = input.appointmentId && can(actor, 'garage.read') ? await getAppointment(actor, input.appointmentId) : null;
@@ -54,6 +55,8 @@ export async function createQuoteAction(_: ActionState, form: FormData): Promise
       lineType: 'labor', description: s.name, quantity: '1', unitPrice: s.price ?? 0n, serviceId: s.id, variantId: null,
     }));
     const quote = await createQuote(actor, { ...input, lines });
+    // Devis établi depuis l'atelier : l'intervention attend désormais l'accord du client.
+    if (input.interventionId) await linkQuote(actor, input.interventionId, quote.id);
     target = `/admin/devis/${quote.id}`;
     return `Devis ${quote.number} ouvert.`;
   });

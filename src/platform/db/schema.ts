@@ -25,3 +25,4 @@ export * from '@/modules/engagement/infra/schema';
 export * from '@/modules/notifications/infra/schema';
 export * from '@/modules/garage/infra/schema';
 export * from '@/modules/quotes/infra/schema';
+export * from '@/modules/interventions/infra/schema';

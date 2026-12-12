@@ -29,6 +29,9 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
       <PageHeader title={<span className="first-letter:uppercase">{appointmentDate(a.startsAt)}</span>} subtitle={<span className="font-mono">{a.number}</span>}>
         <Pill tone={STATUS_TONES[a.status]}>{APPOINTMENT_STATUSES[a.status]}</Pill>
         {can(actor, 'quotes.manage') && <ButtonLink href={`/admin/devis/nouveau?rendez-vous=${a.id}`} size="sm" variant="outline">Établir un devis</ButtonLink>}
+        {can(actor, 'interventions.manage') && (a.status === 'confirmed' || a.status === 'checked_in') && (
+          <ButtonLink href={`/admin/interventions/nouvelle?rendez-vous=${a.id}`} size="sm">Réceptionner le véhicule</ButtonLink>
+        )}
       </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex flex-col gap-5">

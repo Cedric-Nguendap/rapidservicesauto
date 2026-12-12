@@ -4,7 +4,7 @@ export interface NavItem {
   href: string;
   label: string;
   anyOf: Permission[];
-  counter?: 'orders' | 'stock' | 'appointments' | 'quotes' | 'requests' | 'deliveries' | 'reviews';
+  counter?: 'orders' | 'stock' | 'appointments' | 'quotes' | 'interventions' | 'requests' | 'deliveries' | 'reviews';
   /** Écran prévu par la maquette mais pas encore livré : masqué du menu jusqu'à son lot. */
   upcoming?: true;
 }
@@ -39,8 +39,8 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     { href: '/admin/planning', label: 'Planning', anyOf: ['garage.read'] },
     { href: '/admin/rendez-vous', label: 'Rendez-vous', anyOf: ['garage.read'], counter: 'appointments' },
     { href: '/admin/devis', label: 'Devis', anyOf: ['quotes.read'], counter: 'quotes' },
-    { href: '/admin/interventions', label: 'Interventions', anyOf: ['interventions.manage'], upcoming: true },
-    { href: '/admin/atelier', label: 'Mes interventions', anyOf: ['interventions.assigned'], upcoming: true },
+    { href: '/admin/interventions', label: 'Interventions', anyOf: ['interventions.manage'], counter: 'interventions' },
+    { href: '/admin/atelier', label: 'Mes interventions', anyOf: ['interventions.assigned'], counter: 'interventions' },
     { href: '/admin/prestations', label: 'Prestations', anyOf: ['garage.read'] },
     { href: '/admin/factures', label: 'Factures', anyOf: ['invoices.read'] },
   ] },
@@ -60,5 +60,5 @@ export const CREATE_LINKS: NavItem[] = [
   { href: '/admin/clients/nouveau', label: 'Client', anyOf: ['customers.manage', 'garage.manage'] },
   { href: '/admin/rendez-vous/nouveau', label: 'Rendez-vous', anyOf: ['garage.manage'] },
   { href: '/admin/devis/nouveau', label: 'Devis', anyOf: ['quotes.manage'] },
-  { href: '/admin/interventions/nouvelle', label: 'Intervention', anyOf: ['interventions.manage'], upcoming: true },
+  { href: '/admin/interventions/nouvelle', label: 'Intervention', anyOf: ['interventions.manage'] },
 ];

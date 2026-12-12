@@ -1161,7 +1161,12 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   par trigger (lignes comprises) avec instantané vendeur et taux de taxe ; décisions en ligne (lien signé dérivé,
   sans stockage de jeton) ou au comptoir/téléphone ; expiration nocturne (`quotes.expire`) ; PDF à la demande par
   version (`/api/documents/devis/<version>`). Demande publique « devis atelier » via le module `requests`.
-  La conversion en intervention arrive avec le lot 2.4 (statut `converted` déjà prévu).
+  Un devis accepté est transformé (`converted`) à l'ouverture de l'intervention.
+- **2.4 Interventions** (module `interventions`) : numéros `INT-`. Écart assumé sur A2 : les **phases système**
+  servent directement de statuts (libellés client dédiés, transitions contrôlées côté serveur) ; les statuts
+  d'affichage configurables restent à faire. Sortie de l'attente d'accord conditionnée au devis accepté (ou dérogation
+  motivée), restitution conditionnée à une facture (ou dérogation tracée). Portée mécanicien : uniquement ses
+  interventions. Chronomètre unique par mécanicien (index unique partiel). Photos privées (URL signées).
 
 ### Phase 3 — Croissance et fidélisation
 Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.

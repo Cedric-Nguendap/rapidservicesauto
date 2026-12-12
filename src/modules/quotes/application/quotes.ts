@@ -412,3 +412,24 @@ export async function renderQuoteRevision(revisionId: string, access: { staff: b
   });
   return { filename: `${q.number}${r.revisionNumber > 1 ? `-v${r.revisionNumber}` : ''}.pdf`, pdf };
 }
+
+/* ---------- Lien avec l'atelier ---------- */
+
+/** Statut d'un devis, lu dans la transaction de l'appelant (atelier). */
+export async function quoteStatus(executor: Transaction, quoteId: string): Promise<QuoteStatus | null> {
+  const [row] = await executor.select({ status: quotes.status }).from(quotes).where(eq(quotes.id, quoteId));
+  return row?.status ?? null;
+}
+
+/**
+ * Transforme un devis accepté en travaux, dans la transaction de l'atelier : statut « transformé »,
+ * renvoie les coordonnées et les lignes de la version acceptée. Refuse tout autre état.
+ */
+export async function convertAcceptedQuote(tx: Transaction, quoteId: string, by: string | null) {
+  const q = await lockQuote(tx, quoteId);
+  if (q.status !== 'accepted' || !q.acceptedRevisionId) throw new AppError('PRECONDITION_FAILED', `Le devis ${q.number} n’est pas accepté.`);
+  await tx.update(quotes).set({ status: 'converted' }).where(eq(quotes.id, quoteId));
+  await recordAudit(tx, { actor: by ? { type: 'user', userId: by } : { type: 'system' }, action: 'quote.converted', entityType: 'quote', entityId: quoteId });
+  const lines = await tx.select().from(quoteLines).where(eq(quoteLines.revisionId, q.acceptedRevisionId)).orderBy(asc(quoteLines.position));
+  return { quote: q, revisionId: q.acceptedRevisionId, lines };
+}

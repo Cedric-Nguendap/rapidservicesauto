@@ -105,6 +105,13 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             </Card>
           )}
 
+          {q.status === 'accepted' && can(actor, 'interventions.manage') && (
+            <Card title="Travaux">
+              <p className="text-sm text-steel-700">Le client a accepté : ouvrez l’intervention à l’arrivée du véhicule. Les lignes de main-d’œuvre deviennent ses tâches.</p>
+              <ButtonLink href={`/admin/interventions/nouvelle?devis=${q.id}`} size="sm" className="self-start">Ouvrir l’intervention</ButtonLink>
+            </Card>
+          )}
+
           {manage && (q.status === 'sent' || q.status === 'rejected' || q.status === 'expired') && (
             <Card title="Modifier le devis">
               <p className="text-sm text-steel-700">La version envoyée reste consultable. La nouvelle version reprend ses lignes ; le client la reçoit à l’envoi.</p>

@@ -108,6 +108,17 @@ chaque message contient un lien de désabonnement.
   Les devis envoyés passent « Expiré » chaque nuit après leur date de validité (durée par défaut :
   **Paramètres → Garage → Validité des devis**).
 
+- **Interventions** (Garage → Interventions, ou **Créer → Intervention**) : réception d'un véhicule, directe, depuis
+  un rendez-vous (« Réceptionner le véhicule ») ou depuis un devis accepté (« Ouvrir l'intervention » : la main-d'œuvre
+  devient la liste des tâches). Étapes : réception, diagnostic, attente d'accord client, attente de pièces, réparation,
+  travaux terminés, prêt, restitué (ou annulé, avec motif). Sortir de l'attente d'accord exige un devis accepté, ou un
+  motif saisi par le responsable ; restituer exige une facture, ou un motif tracé. Le client reçoit un lien de suivi
+  et un SMS aux étapes « réparation », « attente de pièces » et « prêt ».
+- **Mécaniciens** : ils ne voient que leurs véhicules (**Mes interventions**, pensé pour le téléphone), renseignent
+  diagnostic, tâches, photos (appareil photo du téléphone), notes et temps passé (chronomètre). Ils ne restituent
+  ni n'annulent : ces étapes reviennent au responsable. Les notes internes et le temps passé ne sont jamais montrés au client.
+
+
 ## 10. Données de démonstration
 
 `pnpm seed:demo` crée un catalogue fictif (marques « Exemple », SKU `DEMO-`). Il est refusé en production.

@@ -215,3 +215,9 @@ export async function listInvoices(actor: Actor, { q, from, to, page = 1, pageSi
   ]);
   return { rows, total: total?.amount ?? 0n, count: total?.n ?? 0, pageCount: Math.ceil((total?.n ?? 0) / pageSize) };
 }
+
+/** Facture d'une intervention, s'il y en a une (la restitution du véhicule en dépend). */
+export async function interventionInvoice(executor: Executor, interventionId: string): Promise<{ id: string; number: string } | null> {
+  const [row] = await executor.select({ id: invoices.id, number: invoices.number }).from(invoices).where(eq(invoices.interventionId, interventionId));
+  return row ?? null;
+}
