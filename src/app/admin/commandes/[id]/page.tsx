@@ -8,11 +8,13 @@ import {
   DELIVERY_STATUS_LABELS, DELIVERY_STATUS_TONES, FULFILLMENT_LABELS, getOrderForStaff, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
 } from '@/modules/sales';
+import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
 import { can } from '@/platform/rbac';
 import { Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import {
-  assignDriverAction, cancelOrderAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
+  assignDriverAction, cancelOrderAction, checkPaymentAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
+  refundOrderAction,
 } from '../actions';
 
 export const metadata: Metadata = { title: 'Commande' };
@@ -29,7 +31,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const unpaid = order.paymentStatus === 'unpaid';
   const drivers = order.delivery && manage ? await listStaffWithPermission('deliveries.assigned') : [];
   const address = order.shippingAddress;
-  const cancellable = manage && unpaid && ['pending_payment', 'confirmed', 'preparing', 'ready_for_pickup'].includes(order.status);
+  const cancellable = manage && ['unpaid', 'refunded'].includes(order.paymentStatus) && ['pending_payment', 'confirmed', 'preparing', 'ready_for_pickup'].includes(order.status);
+  const refundList = await listRefundsForPayments(order.payments.map((p) => p.id));
+  const refundable = order.amountPaid - order.amountRefunded - refundList.filter((r) => r.status === 'requested' || r.status === 'submitted').reduce((s, r) => s + r.amount, 0n);
+  const canRefund = can(actor, 'payments.manage') && refundable > 0n;
 
   return (
     <>
@@ -72,9 +77,38 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 { header: 'Référence', primary: true, cell: (p) => <span className="font-mono">{p.reference}</span> },
                 { header: 'Moyen', cell: (p) => PAYMENT_METHOD_LABELS[p.method] },
                 { header: 'Montant', align: 'right', cell: (p) => fcfa(p.amount) },
-                { header: 'Encaissé par', cell: (p) => p.collectedBy ?? '—' },
+                { header: 'Statut', cell: (p) => (
+                  <span className="flex flex-col gap-1">
+                    <Pill tone={PAYMENT_RECORD_STATUS_TONES[p.status]}>{PAYMENT_RECORD_STATUS_LABELS[p.status]}</Pill>
+                    {p.status === 'failed' && <span className="text-xs text-danger-700">{failureLabel(p.failureCode)}</span>}
+                    {['initiated', 'submitted', 'pending'].includes(p.status) && p.provider === 'pawapay' && <ActionButton action={checkPaymentAction} fields={{ paymentId: p.id }} variant="link">Vérifier maintenant</ActionButton>}
+                  </span>
+                ) },
+                { header: 'Par', cell: (p) => p.collectedBy ?? (p.provider === 'pawapay' ? 'Mobile Money' : '—') },
                 { header: 'Le', cell: (p) => formatDateTime(p.completedAt ?? p.createdAt) },
               ]} />
+            </Card>
+          )}
+          {(refundList.length > 0 || canRefund) && (
+            <Card title="Remboursements">
+              {refundList.length > 0 && (
+                <DataTable rows={refundList} rowKey={(r) => r.id} columns={[
+                  { header: 'Référence', primary: true, cell: (r) => <span className="font-mono">{r.reference}</span> },
+                  { header: 'Montant', align: 'right', cell: (r) => fcfa(r.amount) },
+                  { header: 'Statut', cell: (r) => <span>{REFUND_STATUS_LABELS[r.status]}{r.failureCode && <span className="text-xs text-danger-700"> · {r.failureCode}</span>}</span> },
+                  { header: 'Motif', cell: (r) => r.reason },
+                  { header: 'Par', cell: (r) => r.by ?? '—' },
+                ]} />
+              )}
+              {canRefund && (
+                <ActionForm action={refundOrderAction} success="toast" confirm="Confirmer le remboursement ?" className="sm:flex-row sm:items-end">
+                  <input type="hidden" name="orderId" value={order.id} />
+                  <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={refundable.toString()} required className="sm:w-48" />
+                  <TextField label="Motif" name="reason" required className="flex-1" />
+                  <SubmitButton variant="outline" size="md">Rembourser</SubmitButton>
+                </ActionForm>
+              )}
+              <p className="text-xs text-steel-500">Mobile Money : remboursé sur le numéro d’origine via l’opérateur. Espèces ou carte : rendez l’argent au comptoir, le remboursement est enregistré tel quel.</p>
             </Card>
           )}
         </div>

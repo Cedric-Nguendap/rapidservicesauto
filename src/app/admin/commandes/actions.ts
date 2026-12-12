@@ -2,8 +2,9 @@
 
 import { z } from 'zod';
 import {
-  assignDriver, cancelOrder, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, markReadyForPickup, startPreparing,
+  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, markReadyForPickup, refundOrder, startPreparing,
 } from '@/modules/sales';
+import { requirePermission } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
@@ -58,6 +59,23 @@ export async function failDeliveryAction(_: ActionState, form: FormData) {
     const input = parseForm(orderId.extend({ reason: f.text(300) }), form);
     await failDelivery(actor, input.orderId, input.reason);
     return 'Échec enregistré : la commande revient en préparation.';
+  });
+}
+
+export async function refundOrderAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(orderId.extend({ amount: f.amount(), reason: f.text(300) }), form);
+    const result = await refundOrder(actor, input.orderId, { amount: input.amount, reason: input.reason });
+    if (result.state === 'failed') return { ok: false, message: result.message ?? 'Remboursement refusé.' };
+    return result.state === 'completed' ? `Remboursement ${result.reference} enregistré.` : `Remboursement ${result.reference} envoyé à l’opérateur.`;
+  });
+}
+
+export async function checkPaymentAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    requirePermission(actor, 'payments.read', 'orders.manage');
+    const state = await checkPayment(parseForm(z.object({ paymentId: f.id() }), form).paymentId, 'staff');
+    return { pending: 'Toujours en attente chez l’opérateur.', completed: 'Paiement confirmé.', failed: 'Paiement échoué.' }[state];
   });
 }
 

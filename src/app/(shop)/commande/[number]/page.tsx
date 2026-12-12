@@ -6,6 +6,7 @@ import { Check, CircleX } from 'lucide-react';
 import {
   customerCanCancel, FULFILLMENT_LABELS, getOrderForCustomer, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
 } from '@/modules/sales';
+import { ButtonLink } from '@/ui/button';
 import { Alert, Card, Details, fcfa, formatDateTime, Pill } from '@/ui/display';
 import { ActionButton } from '@/ui/form';
 import { cn } from '@/ui/cn';
@@ -24,7 +25,7 @@ function CodeBlock({ label, code, hint }: { label: string; code: string; hint: s
   );
 }
 
-export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string; nouvelle?: string }> }) {
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string; nouvelle?: string; paye?: string }> }) {
   const [{ number }, query] = await Promise.all([params, searchParams]);
   const { customerId } = await getCartOwner();
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: query.t ?? null });
@@ -37,6 +38,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
   return (
     <div className="container-rsa flex flex-col gap-6 py-6 lg:py-10">
+      {query.paye && order.paymentStatus === 'paid' && (
+        <Alert tone="success" title="Paiement reçu, merci !">Votre commande est confirmée. Un reçu vous a été envoyé.</Alert>
+      )}
+      {order.paymentMethod === 'mobile_money_online' && ['unpaid', 'pending'].includes(order.paymentStatus) && order.status !== 'cancelled' && (
+        <Alert tone="warning" title={order.paymentStatus === 'pending' ? 'Paiement en cours de validation' : 'Commande en attente de paiement'}>
+          <span className="mt-2 block"><ButtonLink href={`/commande/${order.number}/paiement${query.t ? `?t=${query.t}` : ''}`} size="sm">{order.paymentStatus === 'pending' ? 'Suivre le paiement' : `Payer ${fcfa(order.grandTotal - order.amountPaid)}`}</ButtonLink></span>
+        </Alert>
+      )}
       {query.nouvelle && order.status !== 'cancelled' && (
         <Alert tone="success" title="Merci, votre commande est enregistrée">
           Un récapitulatif vous a été envoyé{order.contactEmail ? ' par e-mail et' : ''} par SMS. {customerId ? 'Retrouvez-la dans votre compte.' : 'Gardez ce lien : il vous permet de suivre votre commande.'}

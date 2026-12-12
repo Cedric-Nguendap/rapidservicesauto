@@ -117,7 +117,7 @@ export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, c
                   <span className="text-sm text-steel-700">
                     {m === 'cash_counter' && 'Vous réglez au garage, au moment du retrait.'}
                     {m === 'cash_on_delivery' && 'Vous réglez le livreur à la remise de la commande.'}
-                    {m === 'mobile_money_online' && 'Airtel Money ou Moov Money : vous validez le paiement sur votre téléphone.'}
+                    {m === 'mobile_money_online' && 'Vous validez le paiement sur votre téléphone avec votre code secret Mobile Money.'}
                   </span>
                 </span>
               </label>

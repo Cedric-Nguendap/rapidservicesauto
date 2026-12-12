@@ -4,7 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getSessionUser } from '@/modules/identity/session';
-import { cancelOrderAsCustomer, findOrderForTracking, FULFILLMENT_METHODS, ORDER_PAYMENT_METHODS, placeOrder } from '@/modules/sales';
+import { activePaymentForOrder } from '@/modules/payments';
+import {
+  cancelOrderAsCustomer, checkPayment, findOrderForTracking, FULFILLMENT_METHODS, getOrderForCustomer, ORDER_PAYMENT_METHODS, placeOrder, startOnlinePayment,
+} from '@/modules/sales';
 import { AppError } from '@/platform/errors';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
 import { enforceRateLimit } from '@/platform/http/rate-limit';
@@ -38,7 +41,9 @@ export async function placeOrderAction(_: ActionState, form: FormData): Promise<
       } : null,
     }, { userId: user?.id ?? null });
     revalidatePath('/', 'layout');
-    redirect(`/commande/${order.number}?t=${order.token}&nouvelle=1`);
+    redirect(input.paymentMethod === 'mobile_money_online'
+      ? `/commande/${order.number}/paiement?t=${order.token}`
+      : `/commande/${order.number}?t=${order.token}&nouvelle=1`);
   });
 }
 
@@ -51,6 +56,31 @@ export async function cancelMyOrderAction(_: ActionState, form: FormData): Promi
     revalidatePath('/', 'layout');
     return 'Commande annulée.';
   });
+}
+
+export async function startPaymentAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({ orderId: f.id(), token: f.optText(100), phone: f.text(30), operator: f.text(40) }), form);
+    await enforceRateLimit(`pay:${await clientIp()}`, 15, 3600);
+    const { customerId } = await getCartOwner();
+    const result = await startOnlinePayment(input.orderId, { customerId, token: input.token }, { phone: input.phone, operator: input.operator });
+    revalidatePath('/commande', 'layout');
+    if (result.state === 'failed') throw new AppError('PRECONDITION_FAILED', `Paiement refusé : ${result.message}`);
+    return 'Demande envoyée : validez le paiement sur votre téléphone.';
+  });
+}
+
+/** Interrogé par la page d'attente : revérifie le paiement s'il est dû, puis renvoie l'état de la commande. */
+export async function pollPaymentAction(number: string, token: string | null): Promise<'paid' | 'pending' | 'unpaid' | 'other'> {
+  await enforceRateLimit(`poll:${await clientIp()}`, 240, 3600);
+  const { customerId } = await getCartOwner();
+  const order = await getOrderForCustomer(number, { customerId, token });
+  if (!order) return 'other';
+  const active = await activePaymentForOrder(order.id);
+  if (active && (!active.nextCheckAt || active.nextCheckAt <= new Date())) await checkPayment(active.id, 'customer').catch(() => undefined);
+  const fresh = await getOrderForCustomer(number, { customerId, token });
+  const status = fresh?.paymentStatus;
+  return status === 'paid' || status === 'pending' || status === 'unpaid' ? status : 'other';
 }
 
 export async function trackOrderAction(_: ActionState, form: FormData): Promise<ActionState> {

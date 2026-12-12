@@ -23,5 +23,5 @@ export async function recordManualPayment(
 export const listPaymentsForOrder = (orderId: string, executor: Executor = getDb()) =>
   executor.select({
     id: payments.id, reference: payments.reference, method: payments.method, provider: payments.provider, status: payments.status, amount: payments.amount,
-    completedAt: payments.completedAt, createdAt: payments.createdAt, collectedBy: users.name, failureMessage: payments.failureMessage,
+    completedAt: payments.completedAt, createdAt: payments.createdAt, collectedBy: users.name, failureMessage: payments.failureMessage, failureCode: payments.failureCode,
   }).from(payments).leftJoin(users, eq(users.id, payments.collectedBy)).where(eq(payments.orderId, orderId)).orderBy(asc(payments.createdAt));
