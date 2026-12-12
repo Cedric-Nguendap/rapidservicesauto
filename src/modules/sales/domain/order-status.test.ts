@@ -13,8 +13,9 @@ describe('machine à états de la commande', () => {
   it('exige le paiement pour remettre et le refuse pour annuler', () => {
     expect(transitionError('ready_for_pickup', 'completed', pickup)).toMatch(/payée/);
     expect(transitionError('ready_for_pickup', 'completed', { ...pickup, paymentStatus: 'paid' })).toBeNull();
-    expect(transitionError('preparing', 'cancelled', { ...pickup, paymentStatus: 'paid' })).toMatch(/remboursement/);
+    expect(transitionError('preparing', 'cancelled', { ...pickup, paymentStatus: 'paid' })).toMatch(/remboursez/);
     expect(transitionError('completed', 'cancelled', pickup)).toMatch(/impossible/);
+    expect(transitionError('preparing', 'cancelled', { ...pickup, paymentStatus: 'refunded' })).toBeNull();
   });
 
   it('remet en préparation une livraison échouée', () => {

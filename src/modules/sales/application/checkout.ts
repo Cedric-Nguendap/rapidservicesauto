@@ -18,11 +18,15 @@ import { allowedPaymentMethods, includedTax, type FulfillmentMethod, type OrderP
 import { carts, deliveries, orderItems, orders, orderStatusHistory, type ShippingAddress } from '../infra/schema';
 import { getCart, getCartItems, type CartOwner } from './cart';
 
-/** Le paiement Mobile Money en ligne est branché au lot 1.9 (PawaPay). */
-export const onlinePaymentAvailable = () => false;
+/** Mobile Money : PawaPay configuré, ou passerelle de démonstration hors production. */
+export const onlinePaymentAvailable = () => {
+  const env = getEnv();
+  return env.PAYMENT_DRIVER === 'pawapay' || env.APP_ENV !== 'production';
+};
 
 export const orderAccessToken = (orderId: string) => deriveToken('order', orderId);
 export const orderUrl = (number: string, orderId: string) => `${getEnv().APP_URL}/commande/${number}?t=${orderAccessToken(orderId)}`;
+export const paymentUrl = (number: string, orderId: string) => `${getEnv().APP_URL}/commande/${number}/paiement?t=${orderAccessToken(orderId)}`;
 export const formatAmount = (value: bigint) => format(money(value));
 
 const weightOf = (lines: { weightG: number | null; quantity: number }[]) => lines.reduce((w, l) => w + (l.weightG ?? 0) * l.quantity, 0);

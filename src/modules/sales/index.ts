@@ -10,5 +10,8 @@ export {
   listOrders, countOrdersToProcess, getOrderForStaff, getOrderForCustomer, listCustomerOrders, findOrderForTracking, listDeliveries, listMyDeliveries,
   ORDER_TABS, type OrderTab,
 } from './application/queries';
+export {
+  startOnlinePayment, settlePayment, checkPayment, handleProviderCallback, checkDuePayments, refundOrder, checkRefund, reconcilePayments,
+} from './application/online-payment';
 export * from './domain/order-status';
 export type { ShippingAddress } from './infra/schema';

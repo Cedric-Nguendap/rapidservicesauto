@@ -24,7 +24,7 @@ type Delivery = typeof deliveries.$inferSelect;
 export const pickupCode = (orderId: string) => deriveCode('pickup', orderId);
 export const handoverCode = (orderId: string) => deriveCode('handover', orderId);
 
-async function lockOrder(tx: Transaction, id: string): Promise<Order> {
+export async function lockOrder(tx: Transaction, id: string): Promise<Order> {
   const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
   if (!order) throw new AppError('NOT_FOUND', 'Commande introuvable.');
   return order;
@@ -41,7 +41,7 @@ const STATUS_EVENTS: Partial<Record<OrderStatus, EventCode>> = {
 };
 
 /** Seul chemin pour changer le statut : contrôle, historique, audit et notification dans la même transaction. */
-async function transition(tx: Transaction, order: Order, to: OrderStatus, actor: Actor, reason?: string): Promise<void> {
+export async function transition(tx: Transaction, order: Order, to: OrderStatus, actor: Actor, reason?: string): Promise<void> {
   const error = transitionError(order.status, to, { method: order.fulfillmentMethod, paymentStatus: order.paymentStatus });
   if (error) throw new AppError('PRECONDITION_FAILED', error);
   const now = new Date();

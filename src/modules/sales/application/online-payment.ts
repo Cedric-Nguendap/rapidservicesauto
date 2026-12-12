@@ -1,0 +1,313 @@
+import 'server-only';
+import { and, eq, gte, inArray, lt } from 'drizzle-orm';
+import { type ProviderCheck } from '@/integrations/pawapay';
+import { notify } from '@/modules/notifications';
+import {
+  ACTIVE_STATUSES, createOnlinePayment, createRefund, dueRefundIds, duePaymentIds, failureLabel, findPaymentByDeposit, findRefundByProviderId, getPayment,
+  getPaymentGateway, getRefund, listOperators, lockPayment, lockRefund, nextCheckDelayMs, recordPaymentEvent, refundedForPayments, toMsisdn,
+} from '@/modules/payments';
+import { paymentReconciliations, payments, reconciliationItems, refunds } from '@/modules/payments/infra/schema';
+import { recordAudit } from '@/platform/audit';
+import { getDb, type Transaction } from '@/platform/db/client';
+import { AppError } from '@/platform/errors';
+import { logger } from '@/platform/logger';
+import { requirePermission, systemActor, toAuditActor, type Actor } from '@/platform/rbac';
+import { safeEqual } from '@/platform/security/tokens';
+import { getSetting } from '@/platform/settings';
+import { orders } from '../infra/schema';
+import { formatAmount, orderAccessToken, orderUrl, paymentUrl } from './checkout';
+import { lockOrder, transition } from './orders';
+
+type Payment = typeof payments.$inferSelect;
+type Refund = typeof refunds.$inferSelect;
+const webhook: Actor = { ...systemActor('payments'), permissions: new Set() };
+
+const pgCode = (error: unknown) => (error as { code?: string }).code ?? (error as { cause?: { code?: string } }).cause?.code;
+
+/**
+ * Le client lance (ou relance) le paiement Mobile Money de sa commande.
+ * Le montant vient toujours de la commande ; un seul paiement actif à la fois.
+ */
+export async function startOnlinePayment(orderId: string, access: { customerId: string | null; token: string | null }, input: { phone: string; operator: string }) {
+  const msisdn = toMsisdn(input.phone);
+  if (!msisdn) throw new AppError('VALIDATION_FAILED', 'Numéro Mobile Money invalide.', { fieldErrors: { phone: 'Numéro gabonais à 8 chiffres attendu' } });
+  const operators = await listOperators();
+  if (!operators.some((o) => o.code === input.operator)) throw new AppError('VALIDATION_FAILED', 'Choisissez votre opérateur.', { fieldErrors: { operator: 'Opérateur indisponible' } });
+
+  let payment: Payment;
+  let order: typeof orders.$inferSelect;
+  try {
+    ({ payment, order } = await getDb().transaction(async (tx) => {
+      const order = await lockOrder(tx, orderId);
+      const allowed = (access.customerId && order.customerId === access.customerId) || (access.token && safeEqual(orderAccessToken(order.id), access.token));
+      if (!allowed) throw new AppError('NOT_FOUND', 'Commande introuvable.');
+      if (order.paymentMethod !== 'mobile_money_online') throw new AppError('PRECONDITION_FAILED', 'Cette commande se règle au garage ou à la livraison.');
+      if (order.paymentStatus === 'pending') throw new AppError('CONFLICT', 'Un paiement est déjà en cours : validez-le sur votre téléphone.');
+      if (order.paymentStatus !== 'unpaid' || !['pending_payment', 'confirmed'].includes(order.status)) throw new AppError('PRECONDITION_FAILED', 'Cette commande n’attend plus de paiement.');
+      const payment = await createOnlinePayment(tx, { orderId: order.id, customerId: order.customerId, amount: order.grandTotal - order.amountPaid, msisdn, operator: input.operator });
+      const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
+      const until = minutes ? new Date(Date.now() + minutes * 60_000) : null;
+      await tx.update(orders).set({
+        paymentStatus: 'pending', reservedUntil: order.reservedUntil && until && until > order.reservedUntil ? until : order.reservedUntil,
+      }).where(eq(orders.id, order.id));
+      await recordPaymentEvent(tx, { paymentId: payment.id, kind: 'initiate_request', dedupeKey: `initiate:${payment.id}`, payload: { amount: payment.amount, operator: input.operator, msisdn } });
+      return { payment, order };
+    }));
+  } catch (error) {
+    if (pgCode(error) === '23505') throw new AppError('CONFLICT', 'Un paiement est déjà en cours pour cette commande.');
+    throw error;
+  }
+
+  try {
+    const result = await getPaymentGateway().initiateDeposit({
+      depositId: payment.providerTransactionId!, amount: payment.amount, currency: payment.currency, msisdn, operator: input.operator, reference: order.number,
+    });
+    await recordPaymentEvent(getDb(), { paymentId: payment.id, kind: 'initiate_response', providerStatus: result.outcome, payload: result, dedupeKey: `initiate-response:${payment.id}` });
+    if (result.outcome === 'rejected') {
+      await settlePayment(payment.id, { found: true, state: 'failed', failureCode: result.failureCode, failureMessage: result.failureMessage });
+      return { paymentId: payment.id, state: 'failed' as const, message: failureLabel(result.failureCode) };
+    }
+    await getDb().update(payments).set({ status: 'submitted', nextCheckAt: new Date(Date.now() + 10_000) })
+      .where(and(eq(payments.id, payment.id), eq(payments.status, 'initiated')));
+  } catch (error) {
+    // Issue inconnue (réseau, erreur serveur) : la vérification planifiée tranchera, sans recréer de paiement.
+    logger.warn('Initiation PawaPay sans réponse claire', { paymentId: payment.id, error: (error as Error).message });
+    await recordPaymentEvent(getDb(), { paymentId: payment.id, kind: 'initiate_response', dedupeKey: `initiate-response:${payment.id}`, error: (error as Error).message });
+  }
+  return { paymentId: payment.id, state: 'pending' as const, message: null };
+}
+
+async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<void> {
+  if (!payment.orderId) return;
+  const order = await lockOrder(tx, payment.orderId);
+  const amountPaid = order.amountPaid + payment.amount;
+  const paid = amountPaid >= order.grandTotal;
+  await tx.update(orders).set({
+    amountPaid, paymentStatus: paid ? 'paid' : 'unpaid', ...(paid ? { paidAt: new Date(), reservedUntil: null } : {}),
+  }).where(eq(orders.id, order.id));
+  order.paymentStatus = paid ? 'paid' : 'unpaid';
+  await recordAudit(tx, { actor: { type: 'webhook', source: 'pawapay' }, action: 'order.payment_received', entityType: 'order', entityId: order.id, after: { amount: payment.amount.toString(), reference: payment.reference } });
+  if (order.status === 'cancelled') {
+    logger.error('Paiement reçu pour une commande annulée : remboursement à prévoir', { orderId: order.id, paymentId: payment.id });
+  } else if (paid && order.status === 'pending_payment') {
+    await transition(tx, order, 'confirmed', webhook, 'Paiement Mobile Money confirmé');
+  }
+  await notify(tx, {
+    event: 'payment.succeeded', to: { email: order.contactEmail, phone: order.contactPhone, customerId: order.customerId }, dedupeKey: `payment:${payment.id}:succeeded`,
+    data: { name: order.contactName, number: order.number, amount: formatAmount(payment.amount), url: orderUrl(order.number, order.id) },
+  });
+}
+
+/**
+ * Applique un statut RELU chez le prestataire. Effet unique : un paiement déjà finalisé n'est jamais modifié.
+ * Renvoie l'état final ou « pending ».
+ */
+export async function settlePayment(paymentId: string, check: ProviderCheck): Promise<'pending' | 'completed' | 'failed'> {
+  return getDb().transaction(async (tx) => {
+    const payment = await lockPayment(tx, paymentId);
+    if (!payment) throw new AppError('NOT_FOUND', 'Paiement introuvable.');
+    if (!(ACTIVE_STATUSES as readonly string[]).includes(payment.status)) return payment.status === 'completed' ? 'completed' : 'failed';
+    const age = Date.now() - payment.createdAt.getTime();
+
+    if (check.found && check.state === 'completed') {
+      const reported = check.amount ? Number(check.amount) : null;
+      if (reported !== null && BigInt(Math.round(reported)) !== payment.amount) {
+        // Montant différent : on ne valide rien automatiquement, le rapprochement le signalera.
+        await tx.update(payments).set({ status: 'pending', failureCode: 'AMOUNT_MISMATCH', failureMessage: `Montant opérateur : ${check.amount}`, nextCheckAt: null }).where(eq(payments.id, payment.id));
+        logger.error('Montant PawaPay différent du paiement', { paymentId: payment.id });
+        return 'pending';
+      }
+      await tx.update(payments).set({ status: 'completed', completedAt: new Date(), nextCheckAt: null, lastCheckedAt: new Date(), failureCode: null, failureMessage: null }).where(eq(payments.id, payment.id));
+      await applyPaymentToOrder(tx, payment);
+      return 'completed';
+    }
+
+    const notFoundTooLong = !check.found && age > 10 * 60_000;
+    if ((check.found && check.state === 'failed') || notFoundTooLong) {
+      const failureCode = check.failureCode ?? (notFoundTooLong ? 'NOT_FOUND' : 'UNKNOWN_ERROR');
+      await tx.update(payments).set({ status: 'failed', failureCode, failureMessage: check.failureMessage ?? null, nextCheckAt: null, lastCheckedAt: new Date() }).where(eq(payments.id, payment.id));
+      if (payment.orderId) {
+        const order = await lockOrder(tx, payment.orderId);
+        if (order.paymentStatus === 'pending') await tx.update(orders).set({ paymentStatus: 'unpaid' }).where(eq(orders.id, order.id));
+        await notify(tx, {
+          event: 'payment.failed', to: { email: order.contactEmail, phone: order.contactPhone, customerId: order.customerId }, dedupeKey: `payment:${payment.id}:failed`,
+          data: { name: order.contactName, number: order.number, reason: failureLabel(failureCode), url: paymentUrl(order.number, order.id) },
+        });
+      }
+      return 'failed';
+    }
+
+    const delay = nextCheckDelayMs(age);
+    await tx.update(payments).set({ status: check.found ? 'pending' : payment.status, lastCheckedAt: new Date(), nextCheckAt: delay ? new Date(Date.now() + delay) : null }).where(eq(payments.id, payment.id));
+    return 'pending';
+  });
+}
+
+/** Relit le paiement chez le prestataire, puis applique le résultat. */
+export async function checkPayment(paymentId: string, source: 'poll' | 'callback' | 'customer' | 'staff' = 'poll') {
+  const payment = await getPayment(paymentId);
+  if (!payment || payment.provider !== 'pawapay') throw new AppError('NOT_FOUND', 'Paiement introuvable.');
+  if (!(ACTIVE_STATUSES as readonly string[]).includes(payment.status)) return payment.status === 'completed' ? 'completed' : 'failed';
+  const check = await getPaymentGateway().checkDeposit(payment.providerTransactionId!, { msisdn: payment.payerMsisdn ?? '', amount: payment.amount });
+  await recordPaymentEvent(getDb(), { paymentId, kind: 'status_check', providerStatus: check.rawStatus ?? (check.found ? null : 'NOT_FOUND'), payload: { source, ...check }, dedupeKey: `check:${paymentId}:${crypto.randomUUID()}` });
+  return settlePayment(paymentId, check);
+}
+
+/**
+ * Callback PawaPay : simple déclencheur. Le contenu est journalisé puis le statut est RELU par l'API
+ * avant toute mise à jour : un faux callback ne peut rien valider.
+ */
+export async function handleProviderCallback(body: unknown): Promise<void> {
+  const data = (body ?? {}) as { depositId?: string; refundId?: string; status?: string };
+  if (data.depositId) {
+    const payment = await findPaymentByDeposit(data.depositId);
+    const fresh = await recordPaymentEvent(getDb(), { paymentId: payment?.id, kind: 'callback', providerStatus: data.status, payload: body, dedupeKey: `callback:deposit:${data.depositId}:${data.status ?? '?'}` });
+    if (payment && fresh) await checkPayment(payment.id, 'callback');
+  } else if (data.refundId) {
+    const refund = await findRefundByProviderId(data.refundId);
+    const fresh = await recordPaymentEvent(getDb(), { refundId: refund?.id, kind: 'callback', providerStatus: data.status, payload: body, dedupeKey: `callback:refund:${data.refundId}:${data.status ?? '?'}` });
+    if (refund && fresh) await checkRefund(refund.id);
+  }
+}
+
+/** Tâche planifiée : vérifie les paiements et remboursements en attente (callback perdu). */
+export async function checkDuePayments(): Promise<number> {
+  let n = 0;
+  for (const id of await duePaymentIds()) {
+    await checkPayment(id).then(() => n++).catch((error: unknown) => logger.error('Vérification de paiement impossible', { paymentId: id, error: (error as Error).message }));
+  }
+  for (const id of await dueRefundIds()) {
+    await checkRefund(id).then(() => n++).catch((error: unknown) => logger.error('Vérification de remboursement impossible', { refundId: id, error: (error as Error).message }));
+  }
+  return n;
+}
+
+/* ---------------------------------------------------------------- Remboursements */
+
+async function applyRefundToOrder(tx: Transaction, refund: Refund): Promise<void> {
+  const [payment] = await tx.select().from(payments).where(eq(payments.id, refund.paymentId));
+  if (!payment?.orderId) return;
+  const order = await lockOrder(tx, payment.orderId);
+  const amountRefunded = order.amountRefunded + refund.amount;
+  await tx.update(orders).set({ amountRefunded, paymentStatus: amountRefunded >= order.amountPaid ? 'refunded' : 'partially_refunded' }).where(eq(orders.id, order.id));
+  await notify(tx, {
+    event: 'payment.refunded', to: { email: order.contactEmail, phone: order.contactPhone, customerId: order.customerId }, dedupeKey: `refund:${refund.id}:completed`,
+    data: { name: order.contactName, number: order.number, amount: formatAmount(refund.amount) },
+  });
+}
+
+/**
+ * Remboursement d'une commande payée. Mobile Money : via PawaPay sur le paiement d'origine ;
+ * paiement en espèces ou carte : l'argent est rendu au comptoir et le remboursement est enregistré tel quel.
+ */
+export async function refundOrder(actor: Actor, orderId: string, input: { amount: bigint; reason: string }): Promise<{ reference: string; state: 'completed' | 'pending' | 'failed'; message?: string }> {
+  requirePermission(actor, 'payments.manage');
+  if (input.amount <= 0n) throw new AppError('VALIDATION_FAILED', 'Montant invalide.', { fieldErrors: { amount: 'Montant invalide' } });
+  const refund = await getDb().transaction(async (tx) => {
+    const order = await lockOrder(tx, orderId);
+    const paid = await tx.select().from(payments).where(and(eq(payments.orderId, order.id), eq(payments.status, 'completed'))).orderBy(payments.createdAt);
+    const already = await refundedForPayments(tx, paid.map((p) => p.id));
+    const source = paid.find((p) => p.amount - (already.get(p.id) ?? 0n) >= input.amount);
+    const refundable = paid.reduce((s, p) => s + p.amount - (already.get(p.id) ?? 0n), 0n);
+    if (!source) {
+      throw new AppError('VALIDATION_FAILED', refundable > 0n ? `Remboursable sur un seul paiement : ${formatAmount(refundable)} au plus.` : 'Aucun paiement à rembourser.', { fieldErrors: { amount: 'Montant trop élevé' } });
+    }
+    const online = source.provider === 'pawapay';
+    const refund = await createRefund(tx, { paymentId: source.id, amount: input.amount, reason: input.reason, requestedBy: actor.userId, online });
+    await recordAudit(tx, { actor: toAuditActor(actor), action: 'order.refund_requested', entityType: 'order', entityId: order.id, after: { amount: input.amount.toString(), reference: refund.reference, online }, reason: input.reason });
+    if (!online) await applyRefundToOrder(tx, refund);
+    return { refund, source };
+  });
+  if (refund.source.provider !== 'pawapay') return { reference: refund.refund.reference, state: 'completed' };
+
+  try {
+    const result = await getPaymentGateway().initiateRefund({
+      refundId: refund.refund.providerRefundId!, depositId: refund.source.providerTransactionId!, amount: refund.refund.amount, currency: refund.refund.currency, reference: refund.refund.reference,
+    });
+    await recordPaymentEvent(getDb(), { refundId: refund.refund.id, paymentId: refund.source.id, kind: 'refund_response', providerStatus: result.outcome, payload: result, dedupeKey: `refund-response:${refund.refund.id}` });
+    if (result.outcome === 'rejected') {
+      await getDb().update(refunds).set({ status: 'rejected', failureCode: result.failureCode ?? null, failureMessage: result.failureMessage ?? null }).where(eq(refunds.id, refund.refund.id));
+      return { reference: refund.refund.reference, state: 'failed', message: `Refusé par l’opérateur (${result.failureCode ?? 'motif inconnu'}).` };
+    }
+  } catch (error) {
+    logger.warn('Remboursement PawaPay sans réponse claire', { refundId: refund.refund.id, error: (error as Error).message });
+  }
+  await getDb().update(refunds).set({ status: 'submitted', nextCheckAt: new Date(Date.now() + 15_000) }).where(and(eq(refunds.id, refund.refund.id), eq(refunds.status, 'requested')));
+  return { reference: refund.refund.reference, state: 'pending' };
+}
+
+export async function checkRefund(refundId: string): Promise<'pending' | 'completed' | 'failed'> {
+  const refund = await getRefund(refundId);
+  if (!refund?.providerRefundId) throw new AppError('NOT_FOUND', 'Remboursement introuvable.');
+  if (refund.status !== 'submitted' && refund.status !== 'requested') return refund.status === 'completed' ? 'completed' : 'failed';
+  const payment = await getPayment(refund.paymentId);
+  const check = await getPaymentGateway().checkRefund(refund.providerRefundId, { msisdn: payment?.payerMsisdn ?? '', amount: refund.amount });
+  await recordPaymentEvent(getDb(), { refundId, paymentId: refund.paymentId, kind: 'refund_check', providerStatus: check.rawStatus ?? null, payload: check, dedupeKey: `refund-check:${refundId}:${crypto.randomUUID()}` });
+  return getDb().transaction(async (tx) => {
+    const locked = await lockRefund(tx, refundId);
+    if (!locked || (locked.status !== 'submitted' && locked.status !== 'requested')) return locked?.status === 'completed' ? 'completed' : 'failed';
+    if (check.found && check.state === 'completed') {
+      await tx.update(refunds).set({ status: 'completed', completedAt: new Date(), nextCheckAt: null }).where(eq(refunds.id, refundId));
+      await applyRefundToOrder(tx, locked);
+      return 'completed';
+    }
+    if (check.found && check.state === 'failed') {
+      await tx.update(refunds).set({ status: 'failed', failureCode: check.failureCode ?? null, failureMessage: check.failureMessage ?? null, nextCheckAt: null }).where(eq(refunds.id, refundId));
+      return 'failed';
+    }
+    const delay = nextCheckDelayMs(Date.now() - locked.createdAt.getTime());
+    await tx.update(refunds).set({ nextCheckAt: delay ? new Date(Date.now() + delay) : null }).where(eq(refunds.id, refundId));
+    return 'pending';
+  });
+}
+
+/* ---------------------------------------------------------------- Rapprochement */
+
+/**
+ * Compare nos paiements Mobile Money d'une période aux statuts de PawaPay.
+ * Les paiements encore en attente sont mis à jour ; les vrais écarts sont listés pour le back-office.
+ */
+export async function reconcilePayments(actor: Actor, period: { from: Date; to: Date }) {
+  requirePermission(actor, 'payments.manage');
+  const list = await getDb().select().from(payments)
+    .where(and(eq(payments.provider, 'pawapay'), gte(payments.createdAt, period.from), lt(payments.createdAt, period.to)));
+  const issues: { paymentId: string; issue: (typeof reconciliationItems.$inferInsert)['issue']; detail: string }[] = [];
+  let fixed = 0;
+  for (const payment of list) {
+    try {
+      const check = await getPaymentGateway().checkDeposit(payment.providerTransactionId!, { msisdn: payment.payerMsisdn ?? '', amount: payment.amount });
+      await recordPaymentEvent(getDb(), { paymentId: payment.id, kind: 'reconciliation', providerStatus: check.rawStatus ?? (check.found ? null : 'NOT_FOUND'), payload: check, dedupeKey: `reconcile:${payment.id}:${crypto.randomUUID()}` });
+      if ((ACTIVE_STATUSES as readonly string[]).includes(payment.status) && payment.failureCode !== 'AMOUNT_MISMATCH') {
+        const state = await settlePayment(payment.id, check);
+        if (state !== 'pending') fixed++;
+        else if (Date.now() - payment.createdAt.getTime() > 24 * 3_600_000) issues.push({ paymentId: payment.id, issue: 'stuck', detail: `Statut opérateur : ${check.rawStatus ?? 'introuvable'}` });
+        continue;
+      }
+      if (!check.found) {
+        if (payment.status !== 'failed') issues.push({ paymentId: payment.id, issue: 'missing_provider', detail: `Statut local : ${payment.status}` });
+        continue;
+      }
+      const local = payment.status === 'completed' ? 'completed' : payment.status === 'failed' ? 'failed' : 'pending';
+      if (check.state !== 'pending' && check.state !== local) issues.push({ paymentId: payment.id, issue: 'status_mismatch', detail: `Local : ${payment.status} · opérateur : ${check.rawStatus}` });
+      else if (check.state === 'completed' && check.amount && BigInt(Math.round(Number(check.amount))) !== payment.amount) {
+        issues.push({ paymentId: payment.id, issue: 'amount_mismatch', detail: `Local : ${payment.amount} · opérateur : ${check.amount}` });
+      }
+    } catch (error) {
+      logger.error('Rapprochement : vérification impossible', { paymentId: payment.id, error: (error as Error).message });
+    }
+  }
+  return getDb().transaction(async (tx) => {
+    const [run] = await tx.insert(paymentReconciliations).values({
+      provider: 'pawapay', periodStart: period.from, periodEnd: period.to, checked: list.length, fixed, issues: issues.length, createdBy: actor.userId,
+    }).returning();
+    if (issues.length) {
+      // Un écart déjà ouvert sur le même paiement n'est pas recréé.
+      const open = new Set((await tx.select({ paymentId: reconciliationItems.paymentId, issue: reconciliationItems.issue }).from(reconciliationItems)
+        .where(and(inArray(reconciliationItems.paymentId, issues.map((i) => i.paymentId))))).map((r) => `${r.paymentId}:${r.issue}`));
+      const fresh = issues.filter((i) => !open.has(`${i.paymentId}:${i.issue}`));
+      if (fresh.length) await tx.insert(reconciliationItems).values(fresh.map((i) => ({ ...i, reconciliationId: run!.id })));
+    }
+    await recordAudit(tx, { actor: toAuditActor(actor), action: 'payment.reconciled', entityType: 'payment_reconciliation', entityId: run!.id, after: { checked: list.length, fixed, issues: issues.length } });
+    return run!;
+  });
+}

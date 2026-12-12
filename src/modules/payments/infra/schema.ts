@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { customers } from '@/modules/customers/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { orders } from '@/modules/sales/infra/schema';
@@ -47,4 +47,82 @@ export const payments = pgTable(
     index('payments_status_check_idx').on(t.status, t.nextCheckAt),
     index('payments_order_idx').on(t.orderId),
   ],
+);
+
+export const paymentEventKind = pgEnum('payment_event_kind', [
+  'initiate_request', 'initiate_response', 'callback', 'status_check', 'reconciliation', 'refund_request', 'refund_response', 'refund_check',
+]);
+
+/** Journal brut des échanges avec le prestataire (numéros masqués). Un même événement n'est jamais traité deux fois. */
+export const paymentEvents = pgTable(
+  'payment_events',
+  {
+    id: id(),
+    paymentId: uuid().references(() => payments.id),
+    refundId: uuid(),
+    provider: paymentProvider().notNull(),
+    kind: paymentEventKind().notNull(),
+    providerStatus: text(),
+    payload: jsonb(),
+    dedupeKey: text().notNull().unique(),
+    receivedAt: createdAt(),
+    processedAt: at(),
+    processingError: text(),
+  },
+  (t) => [index('payment_events_payment_idx').on(t.paymentId)],
+);
+
+export const refundStatus = pgEnum('refund_status', ['requested', 'submitted', 'completed', 'failed', 'rejected']);
+
+export const refunds = pgTable(
+  'refunds',
+  {
+    id: id(),
+    reference: text().notNull().unique(),
+    paymentId: uuid().notNull().references(() => payments.id),
+    /** refundId envoyé à PawaPay (UUID généré par nous avant l'appel). */
+    providerRefundId: text().unique(),
+    amount: amount().notNull(),
+    currency: text().notNull().default('XAF'),
+    status: refundStatus().notNull().default('requested'),
+    reason: text().notNull(),
+    requestedBy: uuid().references(() => users.id),
+    failureCode: text(),
+    failureMessage: text(),
+    nextCheckAt: at(),
+    completedAt: at(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('refunds_amount_check', sql`${t.amount} > 0`), index('refunds_check_idx').on(t.status, t.nextCheckAt), index('refunds_payment_idx').on(t.paymentId)],
+);
+
+export const reconciliationIssue = pgEnum('reconciliation_issue', ['missing_provider', 'status_mismatch', 'amount_mismatch', 'stuck']);
+
+export const paymentReconciliations = pgTable('payment_reconciliations', {
+  id: id(),
+  provider: paymentProvider().notNull(),
+  periodStart: at().notNull(),
+  periodEnd: at().notNull(),
+  checked: integer().notNull().default(0),
+  fixed: integer().notNull().default(0),
+  issues: integer().notNull().default(0),
+  createdBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+});
+
+export const reconciliationItems = pgTable(
+  'reconciliation_items',
+  {
+    id: id(),
+    reconciliationId: uuid().notNull().references(() => paymentReconciliations.id, { onDelete: 'cascade' }),
+    paymentId: uuid().notNull().references(() => payments.id),
+    issue: reconciliationIssue().notNull(),
+    detail: text(),
+    resolvedAt: at(),
+    resolvedBy: uuid().references(() => users.id),
+    note: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('reconciliation_items_open_idx').on(t.resolvedAt)],
 );

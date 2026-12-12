@@ -54,7 +54,9 @@ export function transitionError(from: OrderStatus, to: OrderStatus, ctx: Transit
   if (to === 'ready_for_pickup' && ctx.method !== 'pickup') return 'Cette commande est à livrer, pas à retirer au garage.';
   if (to === 'shipped' && ctx.method !== 'delivery') return 'Cette commande est à retirer au garage.';
   if (to === 'completed' && ctx.paymentStatus !== 'paid') return 'La commande doit être payée avant d’être remise au client.';
-  if (to === 'cancelled' && ctx.paymentStatus !== 'unpaid') return 'Commande payée ou paiement en cours : un remboursement est nécessaire avant l’annulation.';
+  if (to === 'cancelled' && ctx.paymentStatus !== 'unpaid' && ctx.paymentStatus !== 'refunded') {
+    return 'Commande payée ou paiement en cours : remboursez-la entièrement avant de l’annuler.';
+  }
   return null;
 }
 
