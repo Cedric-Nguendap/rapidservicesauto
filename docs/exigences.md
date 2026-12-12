@@ -15,7 +15,7 @@ Références : § du cahier des charges, lot du plan de développement (architec
 | SOC-06 | Paramètres métier administrables, sans valeur inventée | §23-13, V4 | testé | `settings/*.test.ts` |
 | SOC-07 | Tâches asynchrones fiables, créées dans la transaction métier | §20.7 | testé | `platform/jobs/jobs.int.test.ts` |
 | SOC-08 | Journaux structurés, données sensibles masquées | §22 | testé | `platform/logger/logger.test.ts` |
-| SOC-09 | En-têtes de sécurité (CSP, nosniff, frame-ancestors, HSTS) | §21 | en cours | `next.config.ts`, `docker/Caddyfile` — CSP à nonces au lot 1.3 |
+| SOC-09 | En-têtes de sécurité (CSP, nosniff, frame-ancestors, HSTS) | §21 | testé | `tests/e2e/public.spec.ts`, `docs/securite.md` (risque accepté : `unsafe-inline`) |
 | SOC-10 | Conteneurisation : image unique, utilisateur non root | V1 | en cours | `docker/Dockerfile` |
 | SOC-11 | Déploiement VPS : Caddy HTTPS, base non exposée, sauvegardes chiffrées | V1, §21 | en cours | `docker-compose.prod.yml`, `docs/deploiement-vps.md` |
 | SOC-12 | Procédure de restauration testée | §25 | à faire | À exécuter sur staging avant production |

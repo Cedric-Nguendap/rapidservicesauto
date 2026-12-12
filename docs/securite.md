@@ -1,0 +1,65 @@
+# Sécurité — état des contrôles
+
+Revue effectuée au lot 1.13 (décembre 2026). À relire à chaque lot qui ajoute une route publique,
+un envoi de fichier ou un prestataire externe.
+
+## Accès
+
+| Sujet | Mesure | Où |
+|---|---|---|
+| Back-office | Toute page passe par `requireStaff(permission)` ; toute action par `staffAction`, et chaque fonction métier revérifie la permission de l'acteur | `src/app/admin`, `src/platform/rbac` |
+| Espace client | `requireActionUser` ; les adresses, véhicules et commandes sont filtrés par client | `src/app/(shop)/compte` |
+| Commandes invité | Accès par jeton signé dérivé de `APP_SECRET`, ou par numéro + téléphone (limité en débit) | `sales/application/queries.ts` |
+| Documents PDF | Personnel autorisé, client propriétaire ou jeton de commande ; sinon **404** (on ne révèle pas l'existence) ; `Cache-Control: private, no-store` | `src/app/api/documents` |
+| Exports | `reports.finance` (+ `invoices.read` pour les factures), 366 jours maximum | `reporting/application/exports.ts` |
+| Comptes | Mots de passe hachés (Better Auth), double authentification possible, aucune route `/api/auth` exposée, dernier super administrateur protégé | `modules/identity` |
+
+## Limitation de débit (partagée entre processus, stockée dans PostgreSQL)
+
+Connexion (8 essais / 15 min par identifiant, 30 par IP), réinitialisation de mot de passe, codes de
+vérification, commande (20 / h / IP), paiement (15 / h), suivi (10 / h), demandes de pièce et contact
+(5 / h), coupons, alertes de retour en stock, désabonnement.
+L'IP vient de `X-Real-IP`, **réécrit par Caddy** : un client ne peut pas la falsifier en production.
+
+## Paiements
+
+Le callback PawaPay ne fait foi de rien : le statut est **relu auprès de l'API** avant toute mise à jour,
+et un montant différent de celui demandé bloque le paiement (`AMOUNT_MISMATCH`). Les vérifications planifiées rattrapent un callback perdu.
+
+## Contenus
+
+- Le HTML saisi au back-office (descriptions, pages, articles, FAQ) est nettoyé à l'enregistrement
+  (`platform/html`, sanitize-html, liste blanche de balises).
+- Les données structurées JSON-LD échappent `<`.
+- Les exports CSV neutralisent les débuts de formule (`=`, `+`, `-`, `@`) (`platform/spreadsheet`).
+- Images : type vérifié, 10 Mo maximum, ré-encodées par sharp.
+
+## En-têtes HTTP
+
+CSP (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`),
+`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, sans `X-Powered-By`
+(`next.config.ts`). HSTS est posé par Caddy.
+
+**Risque accepté** : `script-src 'unsafe-inline'`. Les nonces imposeraient un rendu dynamique de toutes
+les pages publiques. Compensé par le nettoyage systématique du HTML stocké.
+
+## Secrets et configuration
+
+- Tous les secrets sont des variables d'environnement validées au démarrage (`platform/config/env.ts`) ;
+  `.env` n'est jamais versionné ; `.env.example` ne contient que des valeurs de développement.
+- Les pilotes simulés (`*_DRIVER=fake`) sont **refusés en production**.
+- Les journaux masquent téléphones, e-mails, jetons et mots de passe.
+- Le compte administrateur initial (`pnpm admin:create`) ne remplace jamais un mot de passe existant.
+
+## Corrections apportées lors de la revue
+
+- **Worker de production** : `dist/worker.js` plantait au démarrage (sharp intégré au bundle).
+  Les modules natifs sont désormais externes (`tsup.config.ts`) ; démarrage vérifié.
+- **Taille des envois** : Caddy limitait les requêtes à 5 Mo alors que les photos (10 Mo) passent par
+  les Server Actions ; limite portée à 30 Mo, alignée sur `serverActions.bodySizeLimit`.
+
+## Reste à faire avant la mise en production
+
+- Restauration de sauvegarde testée sur l'environnement de recette (SOC-12).
+- Comptes PawaPay, Twilio et SMTP réels, et URL de callback déclarée chez PawaPay.
+- Test d'intrusion externe recommandé avant ouverture au public.

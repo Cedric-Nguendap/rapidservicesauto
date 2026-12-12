@@ -5,8 +5,10 @@ const isDev = process.env.NODE_ENV !== 'production';
 /**
  * Politique de sécurité du contenu.
  * Les images viennent de l'application et de Google Cloud Storage (URL signées ou bucket public).
- * Note : 'unsafe-inline' sur script-src est nécessaire tant que les nonces CSP ne sont pas
- * mis en place (réévalué au lot 1.3, car les nonces imposent un rendu dynamique de toutes les pages).
+ * Décision (lot 1.13) : 'unsafe-inline' reste autorisé sur script-src. Les nonces CSP imposeraient
+ * un rendu dynamique de toutes les pages (perte du cache des pages publiques). Le risque est réduit
+ * par l'absence de HTML fourni par les utilisateurs non filtré (sanitize-html), form-action,
+ * base-uri et object-src verrouillés, et frame-ancestors 'none'.
  */
 const contentSecurityPolicy = [
   "default-src 'self'",

@@ -9,10 +9,10 @@
 {$APP_DOMAIN} {
 	encode zstd gzip
 
-	# Les images transitent directement entre le navigateur et Google Cloud Storage :
-	# les corps de requête vers l'application restent petits.
+	# Photos (10 Mo par image) et fichiers d'import passent par les Server Actions :
+	# la limite suit `serverActions.bodySizeLimit` (25 Mo) de next.config.ts, avec une marge.
 	request_body {
-		max_size 5MB
+		max_size 30MB
 	}
 
 	header {
