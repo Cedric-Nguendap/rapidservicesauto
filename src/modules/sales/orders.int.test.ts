@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { and, eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getCategoryTree, getProductForEdit, saveCategory, saveProduct } from '@/modules/catalog';
 import { customers } from '@/modules/customers/infra/schema';
 import { saveRateRule, saveZone } from '@/modules/fulfillment';
@@ -15,6 +15,7 @@ import { uuidv7 } from '@/platform/ids';
 import { systemActor, toAuditActor, type Actor } from '@/platform/rbac';
 import { deriveCode } from '@/platform/security/derive';
 import { updateSetting } from '@/platform/settings';
+import { siteSettings } from '@/platform/settings/schema';
 import {
   addToCart, assignDriver, cancelOrderAsCustomer, collectPayment, completeDelivery, completePickup, dispatchOrder, expireOrders, failDelivery,
   findOrderForTracking, getOrderForCustomer, listMyDeliveries, markReadyForPickup, placeOrder, setCartCoupon, startPreparing, type CheckoutInput,
@@ -66,6 +67,11 @@ beforeAll(async () => {
   const [driverRole] = await getDb().select().from(roles).where(eq(roles.code, 'driver'));
   const driverId = await inviteStaff(root, { name: 'Livreur test', email: 'livreur@exemple.test', phone: null, jobTitle: null, roleIds: [driverRole!.id] });
   driver = { type: 'user', userId: driverId, name: 'Livreur test', isStaff: true, permissions: (await getUserPermissions(driverId)).permissions };
+});
+
+// La base de test est partagée entre fichiers : on remet les paramètres dans leur état initial.
+afterAll(async () => {
+  await getDb().delete(siteSettings).where(inArray(siteSettings.key, ['fulfillment.delivery_enabled', 'payment.methods', 'stock.offline_payment_reservation_hours']));
 });
 
 describe('commande et retrait au garage', () => {

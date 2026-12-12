@@ -4,6 +4,7 @@ import type { Route } from 'next';
 import { MapPin } from 'lucide-react';
 import { AddressForm } from '@/app/_shared/address-form';
 import { listAddresses } from '@/modules/customers';
+import { listZones } from '@/modules/fulfillment';
 import { Card, EmptyState, Pill } from '@/ui/display';
 import { ActionButton } from '@/ui/form';
 import { requireCustomer } from '../../context';
@@ -13,7 +14,8 @@ export const metadata: Metadata = { title: 'Mes adresses', robots: { index: fals
 
 export default async function MyAddressesPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { user, customer } = await requireCustomer('/compte/adresses');
-  const list = await listAddresses(customer.id);
+  const [list, zoneList] = await Promise.all([listAddresses(customer.id), listZones({ activeOnly: true })]);
+  const zones = zoneList.map((z) => ({ value: z.id, label: z.name }));
   const wantedId = (await searchParams).id;
   const editing = list.find((a) => a.id === wantedId) ?? null;
   return (
@@ -37,7 +39,7 @@ export default async function MyAddressesPage({ searchParams }: { searchParams: 
         ))}
       </ul>
       <Card title={editing ? 'Modifier l’adresse' : 'Nouvelle adresse'} action={editing && <Link href="/compte/adresses">Annuler</Link>}>
-        <AddressForm action={saveMyAddressAction} values={editing} defaults={{ recipientName: user.name, phone: user.phone ?? undefined }} />
+        <AddressForm action={saveMyAddressAction} values={editing} zones={zones} defaults={{ recipientName: user.name, phone: user.phone ?? undefined }} />
       </Card>
     </>
   );

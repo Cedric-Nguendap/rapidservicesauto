@@ -1,0 +1,64 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { getSessionUser } from '@/modules/identity/session';
+import { cancelOrderAsCustomer, findOrderForTracking, FULFILLMENT_METHODS, ORDER_PAYMENT_METHODS, placeOrder } from '@/modules/sales';
+import { AppError } from '@/platform/errors';
+import { parseForm, runAction, type ActionState } from '@/platform/http/action';
+import { enforceRateLimit } from '@/platform/http/rate-limit';
+import { clientIp } from '@/platform/http/request';
+import { f } from '@/platform/validation';
+import { getCartOwner } from '../context';
+
+const checkoutSchema = z.object({
+  contactName: f.text(120), contactPhone: f.phone(), contactEmail: f.optEmail(),
+  fulfillmentMethod: z.enum(FULFILLMENT_METHODS, { error: 'Choisissez un mode de réception' }),
+  zoneId: f.optId(), recipientName: f.optText(120), phone: f.optPhone(), city: f.optText(80), district: f.optText(120), landmark: f.optText(200),
+  street: f.optText(200), additionalInfo: f.optText(500), saveAddress: f.bool(),
+  paymentMethod: z.enum(ORDER_PAYMENT_METHODS, { error: 'Choisissez un moyen de paiement' }),
+  customerNote: f.optText(1000), terms: f.bool(),
+});
+
+export async function placeOrderAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(checkoutSchema, form);
+    if (!input.terms) throw new AppError('VALIDATION_FAILED', 'Acceptez les conditions générales de vente pour commander.', { fieldErrors: { terms: 'Obligatoire' } });
+    await enforceRateLimit(`checkout:${await clientIp()}`, 20, 3600);
+    const delivery = input.fulfillmentMethod === 'delivery';
+    if (delivery && !input.city) throw new AppError('VALIDATION_FAILED', 'Indiquez la ville de livraison.', { fieldErrors: { city: 'Ville obligatoire' } });
+    const user = await getSessionUser();
+    const order = await placeOrder(await getCartOwner(), {
+      contactName: input.contactName, contactPhone: input.contactPhone, contactEmail: input.contactEmail, fulfillmentMethod: input.fulfillmentMethod,
+      zoneId: delivery ? input.zoneId : null, paymentMethod: input.paymentMethod, customerNote: input.customerNote, saveAddress: delivery && input.saveAddress,
+      address: delivery ? {
+        recipientName: input.recipientName ?? input.contactName, phone: input.phone ?? input.contactPhone, city: input.city!, district: input.district,
+        landmark: input.landmark, street: input.street, additionalInfo: input.additionalInfo,
+      } : null,
+    }, { userId: user?.id ?? null });
+    revalidatePath('/', 'layout');
+    redirect(`/commande/${order.number}?t=${order.token}&nouvelle=1`);
+  });
+}
+
+export async function cancelMyOrderAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({ orderId: f.id(), token: f.optText(100) }), form);
+    const user = await getSessionUser();
+    const { customerId } = await getCartOwner();
+    await cancelOrderAsCustomer(input.orderId, { customerId, token: input.token, userId: user?.id ?? null });
+    revalidatePath('/', 'layout');
+    return 'Commande annulée.';
+  });
+}
+
+export async function trackOrderAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({ number: f.text(30), phone: f.text(30) }), form);
+    await enforceRateLimit(`track:${await clientIp()}`, 10, 3600);
+    const found = await findOrderForTracking(input.number, input.phone);
+    if (!found) throw new AppError('NOT_FOUND', 'Aucune commande ne correspond à ce numéro et ce téléphone.');
+    redirect(`/commande/${found.number}?t=${found.token}`);
+  });
+}

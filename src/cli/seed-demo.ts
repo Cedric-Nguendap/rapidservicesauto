@@ -6,6 +6,7 @@
 import { eq } from 'drizzle-orm';
 import { saveCategory, getCategoryTree, saveProduct, type ProductInput } from '@/modules/catalog';
 import { listFaq, saveContent, saveFaq } from '@/modules/content';
+import { listZones, saveRateRule, saveZone } from '@/modules/fulfillment';
 import { contentPages } from '@/modules/content/infra/schema';
 import { productVariants } from '@/modules/catalog/infra/schema';
 import { ensureDefaultRoles } from '@/modules/identity';
@@ -99,7 +100,21 @@ async function main() {
     if (p.stock) await adjustStock(actor, { variantId: variant!.id, quantity: p.stock, type: 'initial', reason: 'Démonstration', unitCost: null, requestId: uuidv7() });
   }
   await seedContent();
+  await seedDeliveryZones();
   log.info('Données de démonstration prêtes');
+}
+
+/** Zones de livraison de démonstration : noms et tarifs fictifs, à remplacer par ceux de l'entreprise. */
+async function seedDeliveryZones() {
+  if ((await listZones()).length) return;
+  const zones: [string, string, bigint, bigint | null][] = [
+    ['Zone démo A (fictive)', 'Quartiers fictifs : Centre, Port', 2_000n, 100_000n],
+    ['Zone démo B (fictive)', 'Quartiers fictifs : Périphérie nord', 3_500n, null],
+  ];
+  for (const [position, [name, areas, fee, freeAboveAmount]] of zones.entries()) {
+    const zoneId = await saveZone(actor, { id: null, name, description: 'Données fictives', areas, isActive: true, position });
+    await saveRateRule(actor, { id: null, zoneId, ruleType: 'flat', minWeightG: null, maxWeightG: null, minAmount: null, maxAmount: null, fee, freeAboveAmount, priority: 0, isActive: true });
+  }
 }
 
 /** Contenus de démonstration, signalés comme fictifs. Les textes légaux réels (CGV…) sont fournis par l'entreprise. */

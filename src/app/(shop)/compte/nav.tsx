@@ -7,6 +7,7 @@ import { cn } from '@/ui/cn';
 
 const ITEMS = [
   { href: '/compte', label: 'Vue d’ensemble' },
+  { href: '/compte/commandes', label: 'Mes commandes' },
   { href: '/compte/vehicules', label: 'Mes véhicules' },
   { href: '/compte/adresses', label: 'Adresses' },
   { href: '/compte/favoris', label: 'Favoris' },
