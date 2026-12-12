@@ -1152,6 +1152,17 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
 | **2.6 Facturation atelier & historique** | Facture d'intervention, paiement (lien PawaPay/comptoir), historique véhicule, indicateurs atelier |
 | **2.7 Achats fournisseurs** | Bons de commande, réceptions partielles/totales, coûts, historique |
 
+#### État de la Phase 2 (décembre 2026)
+
+- **2.1 / 2.2** : disponibilités calculées à partir des horaires, fermetures, postes et rendez-vous qui occupent un
+  créneau ; réservation sérialisée par verrou consultatif et contrainte d'exclusion `btree_gist` sur
+  (poste, plage horaire) pour les rendez-vous confirmés ; rappels planifiés (`appointments.remind`).
+- **2.3 Devis** (module `quotes`) : numéros `DEV-`, versions (`quote_revisions`) dont la version envoyée est figée
+  par trigger (lignes comprises) avec instantané vendeur et taux de taxe ; décisions en ligne (lien signé dérivé,
+  sans stockage de jeton) ou au comptoir/téléphone ; expiration nocturne (`quotes.expire`) ; PDF à la demande par
+  version (`/api/documents/devis/<version>`). Demande publique « devis atelier » via le module `requests`.
+  La conversion en intervention arrive avec le lot 2.4 (statut `converted` déjà prévu).
+
 ### Phase 3 — Croissance et fidélisation
 Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 

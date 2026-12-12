@@ -2,6 +2,7 @@ import { hasConsent } from '@/modules/customers';
 import { sendAppointmentReminders } from '@/modules/garage';
 import { notifyBackInStock } from '@/modules/inventory';
 import { registerConsentCheck, sendNotification } from '@/modules/notifications';
+import { expireQuotes } from '@/modules/quotes';
 import { checkDuePayments, expireOrders, reconcilePayments } from '@/modules/sales';
 import { systemActor } from '@/platform/rbac';
 import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
@@ -35,6 +36,9 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'appointments.remind': async () => {
     await sendAppointmentReminders();
+  },
+  'quotes.expire': async () => {
+    await expireQuotes();
   },
   'orders.expire': async () => {
     await expireOrders();

@@ -140,6 +140,10 @@ export const EVENTS = define({
     label: 'Devis accepté ou refusé', category: 'transactional', variables: ['name', 'number', 'decision'],
     email: { subject: 'Devis {{number}} {{decision}}', body: 'Bonjour {{name}},\n\nVotre réponse est enregistrée : devis {{number}} {{decision}}.' },
   },
+  'quote.staff_alert': {
+    label: 'Alerte équipe : réponse à un devis', category: 'transactional', variables: ['number', 'name', 'decision', 'url'],
+    email: { subject: 'Devis {{number}} {{decision}} par {{name}}', body: 'Le devis {{number}} a été {{decision}} en ligne par {{name}}.\n\nVoir le devis : {{url}}' },
+  },
   'intervention.status': {
     label: 'Avancement de l’intervention', category: 'transactional', variables: ['name', 'number', 'vehicle', 'status', 'url'],
     email: { subject: '{{vehicle}} : {{status}}', body: 'Bonjour {{name}},\n\nIntervention {{number}} sur votre {{vehicle}} : {{status}}.\n\n{{url}}' },

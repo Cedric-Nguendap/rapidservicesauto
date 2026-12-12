@@ -284,7 +284,10 @@ export async function listAppointments(actor: Actor, view: AppointmentView, now 
 
 async function detail(a: Appointment) {
   const db = getDb();
-  const services = await db.select({ id: garageServices.id, name: garageServices.name, durationMinutes: garageServices.durationMinutes, requiredResourceType: garageServices.requiredResourceType })
+  const services = await db.select({
+    id: garageServices.id, name: garageServices.name, durationMinutes: garageServices.durationMinutes, requiredResourceType: garageServices.requiredResourceType,
+    pricingType: garageServices.pricingType, price: garageServices.price,
+  })
     .from(appointmentServices).innerJoin(garageServices, eq(garageServices.id, appointmentServices.serviceId)).where(eq(appointmentServices.appointmentId, a.id));
   const [resource] = a.resourceId ? await db.select().from(garageResources).where(eq(garageResources.id, a.resourceId)) : [];
   const vehicle = a.customerVehicleId ? (await listCustomerVehicles(a.customerId)).find((v) => v.id === a.customerVehicleId) : undefined;

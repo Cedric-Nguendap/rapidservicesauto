@@ -14,7 +14,7 @@ import {
 import { creditNotes, invoiceLines, invoices, receipts } from '../infra/schema';
 
 /** Coordonnées du vendeur au moment de l'émission. La raison sociale est obligatoire sur tout document. */
-async function sellerSnapshot(executor: Executor): Promise<SellerSnapshot> {
+export async function sellerSnapshot(executor: Executor = getDb()): Promise<SellerSnapshot> {
   // Requêtes successives : l'exécuteur peut être une transaction (une seule connexion).
   const legalName = await getSetting('company.legal_name', executor);
   const address = await getSetting('contact.address', executor);

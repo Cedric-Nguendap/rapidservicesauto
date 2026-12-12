@@ -33,6 +33,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         {can(actor, 'garage.manage') && !customer.anonymizedAt && (
           <ButtonLink href={`/admin/rendez-vous/nouveau?client=${customer.id}` as Route} size="sm" variant="outline">Prendre rendez-vous</ButtonLink>
         )}
+        {can(actor, 'quotes.manage') && !customer.anonymizedAt && (
+          <ButtonLink href={`/admin/devis/nouveau?client=${customer.id}` as Route} size="sm" variant="outline">Établir un devis</ButtonLink>
+        )}
       </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-5">

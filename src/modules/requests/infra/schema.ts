@@ -5,7 +5,7 @@ import { users } from '@/modules/identity/infra/schema';
 import { mediaAssets } from '@/modules/media/infra/schema';
 import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
 
-export const requestType = pgEnum('request_type', ['contact', 'part_search', 'product_question']);
+export const requestType = pgEnum('request_type', ['contact', 'part_search', 'product_question', 'workshop_quote']);
 export const requestStatus = pgEnum('request_status', ['new', 'in_progress', 'answered', 'closed']);
 export const requestEventKind = pgEnum('request_event_kind', ['note', 'reply', 'status']);
 

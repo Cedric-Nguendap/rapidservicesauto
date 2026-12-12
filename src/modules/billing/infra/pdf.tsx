@@ -82,7 +82,7 @@ function BillTo({ billTo, label = 'Client' }: { billTo: BillToSnapshot; label?: 
   );
 }
 
-function Shell({ title, number, issuedAt, seller, children, footer }: { title: string; number: string; issuedAt: Date; seller: SellerSnapshot; children: ReactNode; footer?: string }) {
+function Shell({ title, number, issuedAt, seller, children, footer, issuedLabel = 'Émis le' }: { title: string; number: string; issuedAt: Date; seller: SellerSnapshot; children: ReactNode; footer?: string; issuedLabel?: string }) {
   return (
     <Document title={`${title} ${number}`} author={seller.legalName} language="fr">
       <Page size="A4" style={s.page}>
@@ -92,7 +92,7 @@ function Shell({ title, number, issuedAt, seller, children, footer }: { title: s
           <View style={s.titleBox}>
             <Text style={s.title}>{title}</Text>
             <Text style={s.number}>{number}</Text>
-            <Text style={s.muted}>Émis le {dateTimeFmt.format(issuedAt)}</Text>
+            <Text style={s.muted}>{issuedLabel} {dateTimeFmt.format(issuedAt)}</Text>
           </View>
         </View>
         <View style={s.rule} />
@@ -210,6 +210,59 @@ export function renderCreditNotePdf(n: CreditNotePdfData): Promise<Buffer> {
         {taxLine(n.invoice.taxRateBps, n.taxTotal)}
       </View>
       {n.invoice.legalMentions && <Text style={s.note}>{pdfText(n.invoice.legalMentions)}</Text>}
+    </Shell>,
+  );
+}
+
+/* ---------- Devis ---------- */
+
+export interface QuotePdfData {
+  number: string; revisionNumber: number; issuedAt: Date; validUntil: Date; draft: boolean; seller: SellerSnapshot;
+  customer: { name: string; phone: string | null; email: string | null }; vehicle: string | null;
+  lines: { typeLabel: string; description: string; quantity: string; unitPrice: bigint; lineTotal: bigint }[];
+  subtotalLabor: bigint; subtotalParts: bigint; subtotalFees: bigint; discountTotal: bigint; grandTotal: bigint;
+  taxRateBps: number | null; taxTotal: bigint; notesToCustomer: string | null;
+}
+
+export function renderQuotePdf(q: QuotePdfData): Promise<Buffer> {
+  const number = q.revisionNumber > 1 ? `${q.number} · v${q.revisionNumber}` : q.number;
+  return renderToBuffer(
+    <Shell title={q.draft ? 'Devis (brouillon)' : 'Devis'} number={number} issuedAt={q.issuedAt} seller={q.seller} issuedLabel="Établi le"
+      footer={`${q.seller.legalName} · Devis valable jusqu’au ${dateFmt.format(q.validUntil)}. Il ne vaut pas facture.`}>
+      <View style={s.parties}>
+        <Seller seller={q.seller} />
+        <View style={s.party}>
+          <Text style={s.partyLabel}>Client</Text>
+          <Text style={s.bold}>{pdfText(q.customer.name)}</Text>
+          {(q.customer.phone || q.customer.email) && <Text>{[q.customer.phone, q.customer.email].filter(Boolean).join(' · ')}</Text>}
+          {q.vehicle && <Text>Véhicule : {pdfText(q.vehicle)}</Text>}
+        </View>
+      </View>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={{ flex: 1.2 }}>Type</Text><Text style={{ flex: 4 }}>Désignation</Text><Text style={{ flex: 1, textAlign: 'right' }}>Qté</Text>
+          <Text style={{ flex: 1.5, textAlign: 'right' }}>Prix unitaire TTC</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Total TTC</Text>
+        </View>
+        {q.lines.map((l, i) => (
+          <View key={i} style={s.tr} wrap={false}>
+            <Text style={[{ flex: 1.2 }, s.muted]}>{l.typeLabel}</Text>
+            <Text style={{ flex: 4 }}>{pdfText(l.description)}</Text>
+            <Text style={{ flex: 1, textAlign: 'right' }}>{qty(l.quantity)}</Text>
+            <Text style={{ flex: 1.5, textAlign: 'right' }}>{fcfa(l.unitPrice)}</Text>
+            <Text style={{ flex: 1.5, textAlign: 'right' }}>{l.lineTotal < 0n ? `-${fcfa(-l.lineTotal)}` : fcfa(l.lineTotal)}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={s.totals}>
+        {q.subtotalLabor > 0n && <Row label="Main-d’œuvre" value={fcfa(q.subtotalLabor)} />}
+        {q.subtotalParts > 0n && <Row label="Pièces" value={fcfa(q.subtotalParts)} />}
+        {q.subtotalFees > 0n && <Row label="Frais" value={fcfa(q.subtotalFees)} />}
+        {q.discountTotal > 0n && <Row label="Remise" value={`-${fcfa(q.discountTotal)}`} />}
+        <View style={s.grandTotal}><Text>Total TTC</Text><Text>{fcfa(q.grandTotal)}</Text></View>
+        {taxLine(q.taxRateBps, q.taxTotal)}
+      </View>
+      {q.notesToCustomer && <Text style={s.note}>{pdfText(q.notesToCustomer)}</Text>}
+      <Text style={s.note}>Devis valable jusqu’au {dateFmt.format(q.validUntil)}. Les travaux ne commencent qu’après votre accord. Toute pièce ou opération supplémentaire fera l’objet d’un nouveau devis.</Text>
     </Shell>,
   );
 }

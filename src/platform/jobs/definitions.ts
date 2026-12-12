@@ -64,6 +64,15 @@ export const jobDefinitions = {
     expireInSeconds: 240,
     cron: '*/10 * * * *',
   }),
+  'quotes.expire': define({
+    payload: z.object({}).strict(),
+    description: 'Passe « expiré » les devis envoyés dont la date de validité est dépassée.',
+    retryLimit: 2,
+    retryDelaySeconds: 300,
+    retryBackoff: false,
+    expireInSeconds: 300,
+    cron: '5 0 * * *',
+  }),
   'payments.check_pending': define({
     payload: z.object({}).strict(),
     description: 'Revérifie auprès de PawaPay les paiements et remboursements restés en attente (callback perdu).',

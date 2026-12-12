@@ -6,6 +6,8 @@ import { notFound } from 'next/navigation';
 import { listStaffWithPermission } from '@/modules/identity';
 import { requireStaff } from '@/modules/identity/session';
 import { getRequest, REQUEST_STATUSES, REQUEST_TYPES } from '@/modules/requests';
+import { can } from '@/platform/rbac';
+import { ButtonLink } from '@/ui/button';
 import { Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionForm, SelectField, SubmitButton, TextArea } from '@/ui/form';
 import { noteRequestAction, replyRequestAction, updateRequestAction } from '../actions';
@@ -20,7 +22,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   if (!request) notFound();
   return (
     <>
-      <PageHeader title={`Demande ${request.number}`} subtitle={<span className="flex items-center gap-2"><Pill tone={STATUS_TONE[request.status]}>{REQUEST_STATUSES[request.status]}</Pill>{REQUEST_TYPES[request.type]} · {formatDateTime(request.createdAt)}</span>} />
+      <PageHeader title={`Demande ${request.number}`} subtitle={<span className="flex items-center gap-2"><Pill tone={STATUS_TONE[request.status]}>{REQUEST_STATUSES[request.status]}</Pill>{REQUEST_TYPES[request.type]} · {formatDateTime(request.createdAt)}</span>}>
+        {can(actor, 'quotes.manage') && (
+          <ButtonLink href={`/admin/devis/nouveau?demande=${request.id}`} size="sm" variant={request.type === 'workshop_quote' ? 'primary' : 'outline'}>Établir un devis</ButtonLink>
+        )}
+      </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-5">
           <Card title={request.subject ?? 'Message'}>

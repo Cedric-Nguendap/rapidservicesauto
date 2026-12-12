@@ -6,7 +6,7 @@ import { getMedia, storeImages } from '@/modules/media';
 import { notify } from '@/modules/notifications';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
-import { getDb } from '@/platform/db/client';
+import { getDb, type Transaction } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
@@ -14,9 +14,9 @@ import { nextNumber } from '@/platform/sequences';
 import { getSetting } from '@/platform/settings';
 import { customerRequestEvents, customerRequestPhotos, customerRequests } from '../infra/schema';
 
-export type RequestType = 'contact' | 'part_search' | 'product_question';
+export type RequestType = 'contact' | 'part_search' | 'product_question' | 'workshop_quote';
 export type RequestStatus = 'new' | 'in_progress' | 'answered' | 'closed';
-export const REQUEST_TYPES: Record<RequestType, string> = { contact: 'Contact', part_search: 'Pièce introuvable', product_question: 'Question produit' };
+export const REQUEST_TYPES: Record<RequestType, string> = { contact: 'Contact', part_search: 'Pièce introuvable', product_question: 'Question produit', workshop_quote: 'Demande de devis atelier' };
 export const REQUEST_STATUSES: Record<RequestStatus, string> = { new: 'Nouvelle', in_progress: 'En cours', answered: 'Répondue', closed: 'Clôturée' };
 
 export interface RequestInput {
@@ -29,7 +29,7 @@ export async function submitRequest(input: RequestInput, photos: unknown[] = [])
   if (!input.phone && !input.email) {
     throw new AppError('VALIDATION_FAILED', 'Indiquez un téléphone ou un e-mail pour recevoir la réponse.', { fieldErrors: { phone: 'Téléphone ou e-mail obligatoire' } });
   }
-  const stored = input.type === 'part_search' ? await storeImages(photos, 'demandes', null, 5) : [];
+  const stored = input.type === 'part_search' || input.type === 'workshop_quote' ? await storeImages(photos, 'demandes', null, 5) : [];
   return getDb().transaction(async (tx) => {
     const number = await nextNumber(tx, 'DEM');
     const [row] = await tx.insert(customerRequests).values({ ...input, number }).returning({ id: customerRequests.id });
@@ -129,4 +129,15 @@ export async function replyToRequest(actor: Actor, id: string, message: string) 
     });
     await recordAudit(tx, { actor: toAuditActor(actor), action: 'request.answered', entityType: 'customer_request', entityId: id });
   });
+}
+
+/**
+ * Trace dans le fil d'une demande une action menée ailleurs (devis établi…), dans la transaction appelante.
+ * Une demande nouvelle passe « en cours ».
+ */
+export async function recordRequestEvent(tx: Transaction, requestId: string, body: string, authorId: string | null) {
+  const [request] = await tx.select({ status: customerRequests.status }).from(customerRequests).where(eq(customerRequests.id, requestId)).for('update');
+  if (!request) throw new AppError('NOT_FOUND', 'Demande introuvable.');
+  await tx.insert(customerRequestEvents).values({ requestId, kind: 'note', authorId, body });
+  if (request.status === 'new') await tx.update(customerRequests).set({ status: 'in_progress' }).where(eq(customerRequests.id, requestId));
 }

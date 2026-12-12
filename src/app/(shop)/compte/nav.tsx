@@ -9,6 +9,7 @@ const ITEMS = [
   { href: '/compte', label: 'Vue d’ensemble' },
   { href: '/compte/commandes', label: 'Mes commandes' },
   { href: '/compte/rendez-vous', label: 'Mes rendez-vous' },
+  { href: '/compte/devis', label: 'Mes devis' },
   { href: '/compte/vehicules', label: 'Mes véhicules' },
   { href: '/compte/adresses', label: 'Adresses' },
   { href: '/compte/favoris', label: 'Favoris' },

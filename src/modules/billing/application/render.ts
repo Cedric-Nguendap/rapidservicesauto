@@ -1,9 +1,15 @@
 import 'server-only';
-import { renderCreditNotePdf, renderInvoicePdf, renderReceiptPdf } from '../infra/pdf';
+import type { QuotePdfData } from '../infra/pdf';
 import { loadCreditNote, loadInvoice, loadReceipt, type DocumentKind } from './documents';
+
+export type { QuotePdfData };
+
+/** Moteur PDF chargé à la demande : les pages qui n'impriment rien ne l'embarquent pas. */
+const pdfEngine = () => import('../infra/pdf');
 
 /** Génère le PDF d'un document à la demande, à partir des données figées (rien n'est stocké). */
 export async function renderDocument(kind: DocumentKind, id: string): Promise<{ filename: string; pdf: Buffer } | null> {
+  const { renderCreditNotePdf, renderInvoicePdf, renderReceiptPdf } = await pdfEngine();
   if (kind === 'receipt') {
     const receipt = await loadReceipt(id);
     return receipt && { filename: `${receipt.number}.pdf`, pdf: await renderReceiptPdf(receipt) };
@@ -15,4 +21,9 @@ export async function renderDocument(kind: DocumentKind, id: string): Promise<{ 
   }
   const note = await loadCreditNote(id);
   return note && { filename: `${note.number}.pdf`, pdf: await renderCreditNotePdf(note) };
+}
+
+/** Devis : les données viennent du module des devis, la mise en page est commune aux documents. */
+export async function renderQuote(data: QuotePdfData): Promise<Buffer> {
+  return (await pdfEngine()).renderQuotePdf(data);
 }

@@ -4,6 +4,7 @@ import { categories, products } from '@/modules/catalog/infra/schema';
 import { listStock } from '@/modules/inventory';
 import { countOpenRequests } from '@/modules/requests';
 import { countPendingAppointments } from '@/modules/garage';
+import { countQuotesToHandle } from '@/modules/quotes';
 import { payments, refunds } from '@/modules/payments/infra/schema';
 import { deliveries, orderItems, orders } from '@/modules/sales/infra/schema';
 import { getDb } from '@/platform/db/client';
@@ -125,13 +126,14 @@ export async function getDashboard(actor: Actor, period: Period, now = new Date(
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
 /** Compteurs du menu du back-office : uniquement ceux que l'utilisateur a le droit de voir. */
-export async function getNavCounters(actor: Actor): Promise<Partial<Record<'orders' | 'stock' | 'requests' | 'deliveries' | 'appointments', number>>> {
+export async function getNavCounters(actor: Actor): Promise<Partial<Record<'orders' | 'stock' | 'requests' | 'deliveries' | 'appointments' | 'quotes', number>>> {
   const db = getDb();
   const entries = await Promise.all([
     can(actor, 'orders.read') ? db.select({ n: count() }).from(orders).where(eq(orders.status, 'confirmed')).then((r) => ['orders', r[0]?.n ?? 0] as const) : null,
     can(actor, 'stock.read') ? listStock(actor, { filter: 'low', pageSize: 1 }).then((r) => ['stock', r.total] as const) : null,
     can(actor, 'requests.manage') ? countOpenRequests().then((n) => ['requests', n] as const) : null,
     can(actor, 'garage.read') ? countPendingAppointments().then((n) => ['appointments', n] as const) : null,
+    can(actor, 'quotes.read') ? countQuotesToHandle().then((n) => ['quotes', n] as const) : null,
     can(actor, 'deliveries.manage')
       ? db.select({ n: count() }).from(deliveries).innerJoin(orders, eq(orders.id, deliveries.orderId))
         .where(and(eq(deliveries.status, 'pending'), inArray(orders.status, ['confirmed', 'preparing']))).then((r) => ['deliveries', r[0]?.n ?? 0] as const)

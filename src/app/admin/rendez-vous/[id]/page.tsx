@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, appointmentDate, getAppointment, listResources, RESOURCE_TYPES } from '@/modules/garage';
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
+import { ButtonLink } from '@/ui/button';
 import { toLocalInput } from '@/platform/time';
 import { STATUS_TONES } from '@/app/_shared/garage';
 import { Breadcrumbs, Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
@@ -27,6 +28,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
       <Breadcrumbs items={[{ label: 'Rendez-vous', href: '/admin/rendez-vous' }, { label: a.number }]} />
       <PageHeader title={<span className="first-letter:uppercase">{appointmentDate(a.startsAt)}</span>} subtitle={<span className="font-mono">{a.number}</span>}>
         <Pill tone={STATUS_TONES[a.status]}>{APPOINTMENT_STATUSES[a.status]}</Pill>
+        {can(actor, 'quotes.manage') && <ButtonLink href={`/admin/devis/nouveau?rendez-vous=${a.id}`} size="sm" variant="outline">Établir un devis</ButtonLink>}
       </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex flex-col gap-5">

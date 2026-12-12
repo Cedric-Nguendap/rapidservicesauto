@@ -1,6 +1,7 @@
 import { documentOwner, renderDocument, type DocumentKind } from '@/modules/billing';
 import { getOrCreateCustomerForUser } from '@/modules/customers';
 import { getActor, getSessionUser } from '@/modules/identity/session';
+import { renderQuoteRevision } from '@/modules/quotes';
 import { canAccessOrderDocuments } from '@/modules/sales';
 import { can, type Permission } from '@/platform/rbac';
 
@@ -13,12 +14,13 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const notFound = () => new Response('Document introuvable.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 /**
- * PDF des reçus, factures et avoirs, générés à la demande.
- * Accès : personnel autorisé, client propriétaire de la commande, ou lien signé de la commande (`?t=`).
+ * PDF des reçus, factures, avoirs et devis, générés à la demande.
+ * Accès : personnel autorisé, client propriétaire de la commande (ou du devis), ou lien signé (`?t=`).
  * Toute autre demande reçoit 404, sans révéler si le document existe.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind: slug, id } = await params;
+  if (slug === 'devis') return quote(request, id);
   const config = KINDS[slug];
   if (!config || !UUID.test(id)) return notFound();
   const owner = await documentOwner(config.kind, id);
@@ -34,7 +36,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
   if (!allowed) return notFound();
 
   const doc = await renderDocument(config.kind, id);
-  if (!doc) return notFound();
+  return doc ? pdfResponse(doc) : notFound();
+}
+
+/** Devis : `id` désigne une version. Le personnel voit aussi les brouillons ; le client, les versions envoyées. */
+async function quote(request: Request, revisionId: string) {
+  if (!UUID.test(revisionId)) return notFound();
+  const actor = await getActor();
+  const staff = actor.isStaff && can(actor, 'quotes.read');
+  const user = staff ? null : await getSessionUser();
+  const customerId = user && !user.isStaff ? (await getOrCreateCustomerForUser(user)).id : null;
+  const doc = await renderQuoteRevision(revisionId, { staff, customerId, token: new URL(request.url).searchParams.get('t') });
+  return doc ? pdfResponse(doc) : notFound();
+}
+
+function pdfResponse(doc: { filename: string; pdf: Buffer }) {
   return new Response(new Uint8Array(doc.pdf), {
     headers: {
       'Content-Type': 'application/pdf',

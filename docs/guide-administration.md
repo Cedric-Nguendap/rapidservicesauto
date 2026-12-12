@@ -89,7 +89,26 @@ chaque message contient un lien de désabonnement.
   paiements, remboursements, factures), 366 jours maximum par export.
 - **Journal d'audit** : qui a fait quoi et quand, avec l'état avant et après. Non modifiable.
 
-## 9. Données de démonstration
+## 9. Garage
+
+- **Prestations** (Garage → Prestations) : tarif fixe, « à partir de » ou sur devis ; durée obligatoire pour la
+  réservation en ligne ; type de poste requis (pont, banc de diagnostic…).
+- **Planning** : horaires d'ouverture (plusieurs plages par jour), fermetures exceptionnelles, postes de travail.
+  Les réglages de réservation (pas des créneaux, délai minimal, horizon, annulation en ligne, rappel) sont dans
+  **Paramètres → Garage** ; tant que le pas des créneaux est vide, la réservation en ligne est fermée.
+- **Rendez-vous** : les demandes en ligne arrivent « À traiter ». Confirmer (sur un poste libre), proposer un autre
+  horaire ou refuser avec un motif ; le client est prévenu à chaque étape. Un poste ne peut pas être réservé deux fois
+  sur le même créneau (contrôle en base). Rendez-vous pris par téléphone ou au comptoir : **Créer → Rendez-vous**.
+- **Devis** : à ouvrir depuis une demande client (« Établir un devis »), un rendez-vous (ses prestations deviennent
+  les premières lignes), une fiche client ou **Créer → Devis**. Lignes de main-d'œuvre (quantité décimale, ex. 1,5 h),
+  pièces du catalogue ou hors catalogue, frais et remise ; les totaux sont TTC et la taxe incluse est imprimée selon
+  **Paramètres → Facturation**. « Enregistrer et envoyer » fige la version (elle ne peut plus être modifiée, même en
+  base) et envoie au client un lien pour accepter ou refuser en ligne. Un accord donné au comptoir ou par téléphone
+  s'enregistre sur la fiche du devis. Après un refus ou une expiration, « Créer une nouvelle version » reprend les lignes.
+  Les devis envoyés passent « Expiré » chaque nuit après leur date de validité (durée par défaut :
+  **Paramètres → Garage → Validité des devis**).
+
+## 10. Données de démonstration
 
 `pnpm seed:demo` crée un catalogue fictif (marques « Exemple », SKU `DEMO-`). Il est refusé en production.
 Le bandeau « Démonstration · données fictives » de la boutique s'affiche tant que `APP_ENV` n'est pas `production`.
