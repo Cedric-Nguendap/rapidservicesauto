@@ -8,5 +8,5 @@ export {
   ensureDefaultRoles, getUserPermissions, listStaff, listStaffWithPermission, listRoles, inviteStaff, resendInvitation, updateStaff,
   resetStaffTwoFactor, updateRolePermissions,
 } from './application/staff';
-export { createFirstAdmin } from './application/bootstrap';
+export { createFirstAdmin, ensureSuperAdmin } from './application/bootstrap';
 export { MIN_PASSWORD_LENGTH } from './infra/auth';

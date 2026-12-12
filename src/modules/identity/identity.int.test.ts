@@ -5,7 +5,7 @@ import { notifications } from '@/modules/notifications/infra/schema';
 import { registerCustomer } from '@/modules/customers';
 import { guestActor, systemActor, type Actor } from '@/platform/rbac';
 import { consumePhoneCode, sendPhoneCode } from './application/phone-codes';
-import { createFirstAdmin } from './application/bootstrap';
+import { createFirstAdmin, ensureSuperAdmin } from './application/bootstrap';
 import { ensureDefaultRoles, getUserPermissions, inviteStaff, listRoles, updateRolePermissions, updateStaff } from './application/staff';
 import { getAuth } from './infra/auth';
 import { roles, users } from './infra/schema';
@@ -24,6 +24,7 @@ describe('identité et droits', () => {
     expect(await createFirstAdmin(input)).toBe('created');
     expect(await createFirstAdmin({ ...input, email: 'autre@exemple.test' })).toBe('exists');
   });
+
 
   it('inscrit un client, connecte par téléphone et refuse un doublon', async () => {
     const input = { name: 'Client Test', phone: '+24177000001', email: null, password: 'mot-de-passe-1', marketing: false };
@@ -77,5 +78,17 @@ describe('identité et droits', () => {
     const { userId } = await registerCustomer({ name: 'Suspendu', phone, email: null, password: 'mot-de-passe-1', marketing: false });
     await getDb().update(users).set({ status: 'suspended' }).where(eq(users.id, userId));
     await expect(getAuth().api.signInPhoneNumber({ body: { phoneNumber: phone, password: 'mot-de-passe-1' } })).rejects.toThrow();
+  });
+  // En dernier : ajoute des super administrateurs, ce qui changerait le test du « dernier super administrateur ».
+  it('garantit le compte administrateur défini dans l’environnement, sans toucher un mot de passe existant', async () => {
+    const input = { name: 'Admin env', email: 'Admin.Env@exemple.test', password: 'mot-de-passe-env-1' };
+    expect(await ensureSuperAdmin(input)).toBe('created');
+    expect(await ensureSuperAdmin(input)).toBe('unchanged');
+    const [user] = await getDb().select().from(users).where(eq(users.email, 'admin.env@exemple.test'));
+    expect((await getUserPermissions(user!.id)).roles).toContain('super_admin');
+    const { userId } = await registerCustomer({ name: 'Client promu', phone: '+24177000009', email: 'promu@exemple.test', password: 'mot-de-passe-1', marketing: false });
+    expect(await ensureSuperAdmin({ name: 'x', email: 'promu@exemple.test', password: 'autre-mot-de-passe' })).toBe('promoted');
+    expect((await getDb().select().from(users).where(eq(users.id, userId)))[0]!.isStaff).toBe(true);
+    await expect(ensureSuperAdmin({ ...input, password: 'court' })).rejects.toThrow(/caractères/);
   });
 });
