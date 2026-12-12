@@ -4,10 +4,10 @@ import { createWebCustomer, saveAddress } from '@/modules/customers';
 import { quoteZone, quoteZones } from '@/modules/fulfillment';
 import { defaultLocationId, reserveStock } from '@/modules/inventory';
 import { notify } from '@/modules/notifications';
-import { evaluateCoupon, priceLines, redeemCoupon } from '@/modules/pricing';
+import { evaluateCoupon, priceLines, redeemCoupon, type PricedLine } from '@/modules/pricing';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
-import { getDb } from '@/platform/db/client';
+import { getDb, type Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { logger } from '@/platform/logger';
 import { format, money } from '@/platform/money';
@@ -49,6 +49,77 @@ export async function getCheckoutContext(owner: CartOwner) {
     cart, guestEnabled: !!guestEnabled, modes, offlineHours,
     zones: zones.map((z) => ({ id: z.id, name: z.name, description: z.description, areas: z.areas, fee: z.quote ? (freeShipping ? 0n : z.quote.fee) : null, freeAbove: z.quote?.freeAbove ?? null })),
   };
+}
+
+/** Données d'une commande déjà tarifée, communes à la boutique et au back-office. */
+export interface OrderDraft {
+  lines: PricedLine[];
+  subtotal: bigint;
+  discount: bigint;
+  coupon: { id: string; code: string } | null;
+  shipping: bigint;
+  shippingAddress: ShippingAddress | null;
+  customerId: string;
+  input: Pick<CheckoutInput, 'contactName' | 'contactPhone' | 'contactEmail' | 'fulfillmentMethod' | 'zoneId' | 'paymentMethod' | 'customerNote'>;
+  source: 'web' | 'backoffice';
+  by: { userId: string | null };
+  /** Prévenir l'équipe par e-mail (commande passée par un client). */
+  alertTeam: boolean;
+  /** Confirmation au client (faux pour une vente remise sur place). */
+  notifyCustomer?: boolean;
+}
+
+/**
+ * Enregistre la commande dans la transaction appelante : numéro, lignes figées, stock réservé tout ou rien,
+ * code promo consommé, livraison, historique, audit et notifications.
+ */
+export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{ id: string; number: string; customerId: string }> {
+  const { lines, subtotal, discount, coupon, shipping, shippingAddress, customerId, input, source, by, alertTeam, notifyCustomer = true } = draft;
+
+  const grandTotal = subtotal - discount + shipping;
+  const hours = await getSetting('stock.offline_payment_reservation_hours', tx);
+  const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
+  const online = input.paymentMethod === 'mobile_money_online';
+  const holdMs = online ? (minutes ? minutes * 60_000 : null) : (hours ? hours * 3_600_000 : null);
+  const number = await nextNumber(tx, 'CMD');
+  const status = online ? 'pending_payment' as const : 'confirmed' as const;
+
+  const [order] = await tx.insert(orders).values({
+    number, customerId, status, contactName: input.contactName, contactPhone: input.contactPhone, contactEmail: input.contactEmail,
+    fulfillmentMethod: input.fulfillmentMethod, pickupLocationId: input.fulfillmentMethod === 'pickup' ? await defaultLocationId(tx) : null,
+    shippingAddress, deliveryZoneId: input.fulfillmentMethod === 'delivery' ? input.zoneId : null, paymentMethod: input.paymentMethod,
+    subtotal, discountTotal: discount, shippingTotal: shipping, grandTotal, taxIncluded: includedTax(grandTotal, await getSetting('billing.tax_rate_bps', tx)),
+    couponId: coupon?.id ?? null, couponCode: coupon?.code ?? null, customerNote: input.customerNote, source,
+    reservedUntil: holdMs ? new Date(Date.now() + holdMs) : null, createdBy: by.userId,
+  }).returning();
+
+  const inserted = await tx.insert(orderItems).values(lines.map((l) => ({
+    orderId: order!.id, variantId: l.variantId, productId: l.productId, productName: l.name, variantLabel: l.label, sku: l.sku, availability: l.availability,
+    listPrice: l.listPrice, unitPrice: l.unitPrice, quantity: l.quantity, lineTotal: l.lineTotal,
+  }))).returning({ id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, availability: orderItems.availability });
+  await reserveStock(tx, 'order_item', inserted.filter((i) => i.availability === 'stock').map((i) => ({ variantId: i.variantId, quantity: i.quantity, sourceId: i.id })));
+
+  if (coupon && !(await redeemCoupon(tx, { couponId: coupon.id, orderId: order!.id, customerId, amount: discount }))) {
+    throw new AppError('CONFLICT', `Le code ${coupon.code} vient d’atteindre sa limite d’utilisation.`);
+  }
+  if (input.fulfillmentMethod === 'delivery') await tx.insert(deliveries).values({ orderId: order!.id, zoneId: input.zoneId });
+  await tx.insert(orderStatusHistory).values({ orderId: order!.id, toStatus: status, actorType: by.userId ? 'user' : 'guest', changedBy: by.userId });
+  await recordAudit(tx, {
+    actor: by.userId ? { type: 'user', userId: by.userId } : { type: 'system' }, action: 'order.placed', entityType: 'order', entityId: order!.id,
+    after: { number, grandTotal: grandTotal.toString(), fulfillment: input.fulfillmentMethod, payment: input.paymentMethod },
+  });
+  if (notifyCustomer) await notify(tx, {
+    event: 'order.placed', to: { email: input.contactEmail, phone: input.contactPhone, customerId }, dedupeKey: `order:${order!.id}:placed`,
+    data: { name: input.contactName, number, total: formatAmount(grandTotal), url: orderUrl(number, order!.id) },
+  });
+  const team = alertTeam ? await getSetting('contact.email', tx) : null;
+  if (team) {
+    await notify(tx, {
+      event: 'order.staff_alert', to: { email: team }, channels: ['email'], dedupeKey: `order:${order!.id}:staff`,
+      data: { number, total: formatAmount(grandTotal), name: input.contactName, mode: input.fulfillmentMethod === 'delivery' ? 'livraison' : 'retrait au garage', url: `${getEnv().APP_URL}/admin/commandes/${order!.id}` },
+    });
+  }
+  return { id: order!.id, number, customerId };
 }
 
 export interface CheckoutInput {
@@ -117,50 +188,7 @@ export async function placeOrder(owner: CartOwner, input: CheckoutInput, by: { u
     }
 
     const customerId = owner.customerId ?? await createWebCustomer(tx, { name: input.contactName, phone: input.contactPhone, email: input.contactEmail });
-    const grandTotal = subtotal - discount + shipping;
-    const hours = await getSetting('stock.offline_payment_reservation_hours', tx);
-    const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
-    const online = input.paymentMethod === 'mobile_money_online';
-    const holdMs = online ? (minutes ? minutes * 60_000 : null) : (hours ? hours * 3_600_000 : null);
-    const number = await nextNumber(tx, 'CMD');
-    const status = online ? 'pending_payment' as const : 'confirmed' as const;
-
-    const [order] = await tx.insert(orders).values({
-      number, customerId, status, contactName: input.contactName, contactPhone: input.contactPhone, contactEmail: input.contactEmail,
-      fulfillmentMethod: input.fulfillmentMethod, pickupLocationId: input.fulfillmentMethod === 'pickup' ? await defaultLocationId(tx) : null,
-      shippingAddress, deliveryZoneId: input.fulfillmentMethod === 'delivery' ? input.zoneId : null, paymentMethod: input.paymentMethod,
-      subtotal, discountTotal: discount, shippingTotal: shipping, grandTotal, taxIncluded: includedTax(grandTotal, await getSetting('billing.tax_rate_bps', tx)),
-      couponId: coupon?.id ?? null, couponCode: coupon?.code ?? null, customerNote: input.customerNote, source: 'web',
-      reservedUntil: holdMs ? new Date(Date.now() + holdMs) : null, createdBy: by.userId,
-    }).returning();
-
-    const inserted = await tx.insert(orderItems).values(lines.map((l) => ({
-      orderId: order!.id, variantId: l.variantId, productId: l.productId, productName: l.name, variantLabel: l.label, sku: l.sku, availability: l.availability,
-      listPrice: l.listPrice, unitPrice: l.unitPrice, quantity: l.quantity, lineTotal: l.lineTotal,
-    }))).returning({ id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, availability: orderItems.availability });
-    await reserveStock(tx, 'order_item', inserted.filter((i) => i.availability === 'stock').map((i) => ({ variantId: i.variantId, quantity: i.quantity, sourceId: i.id })));
-
-    if (coupon && !(await redeemCoupon(tx, { couponId: coupon.id, orderId: order!.id, customerId, amount: discount }))) {
-      throw new AppError('CONFLICT', `Le code ${coupon.code} vient d’atteindre sa limite d’utilisation.`);
-    }
-    if (input.fulfillmentMethod === 'delivery') await tx.insert(deliveries).values({ orderId: order!.id, zoneId: input.zoneId });
-    await tx.insert(orderStatusHistory).values({ orderId: order!.id, toStatus: status, actorType: by.userId ? 'user' : 'guest', changedBy: by.userId });
-    await recordAudit(tx, {
-      actor: by.userId ? { type: 'user', userId: by.userId } : { type: 'system' }, action: 'order.placed', entityType: 'order', entityId: order!.id,
-      after: { number, grandTotal: grandTotal.toString(), fulfillment: input.fulfillmentMethod, payment: input.paymentMethod },
-    });
-    await notify(tx, {
-      event: 'order.placed', to: { email: input.contactEmail, phone: input.contactPhone, customerId }, dedupeKey: `order:${order!.id}:placed`,
-      data: { name: input.contactName, number, total: formatAmount(grandTotal), url: orderUrl(number, order!.id) },
-    });
-    const team = await getSetting('contact.email', tx);
-    if (team) {
-      await notify(tx, {
-        event: 'order.staff_alert', to: { email: team }, channels: ['email'], dedupeKey: `order:${order!.id}:staff`,
-        data: { number, total: formatAmount(grandTotal), name: input.contactName, mode: input.fulfillmentMethod === 'delivery' ? 'livraison' : 'retrait au garage', url: `${getEnv().APP_URL}/admin/commandes/${order!.id}` },
-      });
-    }
-    return { id: order!.id, number, customerId };
+    return insertOrder(tx, { lines, subtotal, discount, coupon, shipping, shippingAddress, customerId, input, source: 'web', by, alertTeam: true });
   });
 
   if (input.saveAddress && owner.customerId && input.address) {

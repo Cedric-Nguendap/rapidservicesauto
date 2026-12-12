@@ -14,5 +14,6 @@ export {
   startOnlinePayment, settlePayment, checkPayment, handleProviderCallback, checkDuePayments, refundOrder, checkRefund, reconcilePayments,
 } from './application/online-payment';
 export { invoiceOrder, canAccessOrderDocuments } from './application/invoicing';
+export { placeBackofficeOrder, searchSellableVariants, type BackofficeOrderInput } from './application/backoffice';
 export * from './domain/order-status';
 export type { ShippingAddress } from './infra/schema';

@@ -1,8 +1,12 @@
 'use server';
 
+import type { Route } from 'next';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { listCustomers } from '@/modules/customers';
+import { getActor } from '@/modules/identity/session';
 import {
-  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, refundOrder, startPreparing,
+  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, startPreparing,
 } from '@/modules/sales';
 import { issueCreditNote } from '@/modules/billing';
 import { requirePermission } from '@/platform/rbac';
@@ -101,4 +105,51 @@ export async function creditNoteAction(_: ActionState, form: FormData) {
     await issueCreditNote(actor, input.invoiceId, { amount: input.amount, reason: input.reason });
     return 'Avoir émis.';
   });
+}
+
+/* ---------- Commande saisie au back-office ---------- */
+
+export async function searchVariantsForOrder(q: string) {
+  const actor = await getActor();
+  const rows = await searchSellableVariants(actor, String(q).slice(0, 100));
+  return rows.map((r) => ({ ...r, price: r.price.toString() }));
+}
+
+export async function searchCustomersForOrder(q: string) {
+  const actor = await getActor();
+  requirePermission(actor, 'orders.manage');
+  if (String(q).trim().length < 2) return [];
+  const { rows } = await listCustomers(actor, { q: String(q).slice(0, 100), pageSize: 8 });
+  return rows.map((c) => ({ id: c.id, name: c.companyName ?? c.name, phone: c.phone, email: c.email }));
+}
+
+const newOrderSchema = z.object({
+  customerId: f.optId(),
+  contactName: f.optText(120),
+  contactPhone: f.optPhone(),
+  contactEmail: f.optEmail(),
+  lines: z.string().transform((raw, ctx) => {
+    const parsed = z.array(z.object({ variantId: z.uuid(), quantity: z.number().int().min(1).max(999) })).min(1).max(50).safeParse(JSON.parse(raw || '[]'));
+    if (!parsed.success) {
+      ctx.addIssue({ code: 'custom', message: 'Ajoutez au moins un article.' });
+      return z.NEVER;
+    }
+    return parsed.data;
+  }),
+  paymentMethod: z.enum(['cash_counter', 'mobile_money_online']),
+  collect: z.enum([...MANUAL, '']).optional().transform((v) => (v ? v : null)),
+  handOver: f.bool(),
+  note: f.optText(500),
+});
+
+export async function createBackofficeOrderAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let target = '';
+  const result = await staffAction(async (actor) => {
+    const input = parseForm(newOrderSchema, form);
+    const order = await placeBackofficeOrder(actor, input);
+    target = `/admin/commandes/${order.id}`;
+    return `Commande ${order.number} enregistrée.`;
+  });
+  if (target) redirect(target as Route);
+  return result;
 }

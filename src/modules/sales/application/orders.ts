@@ -42,7 +42,7 @@ const STATUS_EVENTS: Partial<Record<OrderStatus, EventCode>> = {
 };
 
 /** Seul chemin pour changer le statut : contrôle, historique, audit et notification dans la même transaction. */
-export async function transition(tx: Transaction, order: Order, to: OrderStatus, actor: Actor, reason?: string): Promise<void> {
+export async function transition(tx: Transaction, order: Order, to: OrderStatus, actor: Actor, reason?: string, options: { notify?: boolean } = {}): Promise<void> {
   const error = transitionError(order.status, to, { method: order.fulfillmentMethod, paymentStatus: order.paymentStatus });
   if (error) throw new AppError('PRECONDITION_FAILED', error);
   const now = new Date();
@@ -54,7 +54,7 @@ export async function transition(tx: Transaction, order: Order, to: OrderStatus,
     orderId: order.id, fromStatus: order.status, toStatus: to, actorType: actor.type === 'user' ? 'user' : actor.job ? 'job' : actor.type, changedBy: actor.userId, reason,
   }).returning({ id: orderStatusHistory.id });
   await recordAudit(tx, { actor: toAuditActor(actor), action: 'order.status_changed', entityType: 'order', entityId: order.id, before: { status: order.status }, after: { status: to }, reason });
-  const event = STATUS_EVENTS[to];
+  const event = options.notify === false ? undefined : STATUS_EVENTS[to];
   if (event) {
     const code = to === 'ready_for_pickup' ? pickupCode(order.id) : to === 'shipped' ? handoverCode(order.id) : '';
     await notify(tx, {
@@ -81,7 +81,7 @@ async function ensureReserved(tx: Transaction, orderId: string): Promise<void> {
 
 const itemIds = async (tx: Transaction, orderId: string) => (await tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId))).map((i) => i.id);
 
-async function markPaid(tx: Transaction, order: Order, method: ManualMethod, actor: Actor): Promise<void> {
+export async function markPaid(tx: Transaction, order: Order, method: ManualMethod, actor: Actor): Promise<void> {
   const due = order.grandTotal - order.amountPaid;
   if (due <= 0n) return;
   const payment = await recordManualPayment(tx, { orderId: order.id, customerId: order.customerId, amount: due, method, collectedBy: actor.userId });
@@ -96,10 +96,10 @@ async function markPaid(tx: Transaction, order: Order, method: ManualMethod, act
 }
 
 /** Sortie de stock et remise : la commande est terminée. */
-async function complete(tx: Transaction, order: Order, actor: Actor): Promise<void> {
+export async function complete(tx: Transaction, order: Order, actor: Actor, options: { notify?: boolean } = {}): Promise<void> {
   await ensureReserved(tx, order.id);
   await consumeReservations(tx, 'order_item', await itemIds(tx, order.id), { type: 'sale', reference: order.number, performedBy: actor.userId });
-  await transition(tx, order, 'completed', actor);
+  await transition(tx, order, 'completed', actor, undefined, options);
 }
 
 const checkCode = (expected: string, given: string | null | undefined) => {

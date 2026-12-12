@@ -1,0 +1,20 @@
+import type { Metadata } from 'next';
+import { requireStaff } from '@/modules/identity/session';
+import { onlinePaymentAvailable } from '@/modules/sales';
+import { getSetting } from '@/platform/settings';
+import { can } from '@/platform/rbac';
+import { PageHeader } from '@/ui/display';
+import { NewOrderForm } from './new-order-form';
+
+export const metadata: Metadata = { title: 'Nouvelle commande' };
+
+export default async function NewOrderPage() {
+  const actor = await requireStaff('orders.manage');
+  const methods = await getSetting('payment.methods');
+  return (
+    <>
+      <PageHeader title="Nouvelle commande" subtitle="Vente au comptoir ou commande prise par téléphone" />
+      <NewOrderForm onlineAvailable={!!methods?.mobileMoneyOnline && onlinePaymentAvailable()} canCollect={can(actor, 'payments.collect')} />
+    </>
+  );
+}
