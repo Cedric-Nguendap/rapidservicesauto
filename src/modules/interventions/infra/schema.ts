@@ -5,7 +5,8 @@ import { appointments, garageServices } from '@/modules/garage/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { mediaAssets } from '@/modules/media/infra/schema';
 import { quoteRevisions, quotes } from '@/modules/quotes/infra/schema';
-import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
+import { productVariants } from '@/modules/catalog/infra/schema';
+import { amount, at, createdAt, id, updatedAt } from '@/platform/db/columns';
 
 /** Phases système (décision A2) : elles portent les règles ; les libellés client en découlent. */
 export const interventionPhase = pgEnum('intervention_phase', [
@@ -15,6 +16,7 @@ export const assignmentRole = pgEnum('intervention_assignment_role', ['lead', 'a
 export const taskStatus = pgEnum('intervention_task_status', ['todo', 'in_progress', 'done', 'cancelled']);
 export const noteVisibility = pgEnum('intervention_note_visibility', ['internal', 'customer']);
 export const mediaPhase = pgEnum('intervention_media_phase', ['before', 'during', 'after', 'diagnosis']);
+export const partStatus = pgEnum('intervention_part_status', ['planned', 'reserved', 'consumed', 'returned', 'cancelled']);
 
 export const interventions = pgTable('interventions', {
   id: id(),
@@ -119,3 +121,29 @@ export const interventionPhaseHistory = pgTable('intervention_phase_history', {
   note: text(),
   createdAt: createdAt(),
 }, (t) => [index('intervention_phase_history_idx').on(t.interventionId)]);
+
+/**
+ * Pièces de l'intervention. Article du catalogue : réservé puis sorti du stock (clé d'idempotence
+ * `intervention_part:<id>:out`, jamais deux sorties). Pièce hors catalogue : sans effet sur le stock.
+ */
+export const interventionParts = pgTable('intervention_parts', {
+  id: id(),
+  interventionId: uuid().notNull().references(() => interventions.id, { onDelete: 'cascade' }),
+  variantId: uuid().references(() => productVariants.id),
+  description: text().notNull(),
+  sku: text(),
+  quantity: integer().notNull(),
+  status: partStatus().notNull().default('planned'),
+  /** Prix facturé TTC (celui du devis accepté, sinon le prix de vente au moment de l'ajout). */
+  unitPrice: amount().notNull(),
+  unitCost: amount(),
+  addedBy: uuid().references(() => users.id),
+  consumedBy: uuid().references(() => users.id),
+  consumedAt: at(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('intervention_parts_intervention_idx').on(t.interventionId),
+  check('intervention_parts_quantity_chk', sql`${t.quantity} > 0`),
+  check('intervention_parts_price_chk', sql`${t.unitPrice} >= 0`),
+]);

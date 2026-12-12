@@ -117,6 +117,13 @@ chaque message contient un lien de désabonnement.
 - **Mécaniciens** : ils ne voient que leurs véhicules (**Mes interventions**, pensé pour le téléphone), renseignent
   diagnostic, tâches, photos (appareil photo du téléphone), notes et temps passé (chronomètre). Ils ne restituent
   ni n'annulent : ces étapes reviennent au responsable. Les notes internes et le temps passé ne sont jamais montrés au client.
+- **Pièces d'une intervention** (carte « Pièces ») : une pièce du catalogue est **réservée** dès l'ajout si le stock
+  le permet (sinon « Prévue », à réserver plus tard), puis sort du stock quand elle est marquée **« Posée »** (mouvement
+  de stock au numéro de l'intervention). « Retirer » libère la réservation ; « Rendre au stock » réintègre une pièce
+  posée puis déposée. Les pièces d'un devis accepté sont reprises à son prix. Une pièce hors catalogue (fournie par le
+  client, achetée à l'extérieur) est réservée au responsable et ne touche pas le stock. On ne peut pas déclarer les
+  travaux terminés tant qu'une pièce est prévue ou réservée ; annuler l'intervention libère toutes les réservations.
+  Le client voit les pièces posées sur son suivi.
 
 
 ## 10. Données de démonstration

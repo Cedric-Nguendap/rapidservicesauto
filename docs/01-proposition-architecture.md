@@ -1167,6 +1167,10 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   d'affichage configurables restent à faire. Sortie de l'attente d'accord conditionnée au devis accepté (ou dérogation
   motivée), restitution conditionnée à une facture (ou dérogation tracée). Portée mécanicien : uniquement ses
   interventions. Chronomètre unique par mécanicien (index unique partiel). Photos privées (URL signées).
+- **2.5 Pièces consommées** (`intervention_parts`) : prévue → réservée → posée (→ rendue), ou annulée. Réservation
+  via le module stock (source `intervention_part`), consommation par `consumeReservations` (type `intervention`),
+  retour par mouvement idempotent `intervention_part:<id>:return`. Prix figé à l'ajout (offre courante ou ligne du
+  devis). Pièces hors catalogue sans effet sur le stock. « Terminé » refusé tant qu'une pièce est en attente.
 
 ### Phase 3 — Croissance et fidélisation
 Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.

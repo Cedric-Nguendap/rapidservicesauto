@@ -14,3 +14,6 @@ export const PHASE_ACTIONS: Record<Phase, string> = {
 };
 
 export const MEDIA_PHASES = { before: 'Avant', diagnosis: 'Diagnostic', during: 'Pendant', after: 'Après' } as const;
+
+/** Couleur de la pastille d'état d'une pièce. */
+export const PART_TONES = { planned: 'warning', reserved: 'info', consumed: 'success', returned: 'neutral', cancelled: 'neutral' } as const satisfies Record<string, Tone>;

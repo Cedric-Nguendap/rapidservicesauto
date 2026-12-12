@@ -5,18 +5,19 @@ import { notFound } from 'next/navigation';
 import { Camera, CheckCircle2, Circle, Play, Square, Timer } from 'lucide-react';
 import { requireStaff } from '@/modules/identity/session';
 import {
-  formatMinutes, getIntervention, listMechanics, mechanicCanMove, nextPhases, PHASES, type Phase,
+  formatMinutes, getIntervention, listMechanics, mechanicCanMove, nextPhases, PART_STATUSES, PHASES, type Phase,
 } from '@/modules/interventions';
 import { QUOTE_STATUSES } from '@/modules/quotes';
 import { can } from '@/platform/rbac';
 import { toLocalInput } from '@/platform/time';
-import { MEDIA_PHASES, PHASE_ACTIONS, PHASE_TONES } from '@/app/_shared/interventions';
+import { MEDIA_PHASES, PART_TONES, PHASE_ACTIONS, PHASE_TONES } from '@/app/_shared/interventions';
 import { ButtonLink } from '@/ui/button';
-import { Breadcrumbs, Card, Details, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Card, Details, fcfa, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import {
-  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, saveDetailsAction, taskStatusAction, timerAction, unassignAction,
+  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, partAction, saveDetailsAction, taskStatusAction, timerAction, unassignAction,
 } from '../actions';
+import { PartPicker } from './part-picker';
 
 export const metadata: Metadata = { title: 'Intervention' };
 
@@ -105,6 +106,28 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                 <SubmitButton size="sm" variant="outline">Ajouter</SubmitButton>
               </ActionForm>
             )}
+          </Card>
+
+          <Card title={`Pièces (${i.parts.filter((p) => p.status !== 'cancelled' && p.status !== 'returned').length})`}>
+            {i.parts.length === 0 && <p className="text-sm text-steel-500">Aucune pièce.</p>}
+            <ul className="flex flex-col divide-y divide-steel-100">
+              {i.parts.map((p) => (
+                <li key={p.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="flex min-w-0 flex-col">
+                    <span className={`font-semibold ${p.status === 'cancelled' ? 'text-steel-500 line-through' : ''}`}>{p.quantity} × {p.description}</span>
+                    <span className="text-xs text-steel-500">{p.sku ? <span className="font-mono">{p.sku} · </span> : 'Hors catalogue · '}{fcfa(p.unitPrice)} l’unité</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Pill tone={PART_TONES[p.status]}>{PART_STATUSES[p.status]}</Pill>
+                    {open && p.status === 'planned' && p.variantId && <ActionButton action={partAction} fields={{ partId: p.id, op: 'reserve' }} className="min-h-11">Réserver</ActionButton>}
+                    {open && (p.status === 'planned' || p.status === 'reserved') && <ActionButton action={partAction} fields={{ partId: p.id, op: 'consume' }} variant="secondary" className="min-h-11">Posée</ActionButton>}
+                    {open && (p.status === 'planned' || p.status === 'reserved') && <ActionButton action={partAction} fields={{ partId: p.id, op: 'cancel' }} confirm="Retirer cette pièce ?" className="min-h-11">Retirer</ActionButton>}
+                    {open && p.status === 'consumed' && <ActionButton action={partAction} fields={{ partId: p.id, op: 'return' }} confirm="Rendre cette pièce au stock ?" className="min-h-11">Rendre au stock</ActionButton>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {open && <PartPicker interventionId={i.id} allowCustom={manager} />}
           </Card>
 
           <Card title="Photos">

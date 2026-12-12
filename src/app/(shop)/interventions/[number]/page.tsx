@@ -59,6 +59,14 @@ export default async function InterventionTrackingPage({ params, searchParams }:
         </Card>
       )}
 
+      {i.parts.length > 0 && (
+        <Card title="Pièces posées">
+          <ul className="flex flex-col gap-1">
+            {i.parts.map((p) => <li key={p.id}>{p.quantity} × {p.description}</li>)}
+          </ul>
+        </Card>
+      )}
+
       {i.notes.length > 0 && (
         <Card title="Messages de l’atelier">
           <ol className="flex flex-col gap-3">

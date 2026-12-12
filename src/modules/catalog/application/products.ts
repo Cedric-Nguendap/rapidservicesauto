@@ -196,7 +196,7 @@ export interface VariantOption {
 
 /** Recherche rapide d'articles pour les formulaires du personnel (commande, devis, atelier, achats). */
 export async function searchVariants(actor: Actor, q: string, limit = 12): Promise<VariantOption[]> {
-  requirePermission(actor, 'catalog.read', 'stock.read', 'quotes.manage', 'interventions.assigned', 'orders.manage');
+  requirePermission(actor, 'catalog.read', 'stock.read', 'quotes.manage', 'interventions.assigned', 'interventions.manage', 'orders.manage');
   const term = q.trim();
   if (term.length < 2) return [];
   return getDb()

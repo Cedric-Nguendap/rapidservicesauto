@@ -36,6 +36,13 @@ test('intervention : réception, réparation, chronomètre, restitution, suivi c
   await expect(feedback(admin).filter({ hasText: 'Chronomètre démarré' })).toBeVisible();
   await admin.getByRole('button', { name: /^Arrêter/ }).click();
   await expect(feedback(admin).filter({ hasText: 'Temps enregistré' })).toBeVisible();
+  // Pièce du catalogue : réservée à l'ajout, sortie du stock une fois posée.
+  await admin.getByPlaceholder('Ajouter une pièce : nom, SKU, référence OEM').fill('DEMO');
+  await admin.getByRole('button', { name: /[1-9]\d* en stock/ }).first().click();
+  await admin.getByRole('button', { name: 'Ajouter', exact: true }).last().click();
+  await expect(feedback(admin).filter({ hasText: 'Pièce ajoutée et réservée' })).toBeVisible();
+  await admin.getByRole('button', { name: 'Posée', exact: true }).click();
+  await expect(feedback(admin).filter({ hasText: 'Pièce posée' })).toBeVisible();
   await admin.getByRole('button', { name: 'Fait', exact: true }).click();
   await expect(admin.getByRole('button', { name: 'Rouvrir' })).toBeVisible();
   await admin.fill('[name=body]', 'Roulement remplacé, essai routier concluant.');
@@ -56,6 +63,7 @@ test('intervention : réception, réparation, chronomètre, restitution, suivi c
   await guest.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await expect(guest.getByRole('heading', { name: /Mitsubishi L200/ })).toBeVisible();
   await expect(guest.getByText('Roulement remplacé, essai routier concluant.')).toBeVisible();
+  await expect(guest.getByRole('heading', { name: 'Pièces posées' })).toBeVisible();
   await expect(guest.getByText('Prêt : vous pouvez venir le récupérer')).toBeVisible();
   // Les notes internes et le temps passé ne sont jamais montrés au client.
   await expect(guest.getByText('Temps passé')).toHaveCount(0);

@@ -3,9 +3,11 @@
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { searchVariants } from '@/modules/catalog';
 import { changeAppointmentStatus, getAppointment } from '@/modules/garage';
+import { getActor } from '@/modules/identity/session';
 import {
-  addInterventionNote, addInterventionPhotos, addTask, assignMechanic, changePhase, openIntervention, saveInterventionDetails, setTaskStatus,
+  addInterventionNote, addInterventionPhotos, addPart, addTask, cancelPart, consumePart, reservePart, returnPart, assignMechanic, changePhase, openIntervention, saveInterventionDetails, setTaskStatus,
   formatMinutes, startTimer, stopTimer, unassignMechanic, type Phase,
 } from '@/modules/interventions';
 import { can } from '@/platform/rbac';
@@ -111,5 +113,35 @@ export async function addPhotosAction(_: ActionState, form: FormData) {
     const input = parseForm(idSchema.extend({ phase: z.enum(['before', 'during', 'after', 'diagnosis']), visibleToCustomer: f.bool() }), form);
     const n = await addInterventionPhotos(actor, input.id, form.getAll('photos'), input.phase, input.visibleToCustomer);
     return `${n} photo${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}.`;
+  });
+}
+
+/* ---------- Pièces ---------- */
+
+export async function searchVariantsForWorkshop(q: string) {
+  const actor = await getActor();
+  return searchVariants(actor, String(q).slice(0, 100), 8);
+}
+
+export async function addPartAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(idSchema.extend({
+      variantId: f.optId(), quantity: f.int(1, 999), description: f.optText(300), unitPrice: f.optAmount(),
+    }), form);
+    const status = await addPart(actor, input.id, input);
+    return status === 'reserved' ? 'Pièce ajoutée et réservée en stock.' : 'Pièce ajoutée : à commander ou à réserver.';
+  });
+}
+
+const PART_MESSAGES = { reserve: 'Pièce réservée.', consume: 'Pièce posée : sortie de stock enregistrée.', return: 'Pièce rendue au stock.', cancel: 'Pièce retirée.' } as const;
+
+export async function partAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { partId, op } = parseForm(z.object({ partId: f.id(), op: z.enum(['reserve', 'consume', 'return', 'cancel']) }), form);
+    if (op === 'reserve') await reservePart(actor, partId);
+    if (op === 'consume') await consumePart(actor, partId);
+    if (op === 'return') await returnPart(actor, partId, null);
+    if (op === 'cancel') await cancelPart(actor, partId);
+    return PART_MESSAGES[op];
   });
 }
