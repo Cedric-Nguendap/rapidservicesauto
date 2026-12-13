@@ -1,13 +1,14 @@
 'use client';
 
 import {
-  createContext, startTransition, useActionState, useContext, useEffect, useId, useRef,
+  createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState,
   type ComponentProps, type ReactNode,
 } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { ActionState } from '@/platform/http/action';
 import { buttonClass, type ButtonSize, type ButtonVariant } from './button';
 import { cn } from './cn';
+import { ConfirmDialog } from './dialog';
 import { toast } from './toast';
 
 interface FormContextValue {
@@ -24,14 +25,16 @@ export type FormAction = (state: ActionState, form: FormData) => Promise<ActionS
  * `success="toast"` affiche une notification, `"inline"` un bandeau.
  */
 export function ActionForm({
-  action, children, success = 'inline', resetOnSuccess = false, onSuccess, confirm, className, ...props
+  action, children, success = 'inline', resetOnSuccess = false, onSuccess, confirm, confirmTone, className, ...props
 }: {
   action: FormAction;
   children: ReactNode;
   success?: 'inline' | 'toast' | 'none';
   resetOnSuccess?: boolean;
   onSuccess?: (state: ActionState) => void;
+  /** Question posée dans une fenêtre de confirmation avant l'envoi (« Supprimer cette adresse ? »). */
   confirm?: string;
+  confirmTone?: 'default' | 'danger';
 } & Omit<ComponentProps<'form'>, 'action'>) {
   // La notification part dès le retour de l'action : le formulaire peut disparaître juste après
   // (bouton « Confirmer » remplacé par l'étape suivante) sans que le message soit perdu.
@@ -41,6 +44,8 @@ export function ActionForm({
     return next;
   }, {} as ActionState);
   const ref = useRef<HTMLFormElement>(null);
+  // Données en attente de confirmation (fenêtre « Oui, … / Non, revenir »).
+  const [awaiting, setAwaiting] = useState<FormData | null>(null);
   const callback = useRef(onSuccess);
   useEffect(() => {
     callback.current = onSuccess;
@@ -65,16 +70,29 @@ export function ActionForm({
         onSubmit={(event) => {
           // Évite la remise à zéro automatique de React : la saisie est conservée en cas d'erreur.
           event.preventDefault();
-          if (confirm && !window.confirm(confirm)) return;
           const submitter = (event.nativeEvent as SubmitEvent).submitter;
           const data = new FormData(event.currentTarget, submitter);
-          startTransition(() => dispatch(data));
+          if (confirm) setAwaiting(data);
+          else startTransition(() => dispatch(data));
         }}
         {...props}
       >
         <FormMessage success={success} />
         {children}
       </form>
+      {confirm && (
+        <ConfirmDialog
+          open={awaiting !== null}
+          message={confirm}
+          tone={confirmTone}
+          onCancel={() => setAwaiting(null)}
+          onConfirm={() => {
+            const data = awaiting;
+            setAwaiting(null);
+            if (data) startTransition(() => dispatch(data));
+          }}
+        />
+      )}
     </FormContext.Provider>
   );
 }
@@ -234,7 +252,7 @@ export function ActionButton({
   formClassName?: string;
 } & ComponentProps<'button'>) {
   return (
-    <ActionForm action={action} success="toast" confirm={confirm} className={cn('contents', formClassName)}>
+    <ActionForm action={action} success="toast" confirm={confirm} confirmTone={variant === 'danger' ? 'danger' : undefined} className={cn('contents', formClassName)}>
       {Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       <SubmitButton variant={variant} size={size} className={className} pendingLabel="…" {...props}>{children}</SubmitButton>
     </ActionForm>

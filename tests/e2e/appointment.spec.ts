@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_STATE, feedback, fictivePhone, hydrated, trackPageErrors } from './helpers';
+import { ADMIN_STATE, feedback, fictivePhone, hydrated, trackPageErrors, confirmDialog } from './helpers';
 
 /** Rendez-vous pris en ligne par un invité, confirmé par le garage, puis annulé par le client. */
 test('rendez-vous en ligne : demande, confirmation, annulation', async ({ browser }) => {
@@ -34,8 +34,8 @@ test('rendez-vous en ligne : demande, confirmation, annulation', async ({ browse
 
   await guest.goto(link);
   await expect(guest.getByText('Confirmé', { exact: true })).toBeVisible();
-  guest.once('dialog', (d) => d.accept());
   await guest.getByRole('button', { name: 'Annuler le rendez-vous' }).click();
+  await confirmDialog(guest);
   await expect(guest.getByText('Annulé', { exact: true })).toBeVisible();
   guestErrors.assertNone();
 });

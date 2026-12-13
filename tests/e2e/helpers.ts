@@ -31,3 +31,11 @@ export function yearToDate() {
   const today = new Date().toISOString().slice(0, 10);
   return `du=${today.slice(0, 4)}-01-01&au=${today}`;
 }
+
+/** Valide la fenêtre de confirmation de l'application (« Oui, supprimer », « Oui, annuler »…). */
+export async function confirmDialog(page: Page) {
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: /^Oui, / }).click();
+  await expect(dialog).toBeHidden();
+}

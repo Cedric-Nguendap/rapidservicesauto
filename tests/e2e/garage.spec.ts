@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_STATE, feedback, hydrated, trackPageErrors } from './helpers';
+import { ADMIN_STATE, feedback, hydrated, trackPageErrors, confirmDialog } from './helpers';
 
 test('le site présente les prestations de l’atelier', async ({ page }) => {
   const errors = trackPageErrors(page);
@@ -30,8 +30,8 @@ test.describe('planning de l’atelier', () => {
     await page.getByRole('button', { name: 'Ajouter la fermeture' }).click();
     const row = page.locator('li').filter({ hasText: reason });
     await expect(row).toBeVisible();
-    page.once('dialog', (d) => d.accept());
     await row.getByRole('button', { name: 'Supprimer' }).click();
+    await confirmDialog(page);
     await expect(row).toHaveCount(0);
     errors.assertNone();
   });
