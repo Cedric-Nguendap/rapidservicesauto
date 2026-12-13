@@ -132,6 +132,13 @@ chaque message contient un lien de désabonnement.
   (Ventes → Factures).
 - **Historique du véhicule** : fiche client → véhicule → « Historique » (passages, kilométrage, travaux, pièces,
   factures). Le client le retrouve dans **Mon compte → Mes véhicules → Carnet d'entretien**.
+- **Fournisseurs et achats** (Catalogue et stock → Fournisseurs et achats) : fiche fournisseur (code court unique,
+  contact, conditions, délai). « Nouveau bon de commande » crée un brouillon : ajoutez les articles, quantités et coûts
+  (laissé vide, le coût reprend le dernier prix d'achat chez ce fournisseur), puis « Enregistrer et marquer envoyé ».
+  À l'arrivée, « Enregistrer la réception » avec les quantités réellement livrées : le stock augmente au coût d'achat,
+  le reste demeure attendu. Un bon non livré s'annule (motif) ; un reliquat qui ne viendra pas se clôture (motif).
+  L'onglet **À réapprovisionner** liste les articles sous leur seuil d'alerte et prépare le bon de commande chez le
+  fournisseur habituel (choisi sur la fiche fournisseur, sinon le dernier qui a livré l'article).
 
 
 ## 10. Données de démonstration

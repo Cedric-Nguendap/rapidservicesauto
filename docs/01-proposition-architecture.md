@@ -1177,6 +1177,12 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   paiement Mobile Money actif par facture) ; solde calculé (paiements réussis − avoirs), jamais recopié. Le flux
   PawaPay existant est réutilisé : à la confirmation, reçu et message au client. Documents accessibles au client par
   son compte ou le lien de suivi signé. Historique du véhicule construit à la lecture (aucune table dédiée).
+- **2.7 Achats** (module `purchasing`, §3.7) : fournisseurs (code unique), articles achetés avec dernier coût et
+  fournisseur habituel, bons de commande `BC-` (brouillon modifiable → envoyé → reçu en partie / reçu, ou annulé tant
+  que rien n'est reçu ; clôture motivée d'un reliquat), bons de réception `BR-` : chaque ligne reçue crée un mouvement
+  `purchase_receipt` au coût d'achat (clé d'idempotence `goods_receipt_line:<id>`). Écart assumé : `supplier_contacts`
+  réduit à un contact sur la fiche, pas de colonne `stock_movement_id` (le mouvement est retrouvé par sa clé).
+  Proposition de réapprovisionnement : articles sous leur seuil, quantité = 2 × seuil − disponible − déjà commandé.
 
 ### Phase 3 — Croissance et fidélisation
 Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.

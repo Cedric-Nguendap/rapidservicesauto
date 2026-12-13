@@ -32,7 +32,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     { href: '/admin/categories', label: 'Catégories et marques', anyOf: ['catalog.read'] },
     { href: '/admin/vehicules', label: 'Véhicules', anyOf: ['catalog.read'] },
     { href: '/admin/stock', label: 'Stock', anyOf: ['stock.read'], counter: 'stock' },
-    { href: '/admin/fournisseurs', label: 'Fournisseurs et achats', anyOf: ['purchasing.read'], upcoming: true },
+    { href: '/admin/fournisseurs', label: 'Fournisseurs et achats', anyOf: ['purchasing.read', 'purchasing.manage'] },
     { href: '/admin/promotions', label: 'Promotions', anyOf: ['promotions.manage'] },
   ] },
   { label: 'Garage', items: [

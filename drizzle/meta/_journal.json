@@ -127,6 +127,13 @@
       "when": 1797111352073,
       "tag": "0017_invoice_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797151481999,
+      "tag": "0018_purchasing",
+      "breakpoints": true
     }
   ]
 }
