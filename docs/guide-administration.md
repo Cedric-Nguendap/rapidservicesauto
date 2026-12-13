@@ -271,6 +271,8 @@ des bons (vide = sans expiration).
   le reste demeure attendu. Un bon non livré s'annule (motif) ; un reliquat qui ne viendra pas se clôture (motif).
   L'onglet **À réapprovisionner** liste les articles sous leur seuil d'alerte et prépare le bon de commande chez le
   fournisseur habituel (choisi sur la fiche fournisseur, sinon le dernier qui a livré l'article).
+  Sur chaque bon, **Télécharger le PDF** (ou **Aperçu**) produit le document à envoyer au fournisseur : coordonnées
+  des deux parties, livraison souhaitée, conditions de paiement, lignes et total. Un brouillon est marqué comme tel.
 
 
 ## 10. Données de démonstration

@@ -1,11 +1,13 @@
 import type { Metadata, Route } from 'next';
 import Link from 'next/link';
+import { Download, FileText } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { requireStaff } from '@/modules/identity/session';
 import { getPurchaseOrder, PO_STATUSES } from '@/modules/purchasing';
 import { can } from '@/platform/rbac';
 import { Alert, Breadcrumbs, Card, DataTable, Details, fcfa, formatDate, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
+import { buttonClass } from '@/ui/button';
 import { closePurchaseOrderAction, receivePurchaseOrderAction } from '../../fournisseurs/actions';
 import { PO_TONES } from '../../fournisseurs/shared';
 import { PurchaseOrderEditor } from './po-editor';
@@ -29,7 +31,14 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           <Link href={`/admin/fournisseurs/${po.supplier.id}` as Route}>{po.supplier.name}</Link>
           <Pill tone={PO_TONES[po.status]}>{PO_STATUSES[po.status]}</Pill>
         </span>
-      } />
+      }>
+        <a href={`/api/documents/bon-de-commande/${po.id}`} target="_blank" rel="noopener" className={buttonClass('outline', 'md')}>
+          <FileText size={18} strokeWidth={1.75} aria-hidden="true" />Aperçu
+        </a>
+        <a href={`/api/documents/bon-de-commande/${po.id}?telecharger=1`} download={`${po.number}.pdf`} className={buttonClass('primary', 'md')}>
+          <Download size={18} strokeWidth={1.75} aria-hidden="true" />Télécharger le PDF
+        </a>
+      </PageHeader>
       {po.closingNote && <Alert tone="info" title={po.status === 'cancelled' ? 'Annulé' : 'Clôturé'}>{po.closingNote}</Alert>}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">

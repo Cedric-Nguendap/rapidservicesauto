@@ -267,3 +267,65 @@ export function renderQuotePdf(q: QuotePdfData): Promise<Buffer> {
     </Shell>,
   );
 }
+
+/* ---------- Bon de commande fournisseur ---------- */
+
+export interface PurchaseOrderPdfData {
+  number: string; statusLabel: string; draft: boolean; issuedAt: Date; expectedAt: Date | null; buyer: SellerSnapshot;
+  supplier: { name: string; contactName: string | null; phone: string | null; email: string | null; address: string | null; taxId: string | null; paymentTerms: string | null };
+  lines: { sku: string; description: string; quantity: number; unitCost: bigint; lineTotal: bigint }[];
+  total: bigint; notes: string | null; createdByName: string | null;
+}
+
+export function renderPurchaseOrderPdf(po: PurchaseOrderPdfData): Promise<Buffer> {
+  const sp = po.supplier;
+  return renderToBuffer(
+    <Shell title={po.draft ? 'Bon de commande (brouillon)' : 'Bon de commande'} number={po.number} issuedAt={po.issuedAt} seller={po.buyer}
+      issuedLabel={po.draft ? 'Préparé le' : 'Commandé le'} footer={`${po.buyer.legalName} · Bon de commande ${po.number}`}>
+      <View style={s.parties}>
+        <View style={s.party}>
+          <Text style={s.partyLabel}>Acheteur</Text>
+          <Text style={s.bold}>{pdfText(po.buyer.legalName)}</Text>
+          {po.buyer.address && <Text>{pdfText(po.buyer.address)}</Text>}
+          {(po.buyer.phone || po.buyer.email) && <Text>{[po.buyer.phone, po.buyer.email].filter(Boolean).join(' · ')}</Text>}
+          {po.buyer.taxId && <Text>NIF : {po.buyer.taxId}</Text>}
+          {po.createdByName && <Text>Contact : {pdfText(po.createdByName)}</Text>}
+        </View>
+        <View style={s.party}>
+          <Text style={s.partyLabel}>Fournisseur</Text>
+          <Text style={s.bold}>{pdfText(sp.name)}</Text>
+          {sp.contactName && <Text>À l’attention de {pdfText(sp.contactName)}</Text>}
+          {sp.address && <Text>{pdfText(sp.address)}</Text>}
+          {(sp.phone || sp.email) && <Text>{[sp.phone, sp.email].filter(Boolean).join(' · ')}</Text>}
+          {sp.taxId && <Text>NIF : {sp.taxId}</Text>}
+        </View>
+      </View>
+      <View style={[s.parties, { marginTop: -6 }]}>
+        <Text style={{ flex: 1 }}><Text style={s.bold}>Livraison souhaitée : </Text>{po.expectedAt ? dateFmt.format(po.expectedAt) : 'dès que possible'}</Text>
+        <Text style={{ flex: 1 }}><Text style={s.bold}>Paiement : </Text>{pdfText(sp.paymentTerms ?? 'selon nos conditions habituelles')}</Text>
+      </View>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={{ flex: 1.6 }}>Référence</Text><Text style={{ flex: 4 }}>Désignation</Text><Text style={{ flex: 0.8, textAlign: 'right' }}>Qté</Text>
+          <Text style={{ flex: 1.5, textAlign: 'right' }}>Prix unitaire</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Total</Text>
+        </View>
+        {po.lines.map((l, i) => (
+          <View key={i} style={s.tr} wrap={false}>
+            <Text style={[{ flex: 1.6, fontFamily: 'Courier' }]}>{pdfText(l.sku)}</Text>
+            <Text style={{ flex: 4 }}>{pdfText(l.description)}</Text>
+            <Text style={{ flex: 0.8, textAlign: 'right' }}>{l.quantity.toLocaleString('fr-FR').replace(/[  ]/g, ' ')}</Text>
+            <Text style={{ flex: 1.5, textAlign: 'right' }}>{fcfa(l.unitCost)}</Text>
+            <Text style={{ flex: 1.5, textAlign: 'right' }}>{fcfa(l.lineTotal)}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={s.totals}>
+        <Row label={`${po.lines.length} article${po.lines.length > 1 ? 's' : ''}`} value={`${po.lines.reduce((n, l) => n + l.quantity, 0)} unité(s)`} />
+        <View style={s.grandTotal}><Text>Total du bon</Text><Text>{fcfa(po.total)}</Text></View>
+      </View>
+      {po.notes && <Text style={s.note}>{pdfText(po.notes)}</Text>}
+      <Text style={s.note}>Merci de rappeler le numéro {po.number} sur le bon de livraison et la facture. Toute différence de quantité, de référence ou de prix doit nous être signalée avant l’expédition.</Text>
+      {po.draft && <Text style={s.note}>Document de travail : ce bon n’a pas encore été envoyé au fournisseur ({po.statusLabel.toLowerCase()}).</Text>}
+    </Shell>,
+  );
+}

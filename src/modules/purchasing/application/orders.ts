@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { renderPurchaseOrder, sellerSnapshot } from '@/modules/billing';
 import { getVariantOptions } from '@/modules/catalog';
 import { productVariants, products } from '@/modules/catalog/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
@@ -226,6 +227,21 @@ export async function getPurchaseOrder(actor: Actor, id: string) {
       lines: receiptLines.filter((l) => l.goodsReceiptId === r.id).map((l) => ({ ...l, description: describe.get(l.purchaseOrderLineId) ?? '' })),
     })),
   };
+}
+
+/** PDF du bon de commande, à transmettre au fournisseur. Généré à la demande, rien n'est stocké. */
+export async function renderPurchaseOrderPdf(actor: Actor, id: string): Promise<{ filename: string; pdf: Buffer } | null> {
+  const po = await getPurchaseOrder(actor, id);
+  if (!po) return null;
+  const sp = po.supplier;
+  const pdf = await renderPurchaseOrder({
+    number: po.number, statusLabel: PO_STATUSES[po.status], draft: po.status === 'draft', issuedAt: po.orderedAt ?? po.createdAt,
+    expectedAt: po.expectedAt ? new Date(`${po.expectedAt}T12:00:00Z`) : null, buyer: await sellerSnapshot(),
+    supplier: { name: sp.name, contactName: sp.contactName, phone: sp.phone, email: sp.email, address: sp.address, taxId: sp.taxId, paymentTerms: sp.paymentTerms },
+    lines: po.lines.map((l) => ({ sku: l.sku, description: l.description, quantity: l.quantityOrdered, unitCost: l.unitCost, lineTotal: l.lineTotal })),
+    total: po.totalAmount, notes: po.notes, createdByName: po.createdByName,
+  });
+  return { filename: `${po.number}.pdf`, pdf };
 }
 
 /** Bons envoyés qui attendent de la marchandise (compteur du menu). */

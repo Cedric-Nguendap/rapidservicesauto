@@ -7,7 +7,7 @@ import { getDb } from '@/platform/db/client';
 import { uuidv7 } from '@/platform/ids';
 import { systemActor, type Actor } from '@/platform/rbac';
 import {
-  cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, draftFromSuggestions, getPurchaseOrder, getSupplier, listPurchaseOrders, receivePurchaseOrder,
+  cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, draftFromSuggestions, getPurchaseOrder, getSupplier, listPurchaseOrders, receivePurchaseOrder, renderPurchaseOrderPdf,
   reorderSuggestions, savePurchaseOrderDraft, saveSupplier, sendPurchaseOrder, type SupplierInput,
 } from './index';
 
@@ -80,6 +80,19 @@ describe('fournisseurs et achats', () => {
     expect(await onHand(belt)).toBe(2);
     await expect(receivePurchaseOrder(root, id, { quantities: new Map([[oilLine.id, 1]]), notes: null })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     expect((await getSupplier(root, supplierId))!.items.find((i) => i.variantId === oil)).toMatchObject({ lastUnitCost: 4_500n });
+  });
+
+  it('bon de commande en PDF, à transmettre au fournisseur ; réservé au personnel des achats', async () => {
+    const supplierId = await saveSupplier(root, supplier({ code: 'PDF', name: 'Pièces Équateur', contactName: 'Mme Nzé', email: 'achats@example.test' }));
+    const { id, number } = await createPurchaseOrder(root, supplierId);
+    await savePurchaseOrderDraft(root, id, { expectedAt: '2027-01-15', notes: 'Livrer avant midi', lines: [{ variantId: belt, quantity: 3, unitCost: 9_000n }] });
+    const doc = await renderPurchaseOrderPdf(reader, id);
+    expect(doc?.filename).toBe(`${number}.pdf`);
+    expect(doc!.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(doc!.pdf.length).toBeGreaterThan(2_000);
+    expect(await renderPurchaseOrderPdf(reader, uuidv7())).toBeNull();
+    const cashier: Actor = { ...reader, permissions: new Set(['orders.read']) };
+    await expect(renderPurchaseOrderPdf(cashier, id)).rejects.toThrow();
   });
 
   it('annule sans réception, clôture une livraison incomplète avec motif', async () => {

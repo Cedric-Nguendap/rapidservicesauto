@@ -2,6 +2,7 @@ import { documentOwner, renderDocument, type DocumentKind } from '@/modules/bill
 import { getOrCreateCustomerForUser } from '@/modules/customers';
 import { getActor, getSessionUser } from '@/modules/identity/session';
 import { canAccessInterventionDocuments } from '@/modules/interventions';
+import { renderPurchaseOrderPdf } from '@/modules/purchasing';
 import { renderQuoteRevision } from '@/modules/quotes';
 import { canAccessOrderDocuments } from '@/modules/sales';
 import { can, type Permission } from '@/platform/rbac';
@@ -15,13 +16,14 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const notFound = () => new Response('Document introuvable.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 /**
- * PDF des reçus, factures, avoirs et devis, générés à la demande.
+ * PDF des reçus, factures, avoirs, devis et bons de commande fournisseurs, générés à la demande.
  * Accès : personnel autorisé, client propriétaire de la commande, de l'intervention ou du devis, ou lien signé (`?t=`).
  * Toute autre demande reçoit 404, sans révéler si le document existe.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind: slug, id } = await params;
   if (slug === 'devis') return quote(request, id);
+  if (slug === 'bon-de-commande') return purchaseOrder(request, id);
   const config = KINDS[slug];
   if (!config || !UUID.test(id)) return notFound();
   const owner = await documentOwner(config.kind, id);
@@ -53,11 +55,20 @@ async function quote(request: Request, revisionId: string) {
   return doc ? pdfResponse(doc) : notFound();
 }
 
-function pdfResponse(doc: { filename: string; pdf: Buffer }) {
+/** Bon de commande fournisseur : réservé au personnel des achats. `?telecharger=1` force l'enregistrement du fichier. */
+async function purchaseOrder(request: Request, id: string) {
+  if (!UUID.test(id)) return notFound();
+  const actor = await getActor();
+  if (!actor.isStaff || !can(actor, 'purchasing.read', 'purchasing.manage')) return notFound();
+  const doc = await renderPurchaseOrderPdf(actor, id);
+  return doc ? pdfResponse(doc, new URL(request.url).searchParams.has('telecharger')) : notFound();
+}
+
+function pdfResponse(doc: { filename: string; pdf: Buffer }, download = false) {
   return new Response(new Uint8Array(doc.pdf), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `inline; filename="${doc.filename}"`,
+      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${doc.filename}"`,
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex',
     },

@@ -1,8 +1,8 @@
 import 'server-only';
-import type { QuotePdfData } from '../infra/pdf';
+import type { PurchaseOrderPdfData, QuotePdfData } from '../infra/pdf';
 import { loadCreditNote, loadInvoice, loadReceipt, type DocumentKind } from './documents';
 
-export type { QuotePdfData };
+export type { PurchaseOrderPdfData, QuotePdfData };
 
 /** Moteur PDF chargé à la demande : les pages qui n'impriment rien ne l'embarquent pas. */
 const pdfEngine = () => import('../infra/pdf');
@@ -26,4 +26,9 @@ export async function renderDocument(kind: DocumentKind, id: string): Promise<{ 
 /** Devis : les données viennent du module des devis, la mise en page est commune aux documents. */
 export async function renderQuote(data: QuotePdfData): Promise<Buffer> {
   return (await pdfEngine()).renderQuotePdf(data);
+}
+
+/** Bon de commande fournisseur : données du module des achats, mise en page commune aux documents. */
+export async function renderPurchaseOrder(data: PurchaseOrderPdfData): Promise<Buffer> {
+  return (await pdfEngine()).renderPurchaseOrderPdf(data);
 }
