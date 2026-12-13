@@ -37,5 +37,13 @@ setup('connexion administrateur', async ({ page }) => {
     await expect(page.locator('[role=status]').first()).toBeVisible();
   }
 
+  // Demandes de retour en ligne (scénario commande + retour).
+  const returnsWindow = page.locator('[name="returns.window_days"]');
+  if (!(await returnsWindow.inputValue())) {
+    await returnsWindow.fill('14');
+    await page.locator('form').filter({ has: returnsWindow }).locator('button[type=submit]').click();
+    await expect(page.locator('[role=status]').first()).toBeVisible();
+  }
+
   await page.context().storageState({ path: ADMIN_STATE });
 });

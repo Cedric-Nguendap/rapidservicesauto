@@ -44,10 +44,11 @@ beforeAll(async () => {
   variantId = (await getProductForEdit(root, id))!.variants[0]!.id;
   await adjustStock(root, { variantId, quantity: 30, type: 'initial', reason: 'test', unitCost: null, requestId: uuidv7() });
   await updateSetting('payment.methods', { mobileMoneyOnline: false, cashAtCounter: true, cashOnDelivery: false }, toAuditActor(root));
+  await updateSetting('returns.window_days', 14, toAuditActor(root));
 });
 
 afterAll(async () => {
-  await getDb().delete(siteSettings).where(inArray(siteSettings.key, ['payment.methods']));
+  await getDb().delete(siteSettings).where(inArray(siteSettings.key, ['payment.methods', 'returns.window_days']));
 });
 
 describe('retours clients', () => {
@@ -96,5 +97,22 @@ describe('retours clients', () => {
     await closeReturn(root, b.id, 'Échangée contre la bonne référence');
     expect((await getReturn(root, b.id))!.status).toBe('closed');
     await expect(closeReturn(root, b.id, 'encore')).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+
+  it('demande en ligne fermée hors délai ou sans délai paramétré ; l’équipe peut toujours saisir le retour', async () => {
+    const order = await completedOrder();
+    const access = { customerId: null, token: order.token };
+    const line = [{ orderItemId: order.itemId, quantity: 1 }];
+    // Remise il y a 15 jours : délai de 14 jours dépassé.
+    await getDb().update(orders).set({ completedAt: new Date(Date.now() - 15 * 86_400_000) }).where(eq(orders.id, order.id));
+    expect(await getReturnableOrder(order.number, access)).toBeNull();
+    await expect(requestReturn({ access }, order.id, { reason: 'Trop tard', lines: line })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(await getReturnableOrder(order.number, { actor: root })).not.toBeNull();
+
+    await getDb().update(orders).set({ completedAt: new Date() }).where(eq(orders.id, order.id));
+    await getDb().delete(siteSettings).where(eq(siteSettings.key, 'returns.window_days'));
+    await expect(requestReturn({ access }, order.id, { reason: 'Sans délai', lines: line })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await requestReturn({ actor: root }, order.id, { reason: 'Saisi au comptoir', lines: line });
+    await updateSetting('returns.window_days', 14, toAuditActor(root));
   });
 });

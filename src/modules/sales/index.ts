@@ -16,7 +16,7 @@ export {
 export { invoiceOrder, canAccessOrderDocuments } from './application/invoicing';
 export { placeBackofficeOrder, searchSellableVariants, type BackofficeOrderInput } from './application/backoffice';
 export {
-  getReturnableOrder, requestReturn, decideReturn, receiveReturn, refundReturn, closeReturn, listReturns, countReturnsToHandle, getReturn, listReturnsForOrder,
+  customerReturnWindow, getReturnableOrder, requestReturn, decideReturn, receiveReturn, refundReturn, closeReturn, listReturns, countReturnsToHandle, getReturn, listReturnsForOrder,
   RETURN_VIEWS, type ReturnView, type ReturnInput, type ReturnAccess,
 } from './application/returns';
 export { RETURN_STATUS_LABELS, type ReturnStatus } from './domain/returns';

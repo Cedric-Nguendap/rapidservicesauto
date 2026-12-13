@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { Check, CircleX, FileText } from 'lucide-react';
 import { listOrderDocuments } from '@/modules/billing';
 import {
-  customerCanCancel, FULFILLMENT_LABELS, getOrderForCustomer, listReturnsForOrder, RETURN_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
+  customerCanCancel, customerReturnWindow, FULFILLMENT_LABELS, getOrderForCustomer, listReturnsForOrder, RETURN_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
 } from '@/modules/sales';
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { ButtonLink } from '@/ui/button';
@@ -32,7 +32,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const { customerId } = await getCartOwner();
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: query.t ?? null });
   if (!order) notFound();
-  const [shop, documents, returns] = await Promise.all([getShopInfo(), listOrderDocuments(order.id), listReturnsForOrder(order.id)]);
+  const [shop, documents, returns, returnWindow] = await Promise.all([getShopInfo(), listOrderDocuments(order.id), listReturnsForOrder(order.id), customerReturnWindow(order)]);
   const docUrl = (kind: string, id: string) => `/api/documents/${kind}/${id}?t=${order.token}`;
   const docs = [
     ...documents.receipts.map((r) => ({ id: r.id, href: docUrl('recu', r.id), label: `Reçu ${r.number}`, amount: r.amount })),
@@ -110,7 +110,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <div className="flex justify-between"><dt>{FULFILLMENT_LABELS[order.fulfillmentMethod]}</dt><dd className="tabular-nums">{order.shippingTotal > 0n ? fcfa(order.shippingTotal) : 'Gratuit'}</dd></div>
             <div className="flex items-baseline justify-between border-t border-steel-200 pt-2"><dt className="font-semibold">Total</dt><dd className="font-display text-2xl font-bold tabular-nums">{fcfa(order.grandTotal)}</dd></div>
           </dl>
-          {(returns.length > 0 || order.status === 'completed') && (
+          {(returns.length > 0 || returnWindow.open) && (
             <div className="flex flex-col gap-2 border-t border-steel-200 pt-3">
               <p className="font-semibold">Retours</p>
               {returns.map((r) => (
@@ -119,7 +119,10 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                   <Pill tone={RETURN_TONES[r.status]}>{RETURN_STATUS_LABELS[r.status]}</Pill>
                 </p>
               ))}
-              {order.status === 'completed' && (
+              {returnWindow.open && returnWindow.until && (
+                <span className="text-xs text-steel-500">Demande en ligne possible jusqu’au {formatDateTime(returnWindow.until)}.</span>
+              )}
+              {returnWindow.open && (
                 <ButtonLink href={`/commande/${order.number}/retour${query.t ? `?t=${query.t}` : ''}` as Route} variant="outline" size="sm" className="self-start">Demander un retour</ButtonLink>
               )}
             </div>

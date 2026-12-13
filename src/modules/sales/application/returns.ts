@@ -3,7 +3,8 @@ import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
 import { applyMovement } from '@/modules/inventory';
 import { notify } from '@/modules/notifications';
 import { recordAudit } from '@/platform/audit';
-import { getDb, type Transaction } from '@/platform/db/client';
+import { getDb, type Executor, type Transaction } from '@/platform/db/client';
+import { getSetting } from '@/platform/settings';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
@@ -34,13 +35,25 @@ const allowed = (order: typeof orders.$inferSelect, access: ReturnAccess) =>
   (access.customerId !== null && order.customerId === access.customerId) || (!!access.token && safeEqual(orderAccessToken(order.id), access.token));
 
 /**
- * Ce qui reste retournable sur une commande remise (`null` : commande inaccessible ou pas encore remise).
- * Accès client (compte ou lien signé) ou équipe (`orders.manage`).
+ * Demande de retour en ligne par le client : ouverte pendant `returns.window_days` jours après la remise.
+ * Paramètre vide : demandes en ligne fermées (l'équipe peut toujours enregistrer un retour).
+ */
+export async function customerReturnWindow(order: { status: string; completedAt: Date | null }, executor: Executor = getDb()): Promise<{ open: boolean; until: Date | null }> {
+  const days = await getSetting('returns.window_days', executor);
+  if (!days || order.status !== 'completed' || !order.completedAt) return { open: false, until: null };
+  const until = new Date(order.completedAt.getTime() + days * 86_400_000);
+  return { open: until > new Date(), until };
+}
+
+/**
+ * Ce qui reste retournable sur une commande remise (`null` : commande inaccessible, pas encore remise,
+ * ou délai de retour en ligne dépassé pour le client). Accès client (compte ou lien signé) ou équipe (`orders.manage`).
  */
 export async function getReturnableOrder(number: string, by: ReturnAccess | { actor: Actor }) {
   if ('actor' in by) requirePermission(by.actor, 'orders.manage');
   const [order] = await getDb().select().from(orders).where(eq(orders.number, number.toUpperCase()));
   if (!order || ('actor' in by ? false : !allowed(order, by)) || order.status !== 'completed') return null;
+  if (!('actor' in by) && !(await customerReturnWindow(order)).open) return null;
   return { id: order.id, number: order.number, items: await returnableItems(getDb(), order.id) };
 }
 
@@ -57,6 +70,9 @@ export async function requestReturn(by: { access: ReturnAccess } | { actor: Acto
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
     if (!order || ('access' in by && !allowed(order, by.access))) throw new AppError('NOT_FOUND', 'Commande introuvable.');
     if (order.status !== 'completed') throw new AppError('PRECONDITION_FAILED', 'Un retour se demande une fois la commande remise.');
+    if ('access' in by && !(await customerReturnWindow(order, tx)).open) {
+      throw new AppError('PRECONDITION_FAILED', 'Le délai de demande de retour en ligne est dépassé : contactez le garage.');
+    }
     const items = await returnableItems(tx, order.id);
     const problem = checkReturnLines(items, input.lines);
     if (problem) throw new AppError('VALIDATION_FAILED', problem);
