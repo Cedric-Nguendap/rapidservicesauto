@@ -13,9 +13,10 @@ x-app: &app
   environment:
     NODE_ENV: production
     DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-    GCS_CREDENTIALS_FILE: /run/secrets/gcs-app.json
+    DATA_DIR: /app/data
+  # Fichiers envoyés quand le stockage « Serveur » est choisi (Paramètres › Intégrations), partagés web/worker.
   volumes:
-    - ./secrets/gcs-app.json:/run/secrets/gcs-app.json:ro
+    - app-data:/app/data
   restart: unless-stopped
   logging: &logging
     driver: json-file
@@ -58,7 +59,7 @@ services:
       NODE_ENV: production
       SERVICE_NAME: web
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      GCS_CREDENTIALS_FILE: /run/secrets/gcs-app.json
+      DATA_DIR: /app/data
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -74,7 +75,7 @@ services:
       NODE_ENV: production
       SERVICE_NAME: worker
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      GCS_CREDENTIALS_FILE: /run/secrets/gcs-app.json
+      DATA_DIR: /app/data
     healthcheck:
       disable: true
     stop_grace_period: 60s
@@ -121,6 +122,8 @@ services:
     volumes:
       - ./secrets/backup-passphrase:/run/secrets/backup-passphrase:ro
       - ./secrets/gcs-backup.json:/run/secrets/gcs-backup.json:ro
+      # Fichiers stockés sur le serveur, sauvegardés avec la base.
+      - app-data:/app-data:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,5 +131,6 @@ services:
 
 volumes:
   postgres-data:
+  app-data:
   caddy-data:
   caddy-config:

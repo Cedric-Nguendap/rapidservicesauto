@@ -1,13 +1,13 @@
 import 'server-only';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
-import { type ProviderCheck } from '@/integrations/pawapay';
+import { requirePaymentGateway, type ProviderCheck } from '@/integrations/pawapay';
 import { applyInvoicePayment, invoiceBalance, issueReceipt, notifyInvoicePaymentFailed } from '@/modules/billing';
 import { invoices } from '@/modules/billing/infra/schema';
 import { reverseOrderPoints } from '@/modules/engagement';
 import { notify } from '@/modules/notifications';
 import {
   ACTIVE_STATUSES, createOnlinePayment, createRefund, dueRefundIds, duePaymentIds, failureLabel, findPaymentByDeposit, findRefundByProviderId, getPayment,
-  getPaymentGateway, getRefund, listOperators, lockPayment, lockRefund, nextCheckDelayMs, recordPaymentEvent, refundedForPayments, toMsisdn,
+  getRefund, listOperators, lockPayment, lockRefund, nextCheckDelayMs, recordPaymentEvent, refundedForPayments, toMsisdn,
 } from '@/modules/payments';
 import { paymentReconciliations, payments, reconciliationItems, refunds } from '@/modules/payments/infra/schema';
 import { raiseAlert } from '@/platform/alerts';
@@ -74,7 +74,7 @@ async function checkPayer(input: { phone: string; operator: string }): Promise<s
 /** Envoie la demande au prestataire, une fois le paiement enregistré. Une issue incertaine est tranchée par la vérification planifiée. */
 async function submitDeposit(payment: Payment, msisdn: string, operator: string, reference: string) {
   try {
-    const result = await getPaymentGateway().initiateDeposit({
+    const result = await (await requirePaymentGateway()).initiateDeposit({
       depositId: payment.providerTransactionId!, amount: payment.amount, currency: payment.currency, msisdn, operator, reference,
     });
     await recordPaymentEvent(getDb(), { paymentId: payment.id, kind: 'initiate_response', providerStatus: result.outcome, payload: result, dedupeKey: `initiate-response:${payment.id}` });
@@ -208,7 +208,7 @@ export async function checkPayment(paymentId: string, source: 'poll' | 'callback
   const payment = await getPayment(paymentId);
   if (!payment || payment.provider !== 'pawapay') throw new AppError('NOT_FOUND', 'Paiement introuvable.');
   if (!(ACTIVE_STATUSES as readonly string[]).includes(payment.status)) return payment.status === 'completed' ? 'completed' : 'failed';
-  const check = await getPaymentGateway().checkDeposit(payment.providerTransactionId!, { msisdn: payment.payerMsisdn ?? '', amount: payment.amount });
+  const check = await (await requirePaymentGateway()).checkDeposit(payment.providerTransactionId!, { msisdn: payment.payerMsisdn ?? '', amount: payment.amount });
   await recordPaymentEvent(getDb(), { paymentId, kind: 'status_check', providerStatus: check.rawStatus ?? (check.found ? null : 'NOT_FOUND'), payload: { source, ...check }, dedupeKey: `check:${paymentId}:${crypto.randomUUID()}` });
   return settlePayment(paymentId, check);
 }
@@ -283,7 +283,7 @@ export async function refundOrder(actor: Actor, orderId: string, input: { amount
   if (refund.source.provider !== 'pawapay') return { reference: refund.refund.reference, state: 'completed' };
 
   try {
-    const result = await getPaymentGateway().initiateRefund({
+    const result = await (await requirePaymentGateway()).initiateRefund({
       refundId: refund.refund.providerRefundId!, depositId: refund.source.providerTransactionId!, amount: refund.refund.amount, currency: refund.refund.currency, reference: refund.refund.reference,
     });
     await recordPaymentEvent(getDb(), { refundId: refund.refund.id, paymentId: refund.source.id, kind: 'refund_response', providerStatus: result.outcome, payload: result, dedupeKey: `refund-response:${refund.refund.id}` });
@@ -303,7 +303,7 @@ export async function checkRefund(refundId: string): Promise<'pending' | 'comple
   if (!refund?.providerRefundId) throw new AppError('NOT_FOUND', 'Remboursement introuvable.');
   if (refund.status !== 'submitted' && refund.status !== 'requested') return refund.status === 'completed' ? 'completed' : 'failed';
   const payment = await getPayment(refund.paymentId);
-  const check = await getPaymentGateway().checkRefund(refund.providerRefundId, { msisdn: payment?.payerMsisdn ?? '', amount: refund.amount });
+  const check = await (await requirePaymentGateway()).checkRefund(refund.providerRefundId, { msisdn: payment?.payerMsisdn ?? '', amount: refund.amount });
   await recordPaymentEvent(getDb(), { refundId, paymentId: refund.paymentId, kind: 'refund_check', providerStatus: check.rawStatus ?? null, payload: check, dedupeKey: `refund-check:${refundId}:${crypto.randomUUID()}` });
   return getDb().transaction(async (tx) => {
     const locked = await lockRefund(tx, refundId);
@@ -337,7 +337,7 @@ export async function reconcilePayments(actor: Actor, period: { from: Date; to: 
   let fixed = 0;
   for (const payment of list) {
     try {
-      const check = await getPaymentGateway().checkDeposit(payment.providerTransactionId!, { msisdn: payment.payerMsisdn ?? '', amount: payment.amount });
+      const check = await (await requirePaymentGateway()).checkDeposit(payment.providerTransactionId!, { msisdn: payment.payerMsisdn ?? '', amount: payment.amount });
       await recordPaymentEvent(getDb(), { paymentId: payment.id, kind: 'reconciliation', providerStatus: check.rawStatus ?? (check.found ? null : 'NOT_FOUND'), payload: check, dedupeKey: `reconcile:${payment.id}:${crypto.randomUUID()}` });
       if ((ACTIVE_STATUSES as readonly string[]).includes(payment.status) && payment.failureCode !== 'AMOUNT_MISMATCH') {
         const state = await settlePayment(payment.id, check);

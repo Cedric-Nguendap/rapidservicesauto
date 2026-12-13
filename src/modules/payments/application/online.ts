@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
-import { getPaymentGateway, type MobileMoneyOperator } from '@/integrations/pawapay';
+import { getPaymentGateway, type MobileMoneyOperator, type PaymentGateway } from '@/integrations/pawapay';
 import { getDb, type Executor, type Transaction } from '@/platform/db/client';
 import { logger } from '@/platform/logger';
 import { nextNumber } from '@/platform/sequences';
@@ -11,13 +11,15 @@ import type { PaymentTarget } from './manual';
 export { getPaymentGateway };
 export const ACTIVE_STATUSES = ['initiated', 'submitted', 'pending'] as const;
 
-let operatorCache: { at: number; list: MobileMoneyOperator[] } | null = null;
+let operatorCache: { at: number; gateway: PaymentGateway; list: MobileMoneyOperator[] } | null = null;
 /** Opérateurs proposés : configuration active du compte PawaPay, gardée 10 minutes. */
 export async function listOperators(): Promise<MobileMoneyOperator[]> {
-  if (operatorCache && Date.now() - operatorCache.at < 10 * 60_000) return operatorCache.list;
+  const gateway = await getPaymentGateway();
+  if (!gateway) return [];
+  if (operatorCache?.gateway === gateway && Date.now() - operatorCache.at < 10 * 60_000) return operatorCache.list;
   try {
-    const list = (await getPaymentGateway().operators('GAB', 'XAF')).filter((o) => o.status !== 'CLOSED');
-    operatorCache = { at: Date.now(), list };
+    const list = (await gateway.operators('GAB', 'XAF')).filter((o) => o.status !== 'CLOSED');
+    operatorCache = { at: Date.now(), gateway, list };
     return list;
   } catch (error) {
     logger.error('Opérateurs Mobile Money indisponibles', { error: (error as Error).message });
@@ -26,7 +28,8 @@ export async function listOperators(): Promise<MobileMoneyOperator[]> {
 }
 
 export async function predictOperator(msisdn: string): Promise<string | null> {
-  return getPaymentGateway().predictOperator(msisdn).catch(() => null);
+  const gateway = await getPaymentGateway();
+  return gateway ? gateway.predictOperator(msisdn).catch(() => null) : null;
 }
 
 /** Enregistre un échange avec le prestataire ; renvoie false si cet événement est déjà connu. */

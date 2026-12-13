@@ -9,6 +9,7 @@ export * from '@/platform/health/schema';
 export * from '@/platform/http/schema';
 export * from '@/platform/sequences/schema';
 export * from '@/platform/alerts/schema';
+export * from '@/platform/integrations/schema';
 export * from '@/modules/identity/infra/schema';
 export * from '@/modules/customers/infra/schema';
 export * from '@/modules/media/infra/schema';

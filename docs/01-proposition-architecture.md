@@ -1241,6 +1241,17 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   client, avis déposé. Purge après 90 jours (`system.cleanup`). Pas de Web Push : les alertes supposent
   l'application ouverte (même réduite) ; un envoi push serveur (clés VAPID) serait l'étape suivante si l'équipe veut
   être prévenue navigateur fermé.
+- **Intégrations configurables dans le back-office** (`platform/integrations`, migration 0025) : table
+  `integration_configs` (fournisseur, valeurs non secrètes en JSON, secrets chiffrés AES-256-GCM avec une clé
+  dérivée par HKDF de `APP_SECRET`). `getIntegration(code)` résout la configuration (back-office, sinon variables
+  d'environnement de secours, sinon « non configuré » : simulation hors production, désactivé en production) avec
+  un cache de 15 s par processus ; les adaptateurs (`integrations/*`) reconstruisent leur client quand la
+  configuration change. Seules restent obligatoires en environnement : base, URL publique, secret applicatif
+  (et `DATA_DIR`). Stockage : pilote **Serveur** (`DATA_DIR/media`, volume `app-data` en production, inclus dans
+  la sauvegarde chiffrée) ou Google Cloud Storage (clé JSON saisie). Toutes les images publiques passent par
+  `/api/media/public/<clé>` : fichier du disque s'il existe, sinon redirection 301 vers Google ; un changement de
+  stockage ne casse donc aucun lien existant. Module `integrations` : écran, enregistrement audité (sans valeur
+  secrète) et tests réels (écriture/suppression, e-mail, SMS, opérateurs PawaPay).
 - **Non réalisé à ce stade** : WhatsApp (exige un compte WhatsApp Business et des modèles approuvés par Meta),
   recherche VIN et recherche par photo (exigent une source de données ou un service réel, non choisis), analyses
   avancées et multi-dépôt avec transferts (à cadrer : le stock reste mono-dépôt). Promotions avancées limitées à

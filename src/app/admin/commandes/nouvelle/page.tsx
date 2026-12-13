@@ -14,7 +14,7 @@ export default async function NewOrderPage() {
   return (
     <>
       <PageHeader title="Nouvelle commande" subtitle="Vente au comptoir ou commande prise par téléphone" />
-      <NewOrderForm onlineAvailable={!!methods?.mobileMoneyOnline && onlinePaymentAvailable()} canCollect={can(actor, 'payments.collect')} />
+      <NewOrderForm onlineAvailable={!!methods?.mobileMoneyOnline && (await onlinePaymentAvailable())} canCollect={can(actor, 'payments.collect')} />
     </>
   );
 }

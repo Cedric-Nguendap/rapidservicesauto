@@ -1,4 +1,5 @@
 import 'server-only';
+import path from 'node:path';
 import { z } from 'zod';
 
 /**
@@ -37,13 +38,21 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1).startsWith('postgres'),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 
-    /** Stockage des images (Google Cloud Storage). */
+    /**
+     * Dossier des données du serveur : fichiers envoyés (stockage « Serveur ») et, hors production,
+     * messages simulés. À sauvegarder avec la base de données. Ancien nom accepté : FAKE_DATA_DIR.
+     */
+    DATA_DIR: optionalString,
+
+    /*
+     * Services externes : à configurer dans le back-office (Paramètres › Intégrations).
+     * Les variables ci-dessous ne servent plus que de valeurs de secours pour les anciennes installations.
+     */
     STORAGE_DRIVER: z.enum(['gcs', 'fake']).default('fake'),
     GCS_PROJECT_ID: optionalString,
     GCS_PUBLIC_BUCKET: optionalString,
     GCS_PRIVATE_BUCKET: optionalString,
     GCS_CREDENTIALS_FILE: optionalString,
-    /** Dossier des pilotes `fake` (images et messages sortants de développement). */
     FAKE_DATA_DIR: z.string().default('.data'),
 
     /** E-mail : SMTP générique (SendGrid, Brevo, Mailgun, serveur de l'hébergeur…). */
@@ -93,16 +102,8 @@ export const envSchema = z
     }
 
     if (env.APP_ENV === 'production') {
-      const fakeDrivers = (
-        ['STORAGE_DRIVER', 'EMAIL_DRIVER', 'SMS_DRIVER', 'PAYMENT_DRIVER'] as const
-      ).filter((name) => env[name] === 'fake');
-      for (const name of fakeDrivers) {
-        ctx.addIssue({
-          code: 'custom',
-          path: [name],
-          message: `${name}=fake est interdit en production (aucune simulation en production)`,
-        });
-      }
+      // Aucune simulation en production : un service non configuré y est simplement désactivé
+      // (voir platform/integrations), jamais remplacé par un faux.
       if (!env.APP_URL.startsWith('https://')) {
         ctx.addIssue({
           code: 'custom',
@@ -121,6 +122,9 @@ export const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** Dossier des données du serveur (chemin absolu). */
+export const dataDir = (env: Env = getEnv()) => path.resolve(env.DATA_DIR ?? env.FAKE_DATA_DIR);
 
 export class InvalidEnvironmentError extends Error {
   constructor(public readonly issues: string[]) {

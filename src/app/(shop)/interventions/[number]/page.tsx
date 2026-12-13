@@ -86,7 +86,7 @@ export default async function InterventionTrackingPage({ params, searchParams }:
               ))}
             </ul>
           )}
-          {i.invoice.due > 0n && (onlinePaymentAvailable()
+          {i.invoice.due > 0n && ((await onlinePaymentAvailable())
             ? <ButtonLink href={`/interventions/${i.number}/paiement${token}` as Route} className="self-start">Payer {fcfa(i.invoice.due)} par Mobile Money</ButtonLink>
             : <p className="text-sm text-steel-700">Règlement au comptoir du garage, au moment de récupérer le véhicule.</p>)}
         </Card>

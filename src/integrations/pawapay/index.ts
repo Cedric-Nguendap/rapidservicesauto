@@ -1,5 +1,5 @@
 import 'server-only';
-import { getEnv } from '@/platform/config/env';
+import { getIntegration, IntegrationDisabledError } from '@/platform/integrations';
 
 /**
  * Passerelle Mobile Money (PawaPay API v2). Le statut d'un dépôt n'est jamais déduit d'un callback :
@@ -179,16 +179,31 @@ export class FakeGateway implements PaymentGateway {
   }
 }
 
-let cached: PaymentGateway | undefined;
-export function getPaymentGateway(): PaymentGateway {
-  if (!cached) {
-    const env = getEnv();
-    cached = env.PAYMENT_DRIVER === 'pawapay' ? new PawapayGateway({ baseUrl: env.PAWAPAY_BASE_URL!, token: env.PAWAPAY_API_TOKEN! }) : new FakeGateway();
-  }
-  return cached;
+let override: PaymentGateway | undefined;
+let cached: { signature: string; gateway: PaymentGateway } | undefined;
+const fake = new FakeGateway();
+
+/**
+ * Passerelle configurée dans le back-office. `null` : paiement en ligne désactivé (production sans
+ * configuration). Hors production sans configuration : passerelle simulée.
+ */
+export async function getPaymentGateway(): Promise<PaymentGateway | null> {
+  if (override) return override;
+  const config = await getIntegration('payment');
+  if (config.driver !== 'pawapay') return config.driver === 'simulation' ? fake : null;
+  const signature = JSON.stringify(config);
+  if (cached?.signature !== signature) cached = { signature, gateway: new PawapayGateway({ baseUrl: config.baseUrl, token: config.token }) };
+  return cached.gateway;
+}
+
+/** Passerelle obligatoire : erreur claire si le paiement en ligne n'est pas configuré. */
+export async function requirePaymentGateway(): Promise<PaymentGateway> {
+  const gateway = await getPaymentGateway();
+  if (!gateway) throw new IntegrationDisabledError('Paiement Mobile Money non configuré (Paramètres › Intégrations).');
+  return gateway;
 }
 
 /** Pour les tests : remplace la passerelle. */
 export const setPaymentGatewayForTests = (gateway: PaymentGateway | undefined) => {
-  cached = gateway;
+  override = gateway;
 };

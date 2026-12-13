@@ -39,6 +39,10 @@ COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
 
+# Dossier des fichiers envoyés (stockage « Serveur ») : volume monté par docker-compose.
+RUN mkdir -p /app/data && chown node:node /app/data
+ENV DATA_DIR=/app/data
+
 USER node
 EXPOSE 3000
 

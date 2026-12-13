@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import sharp, { type OutputInfo } from 'sharp';
-import { getStorage } from '@/integrations/storage';
+import { getStorage, localProvider, localPublicUrl, storageOf } from '@/integrations/storage';
 import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { uuidv7 } from '@/platform/ids';
@@ -38,7 +38,7 @@ export async function storeImage(file: File, context: MediaContext, ownerUserId:
   const id = uuidv7();
   const visibility = PUBLIC.includes(context) ? 'public' : 'private';
   const objectKey = `${context}/${id}.webp`;
-  await getStorage().put(visibility, objectKey, output.data, 'image/webp');
+  await (await getStorage()).put(visibility, objectKey, output.data, 'image/webp');
   const row = { id, visibility, objectKey, context, width: output.info.width, height: output.info.height, sizeBytes: output.info.size, ownerUserId } as const;
   await getDb().insert(mediaAssets).values(row);
   return { id, url: await mediaUrl(row), width: row.width, height: row.height };
@@ -53,10 +53,11 @@ export async function storeImages(files: unknown[], context: MediaContext, owner
   return stored;
 }
 
-export const publicMediaUrl = (objectKey: string | null | undefined): string | null => (objectKey ? getStorage().publicUrl(objectKey) : null);
+/** Adresse d'une image publique, servie par l'application quel que soit le stockage (voir /api/media). */
+export const publicMediaUrl = (objectKey: string | null | undefined): string | null => (objectKey ? localPublicUrl(objectKey) : null);
 
-const mediaUrl = (asset: { visibility: 'public' | 'private'; objectKey: string }) =>
-  asset.visibility === 'public' ? Promise.resolve(getStorage().publicUrl(asset.objectKey)) : getStorage().signedUrl(asset.objectKey, 900);
+const mediaUrl = async (asset: { visibility: 'public' | 'private'; objectKey: string }) =>
+  asset.visibility === 'public' ? localPublicUrl(asset.objectKey) : (await storageOf('private', asset.objectKey)).signedUrl(asset.objectKey, 900);
 
 /** Images par identifiant. L'appelant a déjà vérifié le droit d'accès à l'objet qui les contient. */
 export async function getMedia(ids: (string | null | undefined)[]): Promise<Map<string, Media>> {
@@ -68,5 +69,10 @@ export async function getMedia(ids: (string | null | undefined)[]): Promise<Map<
 
 export async function deleteMedia(id: string, executor: Executor = getDb()): Promise<void> {
   const [row] = await executor.update(mediaAssets).set({ deletedAt: new Date() }).where(and(eq(mediaAssets.id, id), isNull(mediaAssets.deletedAt))).returning();
-  if (row) await getStorage().remove(row.visibility, row.objectKey);
+  if (row) {
+    // Le fichier peut se trouver sur le serveur (envoyé avant Google Cloud) ou dans le stockage configuré.
+    await localProvider.remove(row.visibility, row.objectKey);
+    const storage = await getStorage();
+    if (storage !== localProvider) await storage.remove(row.visibility, row.objectKey);
+  }
 }

@@ -22,7 +22,7 @@ export default async function InterventionPaymentPage({ params, searchParams }: 
   const i = await getInterventionForCustomer(decodeURIComponent(number), { customerId, token: t ?? null });
   if (!i) notFound();
   const trackingHref = `/interventions/${i.number}${t ? `?t=${t}` : ''}`;
-  if (!i.invoice || i.invoice.due <= 0n || !onlinePaymentAvailable()) redirect(trackingHref as Route);
+  if (!i.invoice || i.invoice.due <= 0n || !(await onlinePaymentAvailable())) redirect(trackingHref as Route);
 
   const [active, last, operators] = await Promise.all([activePaymentForInvoice(i.invoice.id), lastOnlinePaymentForInvoice(i.invoice.id), listOperators()]);
   const defaultMsisdn = last?.payerMsisdn ?? toMsisdn(i.contactPhone ?? '');

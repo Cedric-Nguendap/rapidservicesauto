@@ -1,7 +1,7 @@
 import 'server-only';
 import { createTransport, type Transporter } from 'nodemailer';
 import { writeToOutbox } from '@/integrations/fake-outbox';
-import { getEnv } from '@/platform/config/env';
+import { getIntegration, IntegrationDisabledError, type EmailConfig } from '@/platform/integrations';
 
 export interface EmailMessage {
   to: string;
@@ -16,32 +16,50 @@ export interface EmailProvider {
   send(message: EmailMessage): Promise<{ providerMessageId: string }>;
 }
 
-class SmtpProvider implements EmailProvider {
+export class SmtpProvider implements EmailProvider {
   readonly code = 'smtp';
   private readonly transport: Transporter;
-  constructor(private readonly env = getEnv()) {
+  constructor(private readonly config: Extract<EmailConfig, { driver: 'smtp' }>) {
     this.transport = createTransport({
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      secure: env.SMTP_SECURE ?? false,
-      auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: config.user ? { user: config.user, pass: config.password } : undefined,
       connectionTimeout: 10_000,
       socketTimeout: 20_000,
     });
   }
   async send(message: EmailMessage) {
-    const info = await this.transport.sendMail({ from: this.env.MAIL_FROM, ...message });
+    const info = await this.transport.sendMail({ from: this.config.from, ...message });
     return { providerMessageId: String(info.messageId) };
+  }
+  /** Vérifie la connexion et l'authentification sans rien envoyer. */
+  verify() {
+    return this.transport.verify();
   }
 }
 
-const fakeProvider: EmailProvider = {
-  code: 'fake',
+/** Hors production, sans configuration : messages écrits dans le dossier local (consultables par l'équipe technique). */
+const simulationProvider: EmailProvider = {
+  code: 'simulation',
   send: async (message) => ({ providerMessageId: await writeToOutbox('email', message) }),
 };
 
-let cached: EmailProvider | undefined;
-export function getEmailProvider(): EmailProvider {
-  cached ??= getEnv().EMAIL_DRIVER === 'smtp' ? new SmtpProvider() : fakeProvider;
-  return cached;
+/** En production, sans configuration : aucun envoi, l'erreur est visible dans Administration › Notifications. */
+const offProvider: EmailProvider = {
+  code: 'off',
+  send: async () => {
+    throw new IntegrationDisabledError('E-mails non configurés (Paramètres › Intégrations).');
+  },
+};
+
+let cached: { signature: string; provider: EmailProvider } | undefined;
+
+/** Fournisseur e-mail configuré dans le back-office. */
+export async function getEmailProvider(): Promise<EmailProvider> {
+  const config = await getIntegration('email');
+  if (config.driver !== 'smtp') return config.driver === 'simulation' ? simulationProvider : offProvider;
+  const signature = JSON.stringify(config);
+  if (cached?.signature !== signature) cached = { signature, provider: new SmtpProvider(config) };
+  return cached.provider;
 }

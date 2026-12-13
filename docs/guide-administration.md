@@ -20,6 +20,26 @@ reste masquée côté client. Aucune valeur n'est inventée par le logiciel.
 
 Chaque modification est enregistrée dans le **journal d'audit**.
 
+### Intégrations (services externes)
+
+**Paramètres → Intégrations** : tout se règle ici, sans toucher au serveur. Pour chaque service, choisir le
+fournisseur, remplir les champs, **Enregistrer**, puis **Tester la configuration enregistrée**.
+
+| Service | Choix | À préparer |
+|---|---|---|
+| Stockage des fichiers | **Serveur** (par défaut) ou **Google Cloud Storage** | Deux compartiments (public et privé) et la clé JSON d'un compte de service ayant le rôle « Administrateur des objets Storage » |
+| E-mails | Désactivé ou **Serveur SMTP** | Serveur, port, identifiant, mot de passe et expéditeur fournis par Brevo, SendGrid, Mailgun ou l'hébergeur |
+| SMS | Désactivé ou **Twilio** | Account SID, Auth Token et expéditeur autorisé |
+| Paiement Mobile Money | Désactivé ou **PawaPay** | Jeton d'API ; déclarer l'adresse de rappel affichée dans le tableau de bord PawaPay |
+
+- Les mots de passe, jetons et clés sont **chiffrés** et jamais réaffichés : un champ secret laissé vide garde la
+  valeur enregistrée. Le journal d'audit indique quels champs ont changé, jamais leur valeur.
+- Passer du stockage **Serveur** à **Google Cloud Storage** ne déplace pas les anciens fichiers : ils restent
+  servis depuis le serveur, les nouveaux partent chez Google.
+- Une modification est prise en compte en moins de 15 secondes, sans redémarrage.
+- Un service « Incomplet » ou « Désactivé » n'envoie rien : les messages concernés apparaissent « ignorés » dans
+  **Administration → Notifications**, et le paiement Mobile Money en ligne n'est pas proposé aux clients.
+
 ## 2. Personnel et rôles
 
 **Administration → Personnel et rôles** : inviter un membre de l'équipe et lui attribuer un ou plusieurs rôles.

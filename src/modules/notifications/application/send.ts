@@ -42,7 +42,15 @@ export async function sendNotification(notificationId: string): Promise<void> {
     .from(notificationTemplates)
     .where(and(eq(notificationTemplates.eventCode, row.eventCode), eq(notificationTemplates.channel, row.channel)));
 
-  const provider = row.channel === 'email' ? getEmailProvider() : getSmsProvider();
+  const email = row.channel === 'email' ? await getEmailProvider() : null;
+  const sms = row.channel === 'sms' ? await getSmsProvider() : null;
+  const provider = (email ?? sms)!;
+  if (provider.code === 'off') {
+    // Service non configuré (production) : rien à réessayer, la raison est visible dans Administration › Notifications.
+    await db.update(notifications).set({ status: 'skipped', skipReason: `${row.channel === 'email' ? 'E-mails' : 'SMS'} non configurés (Paramètres › Intégrations)` })
+      .where(eq(notifications.id, row.id));
+    return;
+  }
   const [previous] = await db
     .select({ n: count() })
     .from(notificationAttempts)
@@ -54,10 +62,10 @@ export async function sendNotification(notificationId: string): Promise<void> {
     if (row.channel === 'email') {
       const subject = renderTemplate(override?.subject ?? definition.email!.subject, row.payload).replace(/[\r\n]+/g, ' ');
       const text = renderTemplate(override?.body ?? definition.email!.body, row.payload);
-      result = await getEmailProvider().send({ to: row.recipient, subject, text, html: emailHtml(subject, text) });
+      result = await email!.send({ to: row.recipient, subject, text, html: emailHtml(subject, text) });
     } else {
       const body = renderTemplate(override?.body ?? definition.sms!, row.payload);
-      result = await getSmsProvider().send({ to: row.recipient, body });
+      result = await sms!.send({ to: row.recipient, body });
     }
     await db.insert(notificationAttempts).values({ ...attempt, ok: true, providerMessageId: result.providerMessageId });
     // Les codes et liens de sécurité ne sont pas conservés une fois envoyés.

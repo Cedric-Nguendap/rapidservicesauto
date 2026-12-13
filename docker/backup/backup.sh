@@ -35,3 +35,13 @@ rclone copyto "${file}" "gcs:${GCS_BACKUP_BUCKET}/${prefix}/$(basename "$file")"
 
 size=$(wc -c < "${file}")
 echo "{\"time\":\"$(date -u +%FT%TZ)\",\"level\":\"info\",\"message\":\"Sauvegarde envoyée\",\"bytes\":${size}}"
+
+# Fichiers stockés sur le serveur (stockage « Serveur » du back-office), s'il y en a.
+if [ -d /app-data/media ]; then
+  media="${workdir}/media-${timestamp}.tar.gpg"
+  tar -C /app-data -cf - media \
+    | gpg --batch --yes --symmetric --cipher-algo AES256 \
+          --passphrase-file "${BACKUP_PASSPHRASE_FILE}" --output "${media}"
+  rclone copyto "${media}" "gcs:${GCS_BACKUP_BUCKET}/${prefix}/$(basename "$media")" --no-traverse
+  echo "{\"time\":\"$(date -u +%FT%TZ)\",\"level\":\"info\",\"message\":\"Fichiers envoyés\",\"bytes\":$(wc -c < "${media}")}"
+fi

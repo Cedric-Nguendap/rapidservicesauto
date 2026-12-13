@@ -7,6 +7,7 @@ import { notify } from '@/modules/notifications';
 import { evaluateCoupon, priceLines, redeemCoupon, type PricedLine } from '@/modules/pricing';
 import { recordAudit } from '@/platform/audit';
 import { raiseAlert } from '@/platform/alerts';
+import { getIntegration } from '@/platform/integrations';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
@@ -19,11 +20,8 @@ import { allowedPaymentMethods, includedTax, type FulfillmentMethod, type OrderP
 import { carts, deliveries, orderItems, orders, orderStatusHistory, type ShippingAddress } from '../infra/schema';
 import { getCart, getCartItems, type CartOwner } from './cart';
 
-/** Mobile Money : PawaPay configuré, ou passerelle de démonstration hors production. */
-export const onlinePaymentAvailable = () => {
-  const env = getEnv();
-  return env.PAYMENT_DRIVER === 'pawapay' || env.APP_ENV !== 'production';
-};
+/** Mobile Money : PawaPay configuré dans le back-office, ou passerelle simulée hors production. */
+export const onlinePaymentAvailable = async () => (await getIntegration('payment')).driver !== 'off';
 
 export const orderAccessToken = (orderId: string) => deriveToken('order', orderId);
 export const orderUrl = (number: string, orderId: string) => `${getEnv().APP_URL}/commande/${number}?t=${orderAccessToken(orderId)}`;
@@ -39,7 +37,7 @@ export async function getCheckoutContext(owner: CartOwner) {
     getSetting('payment.methods'), getSetting('stock.offline_payment_reservation_hours'),
   ]);
   const enabled = methods ?? { mobileMoneyOnline: false, cashAtCounter: false, cashOnDelivery: false };
-  const online = onlinePaymentAvailable();
+  const online = await onlinePaymentAvailable();
   const freeShipping = !!cart.coupon?.ok && cart.coupon.freeShipping;
   const zones = deliveryEnabled ? await quoteZones({ amount: cart.total, weightG: weightOf(cart.lines) }) : [];
   const modes = {

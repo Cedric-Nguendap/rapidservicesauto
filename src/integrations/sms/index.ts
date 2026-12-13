@@ -1,6 +1,6 @@
 import 'server-only';
 import { writeToOutbox } from '@/integrations/fake-outbox';
-import { getEnv } from '@/platform/config/env';
+import { getIntegration, IntegrationDisabledError } from '@/platform/integrations';
 
 export interface SmsProvider {
   readonly code: string;
@@ -39,19 +39,25 @@ export class TwilioProvider implements SmsProvider {
   }
 }
 
-const fakeProvider: SmsProvider = {
-  code: 'fake',
+const simulationProvider: SmsProvider = {
+  code: 'simulation',
   send: async (message) => ({ providerMessageId: await writeToOutbox('sms', message) }),
 };
 
-let cached: SmsProvider | undefined;
-export function getSmsProvider(): SmsProvider {
-  if (!cached) {
-    const env = getEnv();
-    cached =
-      env.SMS_DRIVER === 'twilio'
-        ? new TwilioProvider({ accountSid: env.TWILIO_ACCOUNT_SID!, authToken: env.TWILIO_AUTH_TOKEN!, from: env.TWILIO_FROM! })
-        : fakeProvider;
-  }
-  return cached;
+const offProvider: SmsProvider = {
+  code: 'off',
+  send: async () => {
+    throw new IntegrationDisabledError('SMS non configurés (Paramètres › Intégrations).');
+  },
+};
+
+let cached: { signature: string; provider: SmsProvider } | undefined;
+
+/** Fournisseur SMS configuré dans le back-office. */
+export async function getSmsProvider(): Promise<SmsProvider> {
+  const config = await getIntegration('sms');
+  if (config.driver !== 'twilio') return config.driver === 'simulation' ? simulationProvider : offProvider;
+  const signature = JSON.stringify(config);
+  if (cached?.signature !== signature) cached = { signature, provider: new TwilioProvider(config) };
+  return cached.provider;
 }

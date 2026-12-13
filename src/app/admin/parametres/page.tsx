@@ -3,9 +3,10 @@ import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { listSettings, type SettingView } from '@/platform/settings';
 import { SETTING_GROUPS, settingsRegistry } from '@/platform/settings/registry';
-import { Alert, Card, PageHeader, Pill } from '@/ui/display';
+import { Alert, Card, PageHeader, Pill, TabLinks } from '@/ui/display';
 import { ActionForm, CheckboxField, SubmitButton, SwitchField, TextArea, TextField } from '@/ui/form';
 import { saveSettingsAction } from './actions';
+import { SETTINGS_TABS } from './tabs';
 
 export const metadata: Metadata = { title: 'Paramètres' };
 
@@ -41,6 +42,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Paramètres" subtitle="Règles et informations de l’entreprise. Chaque modification est tracée dans le journal d’audit." />
+      <TabLinks items={SETTINGS_TABS} current="/admin/parametres" />
       {missing.length > 0 && <Alert tone="warning" title={`${missing.length} paramètre(s) à renseigner`}>Le site reste utilisable, mais les fonctions concernées sont masquées ou limitées tant que la valeur manque.</Alert>}
       <div className="grid items-start gap-5 xl:grid-cols-2">
         {Object.entries(SETTING_GROUPS).map(([group, title]) => {

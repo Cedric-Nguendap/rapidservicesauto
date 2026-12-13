@@ -51,9 +51,9 @@ describe('parseEnv', () => {
     expect(parseEnv(productionComplete).APP_ENV).toBe('production');
   });
 
-  it('refuse tout adaptateur fake en production (aucune simulation en production)', () => {
-    expect(() => parseEnv({ ...productionComplete, PAYMENT_DRIVER: 'fake' })).toThrow(/PAYMENT_DRIVER=fake/);
-    expect(() => parseEnv({ ...productionComplete, EMAIL_DRIVER: 'fake' })).toThrow(/EMAIL_DRIVER=fake/);
+  it('n’exige en production que la base, l’URL et le secret : les services se configurent dans le back-office', () => {
+    const minimal = { APP_ENV: 'production', APP_URL: 'https://www.exemple.ga', APP_SECRET: 'x'.repeat(40), DATABASE_URL: 'postgres://u:p@db:5432/rsa' };
+    expect(parseEnv(minimal).PAYMENT_DRIVER).toBe('fake');
   });
 
   it('exige https et la double authentification du personnel en production', () => {
