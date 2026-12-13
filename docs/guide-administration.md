@@ -55,6 +55,20 @@ Points clés :
 - Une commande non payée à l'échéance de réservation est annulée automatiquement et le stock libéré.
 - **Recherche globale** : `Ctrl K` (numéro de commande, client, SKU, téléphone). Un numéro exact ouvre la commande.
 
+### Retours clients
+
+**Ventes → Retours** (compteur jaune dans le menu : retours à traiter). Un retour concerne une commande **terminée**.
+
+1. **Demande** : le client la fait depuis le suivi de sa commande (« Demander un retour » : articles, quantités,
+   motif), ou l'équipe la saisit sur la fiche commande (carte « Retours »). Numéro `RET-`.
+2. **Décision** : « Accepter le retour » ou « Refuser » (message obligatoire en cas de refus). Le client est prévenu
+   par e-mail et SMS à chaque étape.
+3. **Réception** : indiquer pour chaque ligne la quantité **remise en stock** (0 pour une pièce défectueuse) ; seules
+   ces quantités reviennent en stock (mouvement « Retour client »).
+4. **Solde** : « Rembourser » (montant proposé = valeur des articles, plafonné à ce qui a été payé ; Mobile Money
+   remboursé par l'opérateur, sinon remboursement à remettre au client) **ou** « Clôturer » sans remboursement en
+   décrivant la solution (échange, réparation, avoir).
+
 ## 5. Paiements
 
 **Ventes → Paiements** liste tous les encaissements et remboursements.

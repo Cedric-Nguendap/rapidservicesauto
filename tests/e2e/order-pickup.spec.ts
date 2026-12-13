@@ -72,4 +72,27 @@ test('commande invité en retrait, traitée jusqu’à la remise', async ({ brow
   await tracker.fill('[name=phone]', `+241 ${phone.replace(/^0/, '')}`);
   await tracker.getByRole('button', { name: 'Voir ma commande' }).click();
   await tracker.waitForURL(new RegExp(`/commande/${number}`));
+
+  // 4. Le client demande un retour ; l'équipe l'accepte, réceptionne la pièce et rembourse.
+  await guest.goto(orderUrl);
+  await guest.getByRole('link', { name: 'Demander un retour' }).click();
+  await guest.waitForURL(/\/retour/);
+  await guest.getByLabel(/^Quantité à retourner/).first().fill('1');
+  await guest.getByLabel('Raison du retour').fill('Ne correspond pas à mon véhicule (test fictif)');
+  await guest.getByRole('button', { name: 'Envoyer la demande' }).click();
+  await guest.waitForURL(/retour=RET-\d{4}-\d{6}/);
+  const returnNumber = new URL(guest.url()).searchParams.get('retour')!;
+  await expect(guest.getByText('Demandé').first()).toBeVisible();
+  guestErrors.assertNone();
+
+  await admin.goto(`/admin/retours?q=${returnNumber}`);
+  await admin.getByRole('link', { name: returnNumber }).first().click();
+  await admin.waitForURL(/\/admin\/retours\/[0-9a-f-]{36}/);
+  await admin.getByRole('button', { name: 'Accepter le retour' }).click();
+  await expect(admin.getByRole('button', { name: 'Pièces reçues' })).toBeVisible();
+  await admin.getByRole('button', { name: 'Pièces reçues' }).click();
+  await expect(admin.getByRole('button', { name: 'Rembourser' })).toBeVisible();
+  await admin.getByRole('button', { name: 'Rembourser' }).click();
+  await expect(admin.getByText('Remboursé').first()).toBeVisible();
+  adminErrors.assertNone();
 });

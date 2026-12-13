@@ -7,9 +7,11 @@ import { creditableAmount, invoicesEnabled, listOrderDocuments } from '@/modules
 import { listStaffWithPermission } from '@/modules/identity';
 import { requireStaff } from '@/modules/identity/session';
 import {
-  DELIVERY_STATUS_LABELS, DELIVERY_STATUS_TONES, FULFILLMENT_LABELS, getOrderForStaff, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, PAYMENT_METHOD_LABELS,
-  PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
+  DELIVERY_STATUS_LABELS, DELIVERY_STATUS_TONES, FULFILLMENT_LABELS, getOrderForStaff, getReturnableOrder, listReturnsForOrder, ORDER_STATUS_LABELS, ORDER_STATUS_TONES,
+  PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES, RETURN_STATUS_LABELS,
 } from '@/modules/sales';
+import { RETURN_TONES } from '@/app/_shared/returns';
+import { createReturnAction } from '../../retours/actions';
 import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
 import { can } from '@/platform/rbac';
 import { Alert, Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
@@ -37,7 +39,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const refundList = await listRefundsForPayments(order.payments.map((p) => p.id));
   const refundable = order.amountPaid - order.amountRefunded - refundList.filter((r) => r.status === 'requested' || r.status === 'submitted').reduce((s, r) => s + r.amount, 0n);
   const canRefund = can(actor, 'payments.manage') && refundable > 0n;
-  const [documents, billingOn] = await Promise.all([listOrderDocuments(order.id), invoicesEnabled()]);
+  const [documents, billingOn, returns, returnableOrder] = await Promise.all([
+    listOrderDocuments(order.id), invoicesEnabled(), listReturnsForOrder(order.id),
+    manage && order.status === 'completed' ? getReturnableOrder(order.number, { actor }) : null,
+  ]);
   const manageInvoices = can(actor, 'invoices.manage');
   const invoiceable = manageInvoices && billingOn && !documents.invoice && order.status !== 'cancelled' && ['paid', 'partially_refunded'].includes(order.paymentStatus);
   const creditable = documents.invoice ? creditableAmount(documents.invoice.grandTotal, documents.invoice.credited) : 0n;
@@ -70,6 +75,34 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               ['Dont taxe', order.taxIncluded > 0n ? fcfa(order.taxIncluded) : null], ['Payé', fcfa(order.amountPaid)],
             ]} />
           </Card>
+          {(returns.length > 0 || returnableOrder) && (
+            <Card title="Retours">
+              {returns.length > 0 && (
+                <ul className="flex flex-col divide-y divide-steel-100">
+                  {returns.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <Link href={`/admin/retours/${r.id}` as Route} className="font-mono font-semibold">{r.number}</Link>
+                      <span className="text-steel-500">{formatDateTime(r.createdAt)}</span>
+                      <Pill tone={RETURN_TONES[r.status]}>{RETURN_STATUS_LABELS[r.status]}</Pill>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {returnableOrder && returnableOrder.items.some((i) => i.returnable > 0) && (
+                <details className="mt-3">
+                  <summary className="cursor-pointer font-semibold text-blue-700">Enregistrer un retour pour le client</summary>
+                  <ActionForm action={createReturnAction} success="toast" resetOnSuccess className="mt-3 flex flex-col gap-3">
+                    <input type="hidden" name="orderId" value={order.id} />
+                    {returnableOrder.items.filter((i) => i.returnable > 0).map((i) => (
+                      <TextField key={i.id} label={`${i.productName} (jusqu’à ${i.returnable})`} name={`qty:${i.id}`} type="number" min={0} max={i.returnable} defaultValue={0} />
+                    ))}
+                    <TextField label="Motif" name="reason" required />
+                    <SubmitButton variant="secondary" className="self-start" pendingLabel="Enregistrement…">Enregistrer le retour</SubmitButton>
+                  </ActionForm>
+                </details>
+              )}
+            </Card>
+          )}
           <Card title="Historique">
             <ol className="flex flex-col gap-3 border-l-2 border-steel-200 pl-4">
               {order.history.map((h) => (

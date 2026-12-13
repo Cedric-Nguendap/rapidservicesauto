@@ -5,8 +5,9 @@ import { notFound } from 'next/navigation';
 import { Check, CircleX, FileText } from 'lucide-react';
 import { listOrderDocuments } from '@/modules/billing';
 import {
-  customerCanCancel, FULFILLMENT_LABELS, getOrderForCustomer, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
+  customerCanCancel, FULFILLMENT_LABELS, getOrderForCustomer, listReturnsForOrder, RETURN_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
 } from '@/modules/sales';
+import { RETURN_TONES } from '@/app/_shared/returns';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Card, Details, fcfa, formatDateTime, Pill } from '@/ui/display';
 import { ActionButton } from '@/ui/form';
@@ -26,12 +27,12 @@ function CodeBlock({ label, code, hint }: { label: string; code: string; hint: s
   );
 }
 
-export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string; nouvelle?: string; paye?: string }> }) {
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string; nouvelle?: string; paye?: string; retour?: string }> }) {
   const [{ number }, query] = await Promise.all([params, searchParams]);
   const { customerId } = await getCartOwner();
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: query.t ?? null });
   if (!order) notFound();
-  const [shop, documents] = await Promise.all([getShopInfo(), listOrderDocuments(order.id)]);
+  const [shop, documents, returns] = await Promise.all([getShopInfo(), listOrderDocuments(order.id), listReturnsForOrder(order.id)]);
   const docUrl = (kind: string, id: string) => `/api/documents/${kind}/${id}?t=${order.token}`;
   const docs = [
     ...documents.receipts.map((r) => ({ id: r.id, href: docUrl('recu', r.id), label: `Reçu ${r.number}`, amount: r.amount })),
@@ -52,6 +53,9 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         <Alert tone="warning" title={order.paymentStatus === 'pending' ? 'Paiement en cours de validation' : 'Commande en attente de paiement'}>
           <span className="mt-2 block"><ButtonLink href={`/commande/${order.number}/paiement${query.t ? `?t=${query.t}` : ''}`} size="sm">{order.paymentStatus === 'pending' ? 'Suivre le paiement' : `Payer ${fcfa(order.grandTotal - order.amountPaid)}`}</ButtonLink></span>
         </Alert>
+      )}
+      {query.retour && (
+        <Alert tone="success" title={`Demande de retour ${query.retour} envoyée`}>Nous étudions votre demande et vous répondons par e-mail ou SMS. Ne rapportez les pièces qu’après notre accord.</Alert>
       )}
       {query.nouvelle && order.status !== 'cancelled' && (
         <Alert tone="success" title="Merci, votre commande est enregistrée">
@@ -106,6 +110,20 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <div className="flex justify-between"><dt>{FULFILLMENT_LABELS[order.fulfillmentMethod]}</dt><dd className="tabular-nums">{order.shippingTotal > 0n ? fcfa(order.shippingTotal) : 'Gratuit'}</dd></div>
             <div className="flex items-baseline justify-between border-t border-steel-200 pt-2"><dt className="font-semibold">Total</dt><dd className="font-display text-2xl font-bold tabular-nums">{fcfa(order.grandTotal)}</dd></div>
           </dl>
+          {(returns.length > 0 || order.status === 'completed') && (
+            <div className="flex flex-col gap-2 border-t border-steel-200 pt-3">
+              <p className="font-semibold">Retours</p>
+              {returns.map((r) => (
+                <p key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span><span className="font-mono">{r.number}</span> · {formatDateTime(r.createdAt)}{r.resolution ? ` · ${r.resolution}` : ''}</span>
+                  <Pill tone={RETURN_TONES[r.status]}>{RETURN_STATUS_LABELS[r.status]}</Pill>
+                </p>
+              ))}
+              {order.status === 'completed' && (
+                <ButtonLink href={`/commande/${order.number}/retour${query.t ? `?t=${query.t}` : ''}` as Route} variant="outline" size="sm" className="self-start">Demander un retour</ButtonLink>
+              )}
+            </div>
+          )}
         </Card>
         <div className="flex flex-col gap-5">
           <Card title={FULFILLMENT_LABELS[order.fulfillmentMethod]}>

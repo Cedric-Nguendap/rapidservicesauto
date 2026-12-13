@@ -177,3 +177,43 @@ export const deliveryStatusHistory = pgTable(
   },
   (t) => [index('delivery_status_history_delivery_idx').on(t.deliveryId)],
 );
+
+export const RETURN_STATUSES = ['requested', 'approved', 'rejected', 'received', 'refunded', 'closed'] as const;
+export const returnStatus = pgEnum('return_status', RETURN_STATUSES);
+
+/** Demande de retour d'articles d'une commande remise : décision, réception (remise en stock), remboursement. */
+export const returnRequests = pgTable(
+  'return_requests',
+  {
+    id: id(),
+    number: text().notNull().unique(),
+    orderId: uuid().notNull().references(() => orders.id),
+    customerId: uuid().notNull().references(() => customers.id),
+    status: returnStatus().notNull().default('requested'),
+    reason: text().notNull(),
+    /** Réponse au client : motif de refus, solution retenue (échange, avoir…). */
+    resolution: text(),
+    refundAmount: amount(),
+    requestedBy: uuid().references(() => users.id),
+    handledBy: uuid().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('return_requests_order_idx').on(t.orderId), index('return_requests_status_idx').on(t.status, t.createdAt)],
+);
+
+export const returnRequestLines = pgTable(
+  'return_request_lines',
+  {
+    id: id(),
+    returnRequestId: uuid().notNull().references(() => returnRequests.id),
+    orderItemId: uuid().notNull().references(() => orderItems.id),
+    quantity: integer().notNull(),
+    /** Remis en stock à la réception (pièce revendable) ; sinon mis au rebut. */
+    restock: integer().notNull().default(0),
+  },
+  (t) => [
+    unique().on(t.returnRequestId, t.orderItemId),
+    check('return_lines_qty_check', sql`${t.quantity} > 0 and ${t.restock} >= 0 and ${t.restock} <= ${t.quantity}`),
+  ],
+);

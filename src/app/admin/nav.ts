@@ -4,7 +4,7 @@ export interface NavItem {
   href: string;
   label: string;
   anyOf: Permission[];
-  counter?: 'orders' | 'stock' | 'appointments' | 'quotes' | 'interventions' | 'requests' | 'deliveries' | 'reviews';
+  counter?: 'orders' | 'stock' | 'appointments' | 'quotes' | 'interventions' | 'requests' | 'deliveries' | 'reviews' | 'returns';
   /** Écran prévu par la maquette mais pas encore livré : masqué du menu jusqu'à son lot. */
   upcoming?: true;
 }
@@ -20,7 +20,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Ventes', items: [
     { href: '/admin/commandes', label: 'Commandes', anyOf: ['orders.read'], counter: 'orders' },
-    { href: '/admin/retours', label: 'Retours', anyOf: ['orders.read'], upcoming: true },
+    { href: '/admin/retours', label: 'Retours', anyOf: ['orders.read'], counter: 'returns' },
     { href: '/admin/paiements', label: 'Paiements', anyOf: ['payments.read'] },
     { href: '/admin/livraisons', label: 'Livraisons', anyOf: ['deliveries.manage'], counter: 'deliveries' },
     { href: '/admin/tournees', label: 'Mes livraisons', anyOf: ['deliveries.assigned'] },

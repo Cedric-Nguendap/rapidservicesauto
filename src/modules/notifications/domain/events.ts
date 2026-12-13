@@ -84,6 +84,11 @@ export const EVENTS = define({
     label: 'Commande livrée ou retirée', category: 'transactional', variables: ['name', 'number', 'url'],
     email: { subject: 'Commande {{number}} remise', body: 'Bonjour {{name}},\n\nVotre commande {{number}} vous a été remise. Merci de votre confiance.\n\n{{url}}' },
   },
+  'return.status': {
+    label: 'Suivi d’une demande de retour', category: 'transactional', variables: ['name', 'number', 'order', 'status', 'note', 'url'],
+    email: { subject: 'Retour {{number}} : {{status}}', body: 'Bonjour {{name}},\n\nVotre demande de retour {{number}} (commande {{order}}) : {{status}}.\n{{note}}\n\n{{url}}' },
+    sms: 'Rapide Services Auto : retour {{number}} {{status}}. {{note}}',
+  },
   'order.cancelled': {
     label: 'Commande annulée', category: 'transactional', variables: ['name', 'number', 'reason'],
     email: { subject: 'Commande {{number}} annulée', body: 'Bonjour {{name}},\n\nVotre commande {{number}} est annulée.\nMotif : {{reason}}' },

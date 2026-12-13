@@ -11,7 +11,7 @@ import { AdminShell } from './admin-shell';
 import { ADMIN_NAV, CREATE_LINKS, isAvailable } from './nav';
 
 /** Couleur des pastilles, comme sur la maquette : à traiter (orange), alerte (rouge), demande (jaune). */
-const COUNTER_TONES = { orders: 'orange', deliveries: 'orange', stock: 'danger', requests: 'yellow', appointments: 'yellow', quotes: 'yellow', interventions: 'yellow', reviews: 'yellow' } as const;
+const COUNTER_TONES = { orders: 'orange', deliveries: 'orange', stock: 'danger', requests: 'yellow', appointments: 'yellow', quotes: 'yellow', interventions: 'yellow', reviews: 'yellow', returns: 'yellow' } as const;
 
 export const metadata: Metadata = { title: { default: 'Back-office', template: '%s · Back-office RSA' }, robots: { index: false, follow: false } };
 

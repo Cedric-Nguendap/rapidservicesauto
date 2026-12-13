@@ -1183,6 +1183,13 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   `purchase_receipt` au coût d'achat (clé d'idempotence `goods_receipt_line:<id>`). Écart assumé : `supplier_contacts`
   réduit à un contact sur la fiche, pas de colonne `stock_movement_id` (le mouvement est retrouvé par sa clé).
   Proposition de réapprovisionnement : articles sous leur seuil, quantité = 2 × seuil − disponible − déjà commandé.
+- **Retours clients** (module `sales`, §3.8, migration 0019) : demande (client par compte ou lien signé, ou équipe)
+  sur commande terminée, numéros `RET-` ; demandé → accepté / refusé → reçu → remboursé ou clôturé. Quantités
+  demandées plafonnées par ligne (déjà retourné + retours ouverts). À la réception, `order_items.qty_returned`
+  augmente et seules les quantités `restock` reviennent en stock (`customer_return`, clé `return_line:<id>:restock`).
+  Remboursement par le flux existant (`refundOrder`). Écart assumé : `restock` est une **quantité** (et non un
+  booléen) et pas de `stock_movement_id` (mouvement retrouvé par sa clé). Délai et conditions de retour (B15) :
+  non bloquants dans le code, à afficher dans les CGV.
 
 ### Phase 3 — Croissance et fidélisation
 Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { getSessionUser } from '@/modules/identity/session';
 import { activePaymentForOrder } from '@/modules/payments';
 import {
-  cancelOrderAsCustomer, checkPayment, findOrderForTracking, FULFILLMENT_METHODS, getOrderForCustomer, ORDER_PAYMENT_METHODS, placeOrder, startOnlinePayment,
+  cancelOrderAsCustomer, checkPayment, findOrderForTracking, FULFILLMENT_METHODS, getOrderForCustomer, ORDER_PAYMENT_METHODS, placeOrder, requestReturn, startOnlinePayment,
 } from '@/modules/sales';
 import { AppError } from '@/platform/errors';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
@@ -81,6 +81,23 @@ export async function pollPaymentAction(number: string, token: string | null): P
   const fresh = await getOrderForCustomer(number, { customerId, token });
   const status = fresh?.paymentStatus;
   return status === 'paid' || status === 'pending' || status === 'unpaid' ? status : 'other';
+}
+
+/** Demande de retour du client : quantités transmises en champs `qty:<orderItemId>`. */
+export async function requestReturnAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({ orderId: f.id(), orderNumber: f.text(30), token: f.optText(100), reason: f.text(1000) }), form);
+    await enforceRateLimit(`return:${await clientIp()}`, 10, 3600);
+    const lines = [...form.entries()]
+      .filter(([key]) => key.startsWith('qty:'))
+      .map(([key, value]) => ({ orderItemId: key.slice(4), quantity: Number(value) || 0 }))
+      .filter((l) => l.quantity > 0);
+    const { customerId } = await getCartOwner();
+    const created = await requestReturn({ access: { customerId, token: input.token } }, input.orderId, { reason: input.reason, lines });
+    revalidatePath('/commande', 'layout');
+    const query = new URLSearchParams({ retour: created.number, ...(input.token ? { t: input.token } : {}) });
+    redirect(`/commande/${encodeURIComponent(input.orderNumber)}?${query}`);
+  });
 }
 
 export async function trackOrderAction(_: ActionState, form: FormData): Promise<ActionState> {
