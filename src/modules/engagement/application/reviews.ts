@@ -4,6 +4,7 @@ import { products } from '@/modules/catalog/infra/schema';
 import { customers } from '@/modules/customers/infra/schema';
 import { orderItems, orders } from '@/modules/sales/infra/schema';
 import { recordAudit } from '@/platform/audit';
+import { raiseAlert } from '@/platform/alerts';
 import { getDb } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
@@ -38,14 +39,20 @@ export async function submitReview(customerId: string, productId: string, input:
   if (!(await reviewsEnabled())) throw new AppError('PRECONDITION_FAILED', 'Les avis ne sont pas ouverts.');
   const problem = checkReview(input);
   if (problem) throw new AppError('VALIDATION_FAILED', problem);
-  const [product] = await getDb().select({ id: products.id }).from(products).where(and(eq(products.id, productId), eq(products.status, 'published')));
+  const [product] = await getDb().select({ id: products.id, name: products.name }).from(products).where(and(eq(products.id, productId), eq(products.status, 'published')));
   if (!product) throw new AppError('NOT_FOUND', 'Produit introuvable.');
   const orderItemId = await verifiedPurchase(customerId, productId);
   if (!orderItemId) throw new AppError('FORBIDDEN', 'Seuls les clients ayant reçu cet article peuvent donner leur avis.');
 
   const values = { rating: input.rating, title: input.title?.trim() || null, body: input.body.trim(), orderItemId, status: 'pending' as const, moderatedBy: null, moderatedAt: null, rejectionReason: null };
-  await getDb().insert(reviews).values({ customerId, productId, ...values })
-    .onConflictDoUpdate({ target: [reviews.customerId, reviews.productId], set: { ...values, updatedAt: new Date() } });
+  await getDb().transaction(async (tx) => {
+    await tx.insert(reviews).values({ customerId, productId, ...values })
+      .onConflictDoUpdate({ target: [reviews.customerId, reviews.productId], set: { ...values, updatedAt: new Date() } });
+    await raiseAlert(tx, {
+      kind: 'review', permission: 'content.manage', url: '/admin/avis',
+      title: `Avis à modérer · ${values.rating}/5`, body: product.name,
+    });
+  });
 }
 
 /** Avis publiés d'un produit et leur synthèse (fiche produit, données structurées). */

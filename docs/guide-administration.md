@@ -92,9 +92,50 @@ Points clés :
 
 ## 7. Notifications
 
-**Administration → Notifications** : historique des e-mails et SMS, échecs (compteur rouge dans l'en-tête),
+**Administration → Notifications** : historique des e-mails et SMS, échecs (icône d'enveloppe dans l'en-tête),
 bouton pour relancer un envoi. Les messages marketing ne partent qu'aux clients ayant donné leur accord ;
 chaque message contient un lien de désabonnement.
+
+### Alertes en direct et application sur le bureau
+
+Le back-office prévient l'équipe **dès qu'un client agit sur le site**, sans recharger la page : un **son**, une
+**carte** en haut à droite de l'écran et, si la fenêtre est réduite ou cachée, une **notification Windows** (comme
+WhatsApp Web). Chacun ne reçoit que les alertes de son rôle :
+
+| Alerte | Qui la reçoit |
+|---|---|
+| Nouvelle commande en ligne | Accès aux commandes |
+| Paiement Mobile Money reçu | Accès aux paiements |
+| Rendez-vous demandé en ligne | Gestion des rendez-vous |
+| Demande client (pièce, devis, contact) | Traitement des demandes |
+| Devis accepté ou refusé en ligne | Accès aux devis |
+| Retour demandé par un client | Accès aux commandes |
+| Avis client à modérer | Modération des avis |
+
+**Mise en place sur un ordinateur (une seule fois)**, avec Google Chrome ou Microsoft Edge :
+
+1. Se connecter au back-office. En bas à droite, cliquer **Activer les alertes**, puis **Autoriser** dans la
+   fenêtre du navigateur. Un carillon confirme que le son fonctionne.
+2. **Installer l'application** : cliquer sur la cloche, puis **Installer l'application sur cet ordinateur** (ou
+   l'icône d'installation à droite de la barre d'adresse). Le back-office s'ouvre alors dans sa propre fenêtre
+   « RSA Back-office », avec son icône.
+3. **Épingler** : clic droit sur l'icône RSA dans la barre des tâches → **Épingler à la barre des tâches**.
+4. Facultatif, ouverture automatique au démarrage du PC : dans Edge, page `edge://apps` ; dans Chrome, page
+   `chrome://apps` → clic droit sur RSA ; activer l'option de lancement à l'ouverture de session Windows.
+
+**Au quotidien** : laisser l'application ouverte toute la journée (elle peut être réduite). Le nombre d'alertes non
+lues s'affiche sur la cloche, dans le titre de la fenêtre et sur l'icône de la barre des tâches. Ouvrir la cloche
+les marque comme lues ; cliquer une alerte ouvre la commande, le rendez-vous ou la demande concernée.
+
+**En cas de problème** :
+
+- *Pas de son* : cliquer une fois n'importe où dans le back-office (le navigateur exige un premier clic après chaque
+  ouverture), vérifier « Son activé » dans la cloche et le volume de l'ordinateur. **Tester le son et la
+  notification** permet de vérifier.
+- *Pas de notification Windows* : cliquer sur le cadenas à gauche de l'adresse → **Notifications : Autoriser** ;
+  vérifier que le mode **Ne pas déranger** (ou « Assistant de concentration ») de Windows est désactivé.
+- *Point gris sur la cloche* : connexion interrompue ; la reconnexion est automatique et les alertes manquées
+  s'affichent au retour.
 
 ### Avis clients
 

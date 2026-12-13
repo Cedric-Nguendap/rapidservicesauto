@@ -4,6 +4,7 @@ import { products } from '@/modules/catalog/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { getMedia, storeImages } from '@/modules/media';
 import { notify } from '@/modules/notifications';
+import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
@@ -35,6 +36,10 @@ export async function submitRequest(input: RequestInput, photos: unknown[] = [])
     const [row] = await tx.insert(customerRequests).values({ ...input, number }).returning({ id: customerRequests.id });
     if (stored.length) await tx.insert(customerRequestPhotos).values(stored.map((m) => ({ requestId: row!.id, mediaId: m.id })));
     await notify(tx, { event: 'request.received', to: { email: input.email, phone: input.phone, customerId: input.customerId }, data: { name: input.name, number }, dedupeKey: `request:${row!.id}:received` });
+    await raiseAlert(tx, {
+      kind: 'request', permission: 'requests.manage', url: `/admin/demandes/${row!.id}`,
+      title: `${REQUEST_TYPES[input.type]} ${number}`, body: input.name,
+    });
     const team = await getSetting('contact.email', tx);
     if (team) {
       await notify(tx, {

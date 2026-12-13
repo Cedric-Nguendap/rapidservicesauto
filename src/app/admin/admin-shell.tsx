@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
-import { Bell, LayoutDashboard, Menu, Plus, Search, X } from 'lucide-react';
+import { LayoutDashboard, MailWarning, Menu, Plus, Search, X } from 'lucide-react';
 import { buttonClass } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { Wordmark } from '@/ui/logo';
@@ -23,13 +23,15 @@ interface Props {
   failedNotifications: number;
   canSearch: boolean;
   signOut: () => Promise<void>;
+  /** Centre d'alertes temps réel (cloche). */
+  alerts: ReactNode;
   children: ReactNode;
 }
 
 const countTone = { orange: 'bg-orange-500 text-blue-900', danger: 'bg-danger-600 text-white', yellow: 'bg-yellow-500 text-blue-900' };
 const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
-export function AdminShell({ groups, create, user, failedNotifications, canSearch, signOut, children }: Props) {
+export function AdminShell({ groups, create, user, failedNotifications, canSearch, signOut, alerts, children }: Props) {
   const pathname = usePathname();
   const [drawerFor, setDrawerFor] = useState<string | null>(null);
   const open = drawerFor === pathname;
@@ -104,9 +106,10 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
           )}
           {failedNotifications > 0 && (
             <Link href="/admin/notifications?statut=failed" aria-label={`${failedNotifications} notification(s) en échec`} className="relative flex size-11 flex-none items-center justify-center rounded-sm border border-steel-200 text-steel-900">
-              <Bell size={20} strokeWidth={1.75} /><span className="absolute top-2 right-2 size-2 rounded-full bg-orange-500" />
+              <MailWarning size={20} strokeWidth={1.75} /><span className="absolute top-2 right-2 size-2 rounded-full bg-orange-500" />
             </Link>
           )}
+          {alerts}
           <details className="relative flex-none" name="menu">
             <summary className="flex cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
               <span className="flex size-10 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">{initials(user.name)}</span>

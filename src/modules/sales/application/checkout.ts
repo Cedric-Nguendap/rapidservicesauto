@@ -6,6 +6,7 @@ import { defaultLocationId, reserveStock } from '@/modules/inventory';
 import { notify } from '@/modules/notifications';
 import { evaluateCoupon, priceLines, redeemCoupon, type PricedLine } from '@/modules/pricing';
 import { recordAudit } from '@/platform/audit';
+import { raiseAlert } from '@/platform/alerts';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
@@ -112,6 +113,13 @@ export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{
     event: 'order.placed', to: { email: input.contactEmail, phone: input.contactPhone, customerId }, dedupeKey: `order:${order!.id}:placed`,
     data: { name: input.contactName, number, total: formatAmount(grandTotal), url: orderUrl(number, order!.id) },
   });
+  if (alertTeam) {
+    await raiseAlert(tx, {
+      kind: 'order', permission: 'orders.read', url: `/admin/commandes/${order!.id}`,
+      title: `Nouvelle commande ${number} · ${formatAmount(grandTotal)}`,
+      body: `${input.contactName} · ${input.fulfillmentMethod === 'delivery' ? 'livraison' : 'retrait au garage'}`,
+    });
+  }
   const team = alertTeam ? await getSetting('contact.email', tx) : null;
   if (team) {
     await notify(tx, {

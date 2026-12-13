@@ -1,0 +1,23 @@
+{
+  "id": "/admin",
+  "name": "RSA Back-office",
+  "short_name": "RSA Pro",
+  "description": "Back-office Rapide Services Auto : commandes, atelier, clients et alertes en temps réel.",
+  "lang": "fr",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#04183f",
+  "icons": [
+    { "src": "/brand/app-96.png", "sizes": "96x96", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Commandes", "url": "/admin/commandes", "icons": [{ "src": "/brand/app-96.png", "sizes": "96x96" }] },
+    { "name": "Rendez-vous", "url": "/admin/rendez-vous", "icons": [{ "src": "/brand/app-96.png", "sizes": "96x96" }] },
+    { "name": "Demandes clients", "url": "/admin/demandes", "icons": [{ "src": "/brand/app-96.png", "sizes": "96x96" }] }
+  ]
+}

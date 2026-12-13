@@ -10,6 +10,7 @@ import {
   getPaymentGateway, getRefund, listOperators, lockPayment, lockRefund, nextCheckDelayMs, recordPaymentEvent, refundedForPayments, toMsisdn,
 } from '@/modules/payments';
 import { paymentReconciliations, payments, reconciliationItems, refunds } from '@/modules/payments/infra/schema';
+import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
@@ -147,6 +148,18 @@ async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<v
  * Applique un statut RELU chez le prestataire. Effet unique : un paiement déjà finalisé n'est jamais modifié.
  * Renvoie l'état final ou « pending ».
  */
+/** Prévient le personnel qu'un paiement Mobile Money vient d'aboutir. */
+async function alertPaymentReceived(tx: Transaction, payment: { amount: bigint; orderId: string | null; invoiceId: string | null }) {
+  const [order] = payment.orderId ? await tx.select({ id: orders.id, number: orders.number, name: orders.contactName }).from(orders).where(eq(orders.id, payment.orderId)) : [];
+  const [invoice] = !order && payment.invoiceId ? await tx.select({ number: invoices.number }).from(invoices).where(eq(invoices.id, payment.invoiceId)) : [];
+  await raiseAlert(tx, {
+    kind: 'payment', permission: 'payments.read',
+    title: `Paiement reçu · ${formatAmount(payment.amount)}`,
+    body: order ? `Commande ${order.number} · ${order.name}` : invoice ? `Facture ${invoice.number}` : 'Mobile Money',
+    url: order ? `/admin/commandes/${order.id}` : '/admin/paiements',
+  });
+}
+
 export async function settlePayment(paymentId: string, check: ProviderCheck): Promise<'pending' | 'completed' | 'failed'> {
   return getDb().transaction(async (tx) => {
     const payment = await lockPayment(tx, paymentId);
@@ -164,6 +177,7 @@ export async function settlePayment(paymentId: string, check: ProviderCheck): Pr
       }
       await tx.update(payments).set({ status: 'completed', completedAt: new Date(), nextCheckAt: null, lastCheckedAt: new Date(), failureCode: null, failureMessage: null }).where(eq(payments.id, payment.id));
       await applyPaymentToOrder(tx, payment);
+      await alertPaymentReceived(tx, payment);
       return 'completed';
     }
 

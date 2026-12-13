@@ -2,6 +2,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { applyMovement } from '@/modules/inventory';
 import { notify } from '@/modules/notifications';
+import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Executor, type Transaction } from '@/platform/db/client';
 import { getSetting } from '@/platform/settings';
@@ -87,6 +88,12 @@ export async function requestReturn(by: { access: ReturnAccess } | { actor: Acto
       after: { number, ...('access' in by ? { customerId: order.customerId } : {}) }, reason: input.reason,
     });
     await notifyCustomer(tx, request!, order, 'requested');
+    if ('access' in by) {
+      await raiseAlert(tx, {
+        kind: 'return', permission: 'orders.read', url: `/admin/retours/${request!.id}`,
+        title: `Retour demandé ${number}`, body: `Commande ${order.number} · ${order.contactName}`,
+      });
+    }
     return { id: request!.id, number };
   });
 }

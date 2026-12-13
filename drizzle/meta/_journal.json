@@ -169,6 +169,13 @@
       "when": 1797180507634,
       "tag": "0023_newsletter",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797183030855,
+      "tag": "0024_staff_alerts",
+      "breakpoints": true
     }
   ]
 }

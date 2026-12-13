@@ -9,6 +9,7 @@ import { appointments } from '@/modules/garage/infra/schema';
 import { notify } from '@/modules/notifications';
 import { recordRequestEvent } from '@/modules/requests';
 import { customerRequests } from '@/modules/requests/infra/schema';
+import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
@@ -258,6 +259,10 @@ async function decide(
     dedupeKey: `quote:${rev.id}:decided`, data: { name: q.contactName, number: q.number, decision: DECISION_LABELS[decision] },
   });
   if (channel === 'online') {
+    await raiseAlert(tx, {
+      kind: 'quote', permission: 'quotes.read', url: `/admin/devis/${q.id}`,
+      title: `Devis ${q.number} ${DECISION_LABELS[decision]}`, body: q.contactName,
+    });
     const team = await getSetting('contact.email', tx);
     if (team) {
       await notify(tx, {

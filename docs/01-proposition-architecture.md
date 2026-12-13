@@ -1223,6 +1223,24 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   anonymisé) par pages de 200 triées par identifiant, la position étant enregistrée avec chaque page ; clé de
   déduplication `newsletter:<campagne>:<client>`, donc un réessai n'envoie jamais deux fois. E-mail seulement (pas de
   SMS groupé). Les coupons personnels (`customer_id` renseigné) sont exclus de la liste et de l'édition des codes promo.
+- **Alertes temps réel du personnel et application installable** (`platform/alerts`, migration 0024) :
+  `staff_alerts` (type, titre, lien, permission requise ; UUIDv7 donc ordonnées) et `staff_alert_reads` (dernière
+  alerte lue par utilisateur). `raiseAlert(tx, …)` s'appelle dans la transaction métier et fait
+  `pg_notify('rsa_staff_alerts', id)` : la diffusion n'a lieu qu'à la validation. Une connexion `LISTEN` unique par
+  processus (`alerts/hub.ts`, reconnexion avec attente croissante) alimente le flux **Server-Sent Events**
+  `/api/admin/alertes` (événements `init` puis `alert`, filtrés par permission ; battement toutes les 25 s ; flux
+  fermé après 30 min pour revérifier la session, le navigateur se reconnecte seul). SSE plutôt que WebSocket :
+  sens unique serveur → navigateur, compatible avec les gestionnaires de route Next.js sans serveur personnalisé, et
+  reconnexion native ; fonctionne avec plusieurs instances (chacune écoute PostgreSQL). Déploiement : désactiver la
+  mise en tampon du proxy (`X-Accel-Buffering: no` envoyé) et prévoir un délai de lecture > 25 s.
+  Côté navigateur (`admin/_components/alert-center.tsx`) : carillon Web Audio (débloqué au premier geste), cartes,
+  `registration.showNotification` via `public/admin-sw.js` (clic → fenêtre ramenée sur la bonne page), Web Locks
+  pour n'alerter qu'une fois quand plusieurs onglets sont ouverts, `navigator.setAppBadge`. Manifeste
+  `public/admin.webmanifest` (portée `/admin`, icônes tirées du logo). Sources : commande en ligne, paiement
+  Mobile Money abouti, rendez-vous en ligne, demande client, décision de devis en ligne, retour demandé par le
+  client, avis déposé. Purge après 90 jours (`system.cleanup`). Pas de Web Push : les alertes supposent
+  l'application ouverte (même réduite) ; un envoi push serveur (clés VAPID) serait l'étape suivante si l'équipe veut
+  être prévenue navigateur fermé.
 - **Non réalisé à ce stade** : WhatsApp (exige un compte WhatsApp Business et des modèles approuvés par Meta),
   recherche VIN et recherche par photo (exigent une source de données ou un service réel, non choisis), analyses
   avancées et multi-dépôt avec transferts (à cadrer : le stock reste mono-dépôt). Promotions avancées limitées à

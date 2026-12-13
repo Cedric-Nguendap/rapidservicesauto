@@ -6,6 +6,7 @@ import { sendMaintenanceReminders } from '@/modules/interventions';
 import { registerConsentCheck, sendNotification } from '@/modules/notifications';
 import { expireQuotes } from '@/modules/quotes';
 import { checkDuePayments, expireOrders, reconcilePayments, sendCartReminders } from '@/modules/sales';
+import { purgeAlerts } from '@/platform/alerts';
 import { systemActor } from '@/platform/rbac';
 import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
 import { purgeRateLimits } from '@/platform/http/rate-limit';
@@ -26,6 +27,7 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'system.cleanup': async () => {
     await purgeRateLimits();
+    await purgeAlerts();
   },
   'inventory.back_in_stock': ({ variantId }) => notifyBackInStock(variantId),
   'notifications.send': ({ notificationId }) => sendNotification(notificationId),

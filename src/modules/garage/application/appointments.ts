@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, sql } from 'd
 import { createWebCustomer, listCustomerVehicles } from '@/modules/customers';
 import { customerVehicles } from '@/modules/customers/infra/schema';
 import { notify } from '@/modules/notifications';
+import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
@@ -133,6 +134,10 @@ export async function bookAppointment(owner: { customerId: string | null; userId
       after: { number, startsAt: input.startsAt.toISOString(), services: input.serviceIds },
     });
     await notifyCustomer(tx, row!, 'appointment.requested');
+    await raiseAlert(tx, {
+      kind: 'appointment', permission: 'garage.manage', url: `/admin/rendez-vous/${row!.id}`,
+      title: `Rendez-vous demandé ${number}`, body: `${input.contactName} · ${appointmentDate(input.startsAt)}`,
+    });
     const team = await getSetting('contact.email', tx);
     if (team) {
       await notify(tx, {
