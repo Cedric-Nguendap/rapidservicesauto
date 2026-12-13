@@ -26,8 +26,8 @@ test.describe('back-office', () => {
     await hydrated(page);
     await page.fill('[name=contactName]', 'Client Comptoir E2E');
     await page.fill('[name=contactPhone]', '077 44 55 66');
-    await page.fill('input[placeholder^="Ajouter"]', 'pneu');
-    await page.locator('ul button').filter({ hasText: 'en stock' }).first().click();
+    await page.fill('input[placeholder^="Ajouter"]', 'amortisseur'); // Article bien approvisionné dans les données de démonstration.
+    await page.locator('ul button').filter({ hasText: 'en stock' }).filter({ hasNotText: /\b0 en stock/ }).first().click();
     await page.selectOption('[name=collect]', 'cash_counter');
     await page.check('[name=handOver]');
     await page.getByRole('button', { name: 'Enregistrer la commande' }).click();
