@@ -1,7 +1,8 @@
 import 'server-only';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { type ProviderCheck } from '@/integrations/pawapay';
-import { issueReceipt } from '@/modules/billing';
+import { applyInvoicePayment, invoiceBalance, issueReceipt, notifyInvoicePaymentFailed } from '@/modules/billing';
+import { invoices } from '@/modules/billing/infra/schema';
 import { notify } from '@/modules/notifications';
 import {
   ACTIVE_STATUSES, createOnlinePayment, createRefund, dueRefundIds, duePaymentIds, failureLabel, findPaymentByDeposit, findRefundByProviderId, getPayment,
@@ -30,10 +31,7 @@ const pgCode = (error: unknown) => (error as { code?: string }).code ?? (error a
  * Le montant vient toujours de la commande ; un seul paiement actif à la fois.
  */
 export async function startOnlinePayment(orderId: string, access: { customerId: string | null; token: string | null }, input: { phone: string; operator: string }) {
-  const msisdn = toMsisdn(input.phone);
-  if (!msisdn) throw new AppError('VALIDATION_FAILED', 'Numéro Mobile Money invalide.', { fieldErrors: { phone: 'Numéro gabonais à 8 chiffres attendu' } });
-  const operators = await listOperators();
-  if (!operators.some((o) => o.code === input.operator)) throw new AppError('VALIDATION_FAILED', 'Choisissez votre opérateur.', { fieldErrors: { operator: 'Opérateur indisponible' } });
+  const msisdn = await checkPayer(input);
 
   let payment: Payment;
   let order: typeof orders.$inferSelect;
@@ -59,9 +57,23 @@ export async function startOnlinePayment(orderId: string, access: { customerId: 
     throw error;
   }
 
+  return submitDeposit(payment, msisdn, input.operator, order.number);
+}
+
+/** Validation commune du numéro et de l'opérateur choisis par le client. */
+async function checkPayer(input: { phone: string; operator: string }): Promise<string> {
+  const msisdn = toMsisdn(input.phone);
+  if (!msisdn) throw new AppError('VALIDATION_FAILED', 'Numéro Mobile Money invalide.', { fieldErrors: { phone: 'Numéro gabonais à 8 chiffres attendu' } });
+  const operators = await listOperators();
+  if (!operators.some((o) => o.code === input.operator)) throw new AppError('VALIDATION_FAILED', 'Choisissez votre opérateur.', { fieldErrors: { operator: 'Opérateur indisponible' } });
+  return msisdn;
+}
+
+/** Envoie la demande au prestataire, une fois le paiement enregistré. Une issue incertaine est tranchée par la vérification planifiée. */
+async function submitDeposit(payment: Payment, msisdn: string, operator: string, reference: string) {
   try {
     const result = await getPaymentGateway().initiateDeposit({
-      depositId: payment.providerTransactionId!, amount: payment.amount, currency: payment.currency, msisdn, operator: input.operator, reference: order.number,
+      depositId: payment.providerTransactionId!, amount: payment.amount, currency: payment.currency, msisdn, operator, reference,
     });
     await recordPaymentEvent(getDb(), { paymentId: payment.id, kind: 'initiate_response', providerStatus: result.outcome, payload: result, dedupeKey: `initiate-response:${payment.id}` });
     if (result.outcome === 'rejected') {
@@ -78,8 +90,35 @@ export async function startOnlinePayment(orderId: string, access: { customerId: 
   return { paymentId: payment.id, state: 'pending' as const, message: null };
 }
 
+/**
+ * Paiement Mobile Money du solde d'une facture d'atelier. L'appelant a vérifié que le client y a accès ;
+ * `url` est son lien de suivi, repris dans les messages de confirmation ou d'échec.
+ */
+export async function startInvoicePayment(invoiceId: string, input: { phone: string; operator: string; url: string }) {
+  const msisdn = await checkPayer(input);
+  let payment: Payment;
+  let number: string;
+  try {
+    ({ payment, number } = await getDb().transaction(async (tx) => {
+      const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for('update');
+      if (!invoice?.interventionId) throw new AppError('NOT_FOUND', 'Facture introuvable.');
+      const { due } = (await invoiceBalance(tx, invoice.id))!;
+      if (due <= 0n) throw new AppError('PRECONDITION_FAILED', 'Cette facture est déjà réglée.');
+      const payment = await createOnlinePayment(tx, {
+        invoiceId: invoice.id, customerId: invoice.customerId, amount: due, msisdn, operator: input.operator, metadata: { url: input.url },
+      });
+      await recordPaymentEvent(tx, { paymentId: payment.id, kind: 'initiate_request', dedupeKey: `initiate:${payment.id}`, payload: { amount: payment.amount, operator: input.operator, msisdn } });
+      return { payment, number: invoice.number };
+    }));
+  } catch (error) {
+    if (pgCode(error) === '23505') throw new AppError('CONFLICT', 'Un paiement est déjà en cours : validez-le sur votre téléphone.');
+    throw error;
+  }
+  return submitDeposit(payment, msisdn, input.operator, number);
+}
+
 async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<void> {
-  if (!payment.orderId) return;
+  if (!payment.orderId) return applyInvoicePayment(tx, payment);
   const order = await lockOrder(tx, payment.orderId);
   const amountPaid = order.amountPaid + payment.amount;
   const paid = amountPaid >= order.grandTotal;
@@ -131,6 +170,7 @@ export async function settlePayment(paymentId: string, check: ProviderCheck): Pr
     if ((check.found && check.state === 'failed') || notFoundTooLong) {
       const failureCode = check.failureCode ?? (notFoundTooLong ? 'NOT_FOUND' : 'UNKNOWN_ERROR');
       await tx.update(payments).set({ status: 'failed', failureCode, failureMessage: check.failureMessage ?? null, nextCheckAt: null, lastCheckedAt: new Date() }).where(eq(payments.id, payment.id));
+      if (payment.invoiceId) await notifyInvoicePaymentFailed(tx, payment, failureCode);
       if (payment.orderId) {
         const order = await lockOrder(tx, payment.orderId);
         if (order.paymentStatus === 'pending') await tx.update(orders).set({ paymentStatus: 'unpaid' }).where(eq(orders.id, order.id));

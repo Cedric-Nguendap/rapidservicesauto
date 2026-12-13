@@ -124,6 +124,14 @@ chaque message contient un lien de désabonnement.
   client, achetée à l'extérieur) est réservée au responsable et ne touche pas le stock. On ne peut pas déclarer les
   travaux terminés tant qu'une pièce est prévue ou réservée ; annuler l'intervention libère toutes les réservations.
   Le client voit les pièces posées sur son suivi.
+- **Facture d'atelier** (carte « Facturation » de l'intervention, droit « factures ») : une fois les travaux terminés,
+  la facture reprend la main-d'œuvre, les frais et remises du devis accepté et les pièces posées ; on peut ajouter des
+  lignes (main-d'œuvre, frais, remise) avant d'émettre. Une seule facture par intervention ; le client la reçoit avec
+  son lien de suivi. Le solde s'encaisse au comptoir (espèces, TPE, virement : reçu immédiat) ou le client paie par
+  Mobile Money depuis son suivi. Une intervention facturée se restitue sans motif. Une erreur se corrige par un avoir
+  (Ventes → Factures).
+- **Historique du véhicule** : fiche client → véhicule → « Historique » (passages, kilométrage, travaux, pièces,
+  factures). Le client le retrouve dans **Mon compte → Mes véhicules → Carnet d'entretien**.
 
 
 ## 10. Données de démonstration

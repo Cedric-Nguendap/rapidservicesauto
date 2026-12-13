@@ -1,8 +1,13 @@
 export {
   openIntervention, linkQuote, changePhase, saveInterventionDetails, listMechanics, assignMechanic, unassignMechanic, addTask, setTaskStatus,
   startTimer, stopTimer, addInterventionNote, addInterventionPhotos, listInterventions, countOpenInterventions, getIntervention,
-  getInterventionForCustomer, listCustomerInterventions, interventionUrl, INTERVENTION_VIEWS,
-  type OpenInterventionInput, type DetailsInput, type InterventionView, type InterventionAccess,
+  getInterventionForCustomer, listCustomerInterventions, INTERVENTION_VIEWS,
+  type OpenInterventionInput, type DetailsInput, type InterventionView,
 } from './application/interventions';
+export { interventionUrl, type InterventionAccess } from './application/access';
+export {
+  getInvoiceDraft, invoiceIntervention, interventionBilling, canAccessInterventionDocuments, vehicleHistory, INVOICEABLE_PHASES, type ExtraLine,
+} from './application/invoicing';
+export { BILLABLE_TYPES, EXTRA_TYPES, type BillableType } from './domain/invoicing';
 export { addPart, reservePart, consumePart, returnPart, cancelPart, PART_STATUSES, type PartInput } from './application/parts';
 export { PHASES, CUSTOMER_PHASES, OPEN_PHASES, nextPhases, mechanicCanMove, formatMinutes, type Phase } from './domain/interventions';

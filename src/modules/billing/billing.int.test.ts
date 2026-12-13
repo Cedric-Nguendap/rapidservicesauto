@@ -54,7 +54,7 @@ describe('reçus, factures et avoirs', () => {
     expect(docs.receipts[0]!.amount).toBe(11_800n);
     expect(docs.invoice).toBeNull();
 
-    expect(await documentOwner('receipt', docs.receipts[0]!.id)).toEqual({ orderId: order.id, customerId: order.customerId });
+    expect(await documentOwner('receipt', docs.receipts[0]!.id)).toEqual({ orderId: order.id, interventionId: null, customerId: order.customerId });
     expect(await canAccessOrderDocuments(order.id, { customerId: null, token: orderAccessToken(order.id) })).toBe(true);
     expect(await canAccessOrderDocuments(order.id, { customerId: null, token: 'faux' })).toBe(false);
     expect(await canAccessOrderDocuments(order.id, { customerId: order.customerId, token: null })).toBe(true);

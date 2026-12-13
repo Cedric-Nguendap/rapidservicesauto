@@ -23,6 +23,7 @@ export const payments = pgTable(
     collectedBy: uuid().references(() => users.id),
     providerTransactionId: text().unique(),
     orderId: uuid().references(() => orders.id),
+    /** Facture d'atelier réglée. Clé étrangère vers `invoices` posée par la migration 0017 (évite un import circulaire). */
     invoiceId: uuid(),
     customerId: uuid().notNull().references(() => customers.id),
     amount: amount().notNull(),
@@ -44,6 +45,9 @@ export const payments = pgTable(
   (t) => [
     check('payments_amount_check', sql`${t.amount} > 0`),
     uniqueIndex('payments_one_active_per_order').on(t.orderId).where(sql`${t.status} in ('initiated', 'submitted', 'pending')`),
+    uniqueIndex('payments_one_active_per_invoice').on(t.invoiceId).where(sql`${t.status} in ('initiated', 'submitted', 'pending')`),
+    index('payments_invoice_idx').on(t.invoiceId),
+    check('payments_target_check', sql`num_nonnulls(${t.orderId}, ${t.invoiceId}) <= 1`),
     index('payments_status_check_idx').on(t.status, t.nextCheckAt),
     index('payments_order_idx').on(t.orderId),
   ],

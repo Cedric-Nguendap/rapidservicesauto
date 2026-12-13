@@ -1171,6 +1171,12 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   via le module stock (source `intervention_part`), consommation par `consumeReservations` (type `intervention`),
   retour par mouvement idempotent `intervention_part:<id>:return`. Prix figé à l'ajout (offre courante ou ligne du
   devis). Pièces hors catalogue sans effet sur le stock. « Terminé » refusé tant qu'une pièce est en attente.
+- **2.6 Facture d'atelier et historique** : facture `service` liée à l'intervention (unique), lignes = devis accepté
+  (hors pièces) + pièces posées + lignes saisies, émise par `issueInvoice`. Paiements rattachés à la facture
+  (`payments.invoice_id`, clé étrangère posée par la migration 0017 pour éviter un import circulaire ; un seul
+  paiement Mobile Money actif par facture) ; solde calculé (paiements réussis − avoirs), jamais recopié. Le flux
+  PawaPay existant est réutilisé : à la confirmation, reçu et message au client. Documents accessibles au client par
+  son compte ou le lien de suivi signé. Historique du véhicule construit à la lecture (aucune table dédiée).
 
 ### Phase 3 — Croissance et fidélisation
 Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.

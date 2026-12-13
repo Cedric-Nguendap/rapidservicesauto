@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import type { ReactNode } from 'react';
 import { format, money } from '@/platform/money';
-import type { BillToSnapshot, SellerSnapshot } from '../domain/documents';
+import type { BillToSnapshot, ReceiptSnapshot, SellerSnapshot } from '../domain/documents';
 
 /**
  * Mise en page commune des reçus, factures et avoirs (direction « Atelier de précision » :
@@ -117,7 +117,7 @@ const taxLine = (rateBps: number | null, tax: bigint) =>
 
 export interface ReceiptPdfData {
   number: string; issuedAt: Date; amount: bigint;
-  snapshot: { seller: SellerSnapshot; payerName: string; orderNumber: string | null; methodLabel: string; providerReference: string | null; paymentReference: string };
+  snapshot: ReceiptSnapshot;
 }
 
 export function renderReceiptPdf(r: ReceiptPdfData): Promise<Buffer> {
@@ -130,6 +130,7 @@ export function renderReceiptPdf(r: ReceiptPdfData): Promise<Buffer> {
           <Text style={s.partyLabel}>Reçu de</Text>
           <Text style={s.bold}>{r.snapshot.payerName}</Text>
           {r.snapshot.orderNumber && <Text>Commande {r.snapshot.orderNumber}</Text>}
+          {r.snapshot.invoiceNumber && <Text>Facture {r.snapshot.invoiceNumber}</Text>}
         </View>
       </View>
       <View style={s.table}>

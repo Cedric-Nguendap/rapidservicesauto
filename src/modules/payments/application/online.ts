@@ -6,6 +6,7 @@ import { logger } from '@/platform/logger';
 import { nextNumber } from '@/platform/sequences';
 import { maskMsisdn } from '../domain/labels';
 import { paymentEvents, payments, refunds } from '../infra/schema';
+import type { PaymentTarget } from './manual';
 
 export { getPaymentGateway };
 export const ACTIVE_STATUSES = ['initiated', 'submitted', 'pending'] as const;
@@ -42,11 +43,14 @@ export async function recordPaymentEvent(executor: Executor, input: {
 }
 
 /** Crée le paiement AVANT l'appel au prestataire : en cas de coupure, on revérifie avec le même identifiant. */
-export async function createOnlinePayment(tx: Transaction, input: { orderId: string; customerId: string; amount: bigint; msisdn: string; operator: string }) {
+export async function createOnlinePayment(
+  tx: Transaction,
+  input: PaymentTarget & { customerId: string; amount: bigint; msisdn: string; operator: string; metadata?: Record<string, unknown> },
+) {
   const reference = await nextNumber(tx, 'PAY');
   const depositId = crypto.randomUUID();
   const [row] = await tx.insert(payments).values({
-    reference, method: 'mobile_money_online', provider: 'pawapay', providerTransactionId: depositId, orderId: input.orderId, customerId: input.customerId,
+    reference, method: 'mobile_money_online', provider: 'pawapay', providerTransactionId: depositId, orderId: input.orderId ?? null, invoiceId: input.invoiceId ?? null, customerId: input.customerId, metadata: input.metadata ?? null,
     amount: input.amount, payerMsisdn: input.msisdn, providerChannel: input.operator, status: 'initiated', idempotencyKey: `deposit:${depositId}`,
     nextCheckAt: new Date(Date.now() + 30_000),
   }).returning();
@@ -64,6 +68,10 @@ export const activePaymentForOrder = async (orderId: string) =>
   (await getDb().select().from(payments).where(and(eq(payments.orderId, orderId), inArray(payments.status, [...ACTIVE_STATUSES]))))[0] ?? null;
 export const lastOnlinePaymentForOrder = async (orderId: string) =>
   (await getDb().select().from(payments).where(and(eq(payments.orderId, orderId), eq(payments.provider, 'pawapay'))).orderBy(desc(payments.createdAt)).limit(1))[0] ?? null;
+export const activePaymentForInvoice = async (invoiceId: string) =>
+  (await getDb().select().from(payments).where(and(eq(payments.invoiceId, invoiceId), inArray(payments.status, [...ACTIVE_STATUSES]))))[0] ?? null;
+export const lastOnlinePaymentForInvoice = async (invoiceId: string) =>
+  (await getDb().select().from(payments).where(and(eq(payments.invoiceId, invoiceId), eq(payments.provider, 'pawapay'))).orderBy(desc(payments.createdAt)).limit(1))[0] ?? null;
 
 export async function duePaymentIds(limit = 50): Promise<string[]> {
   const rows = await getDb().select({ id: payments.id }).from(payments)

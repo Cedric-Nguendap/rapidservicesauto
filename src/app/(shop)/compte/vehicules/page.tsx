@@ -1,9 +1,9 @@
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
 import { Car } from 'lucide-react';
 import { CustomerVehicleForm } from '@/app/_shared/customer-vehicle-form';
 import { listCustomerVehicles } from '@/modules/customers';
 import { listMakes } from '@/modules/vehicles';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Card, Details, EmptyState } from '@/ui/display';
 import { ActionButton, ActionForm } from '@/ui/form';
 import { setVehicleAction } from '../../actions';
@@ -39,6 +39,7 @@ export default async function MyVehiclesPage() {
                     <Button type="submit" variant="secondary" size="sm">Voir les pièces compatibles</Button>
                   </ActionForm>
                 )}
+                <ButtonLink href={`/compte/vehicules/${v.id}` as Route} variant="outline" size="sm">Carnet d’entretien</ButtonLink>
                 <ActionButton action={archiveMyVehicleAction} fields={{ id: v.id }} confirm="Retirer ce véhicule de votre compte ?">Retirer</ActionButton>
               </div>
               <details className="border-t border-steel-100 pt-3">

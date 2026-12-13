@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { CheckCircle2, Circle } from 'lucide-react';
@@ -6,11 +6,13 @@ import { getOrCreateCustomerForUser } from '@/modules/customers';
 import { getSessionUser } from '@/modules/identity/session';
 import { CUSTOMER_PHASES, getInterventionForCustomer } from '@/modules/interventions';
 import { PHASE_TONES } from '@/app/_shared/interventions';
-import { Alert, Breadcrumbs, Card, Details, formatDateTime, Pill } from '@/ui/display';
+import { onlinePaymentAvailable } from '@/modules/sales';
+import { ButtonLink } from '@/ui/button';
+import { Alert, Breadcrumbs, Card, Details, fcfa, formatDateTime, Pill } from '@/ui/display';
 
 export const metadata: Metadata = { title: 'Suivi de mon véhicule', robots: { index: false, follow: false } };
 
-type Props = { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string }> };
+type Props = { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string; paye?: string }> };
 
 /** Suivi client : étape, tâches, messages et photos partagés par l'atelier. */
 export default async function InterventionTrackingPage({ params, searchParams }: Props) {
@@ -19,6 +21,8 @@ export default async function InterventionTrackingPage({ params, searchParams }:
   const customerId = user && !user.isStaff ? (await getOrCreateCustomerForUser(user)).id : null;
   const i = await getInterventionForCustomer(number, { customerId, token: query.t ?? null });
   if (!i) notFound();
+  const token = query.t ? `?t=${query.t}` : '';
+  const docToken = `?t=${i.token}`;
   return (
     <div className="container-rsa flex max-w-3xl flex-col gap-6 py-8">
       <Breadcrumbs items={[{ label: 'Accueil', href: '/' }, { label: 'Garage', href: '/garage' }, { label: `Suivi ${i.number}` }]} />
@@ -27,6 +31,7 @@ export default async function InterventionTrackingPage({ params, searchParams }:
         <h1 className="font-display text-3xl font-bold text-blue-900 uppercase sm:text-4xl">{i.vehicleLabel ?? 'Mon véhicule'}</h1>
         <p><Pill tone={PHASE_TONES[i.phase]}>{i.status}</Pill></p>
       </header>
+      {query.paye && i.invoice?.due === 0n && <Alert tone="success" title="Paiement reçu">Merci ! Votre reçu est disponible ci-dessous.</Alert>}
       {i.phase === 'ready' && <Alert tone="success" title="Votre véhicule est prêt">Vous pouvez venir le récupérer au garage aux heures d’ouverture.</Alert>}
       {i.phase === 'awaiting_approval' && <Alert tone="warning" title="Votre accord est attendu">Le garage vous a envoyé un devis{i.quoteNumber ? ` (${i.quoteNumber})` : ''} : les travaux commencent après votre accord.</Alert>}
 
@@ -64,6 +69,26 @@ export default async function InterventionTrackingPage({ params, searchParams }:
           <ul className="flex flex-col gap-1">
             {i.parts.map((p) => <li key={p.id}>{p.quantity} × {p.description}</li>)}
           </ul>
+        </Card>
+      )}
+
+      {i.invoice && (
+        <Card title="Facture">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <a href={`/api/documents/facture/${i.invoice.id}${docToken}`} target="_blank" rel="noopener" className="font-mono font-semibold">Facture {i.invoice.number} (PDF)</a>
+            <Pill tone={i.invoice.due > 0n ? 'warning' : 'success'}>{i.invoice.due > 0n ? `Reste à payer ${fcfa(i.invoice.due)}` : 'Réglée'}</Pill>
+          </div>
+          <Details items={[['Total TTC', fcfa(i.invoice.grandTotal)], ['Déjà réglé', fcfa(i.invoice.paid)]]} />
+          {i.invoice.receipts.length > 0 && (
+            <ul className="flex flex-col gap-1 text-sm">
+              {i.invoice.receipts.map((r) => (
+                <li key={r.id}><a href={`/api/documents/recu/${r.id}${docToken}`} target="_blank" rel="noopener">Reçu {r.number} · {fcfa(r.amount)}</a></li>
+              ))}
+            </ul>
+          )}
+          {i.invoice.due > 0n && (onlinePaymentAvailable()
+            ? <ButtonLink href={`/interventions/${i.number}/paiement${token}` as Route} className="self-start">Payer {fcfa(i.invoice.due)} par Mobile Money</ButtonLink>
+            : <p className="text-sm text-steel-700">Règlement au comptoir du garage, au moment de récupérer le véhicule.</p>)}
         </Card>
       )}
 

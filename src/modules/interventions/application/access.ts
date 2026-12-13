@@ -2,11 +2,18 @@ import 'server-only';
 import { and, count, eq } from 'drizzle-orm';
 import type { Executor, Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
+import { getEnv } from '@/platform/config/env';
 import { can, requirePermission, type Actor } from '@/platform/rbac';
+import { deriveToken } from '@/platform/security/derive';
 import { OPEN_PHASES, PHASES } from '../domain/interventions';
 import { interventionAssignments, interventions } from '../infra/schema';
 
 type Intervention = typeof interventions.$inferSelect;
+export type InterventionAccess = { customerId: string | null; token: string | null };
+
+/** Lien de suivi client, signé (aucun jeton stocké). */
+export const interventionToken = (id: string) => deriveToken('intervention', id);
+export const interventionUrl = (i: { number: string; id: string }) => `${getEnv().APP_URL}/interventions/${i.number}?t=${interventionToken(i.id)}`;
 
 export const isManager = (actor: Actor) => can(actor, 'interventions.manage');
 

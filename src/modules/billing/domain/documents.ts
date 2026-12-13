@@ -39,6 +39,8 @@ export interface ReceiptSnapshot {
   seller: SellerSnapshot;
   payerName: string;
   orderNumber: string | null;
+  /** Facture d'atelier réglée par ce paiement. */
+  invoiceNumber?: string | null;
   methodLabel: string;
   providerReference: string | null;
   paymentReference: string;

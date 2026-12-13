@@ -1,6 +1,7 @@
 import { documentOwner, renderDocument, type DocumentKind } from '@/modules/billing';
 import { getOrCreateCustomerForUser } from '@/modules/customers';
 import { getActor, getSessionUser } from '@/modules/identity/session';
+import { canAccessInterventionDocuments } from '@/modules/interventions';
 import { renderQuoteRevision } from '@/modules/quotes';
 import { canAccessOrderDocuments } from '@/modules/sales';
 import { can, type Permission } from '@/platform/rbac';
@@ -15,7 +16,7 @@ const notFound = () => new Response('Document introuvable.', { status: 404, head
 
 /**
  * PDF des reçus, factures, avoirs et devis, générés à la demande.
- * Accès : personnel autorisé, client propriétaire de la commande (ou du devis), ou lien signé (`?t=`).
+ * Accès : personnel autorisé, client propriétaire de la commande, de l'intervention ou du devis, ou lien signé (`?t=`).
  * Toute autre demande reçoit 404, sans révéler si le document existe.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ kind: string; id: string }> }) {
@@ -28,10 +29,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
 
   const actor = await getActor();
   let allowed = actor.isStaff && can(actor, ...config.staff);
-  if (!allowed && owner.orderId) {
+  if (!allowed && (owner.orderId || owner.interventionId)) {
     const user = await getSessionUser();
-    const customerId = user && !user.isStaff ? (await getOrCreateCustomerForUser(user)).id : null;
-    allowed = await canAccessOrderDocuments(owner.orderId, { customerId, token: new URL(request.url).searchParams.get('t') });
+    const access = { customerId: user && !user.isStaff ? (await getOrCreateCustomerForUser(user)).id : null, token: new URL(request.url).searchParams.get('t') };
+    allowed = owner.orderId
+      ? await canAccessOrderDocuments(owner.orderId, access)
+      : await canAccessInterventionDocuments(owner.interventionId!, access);
   }
   if (!allowed) return notFound();
 

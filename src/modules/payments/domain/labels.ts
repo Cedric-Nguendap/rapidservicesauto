@@ -6,6 +6,11 @@ export const PAYMENT_RECORD_STATUS_LABELS: Record<string, string> = {
 export const PAYMENT_RECORD_STATUS_TONES: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
   initiated: 'info', submitted: 'info', pending: 'info', completed: 'success', failed: 'danger', expired: 'neutral', cancelled: 'neutral',
 };
+/** Encaissements saisis par le personnel (comptoir de l'atelier). */
+export const COUNTER_METHOD_LABELS = {
+  cash_counter: 'Espèces', card_terminal: 'Carte bancaire (TPE)', bank_transfer: 'Virement', other: 'Autre',
+} as const;
+export type CounterMethod = keyof typeof COUNTER_METHOD_LABELS;
 export const REFUND_STATUS_LABELS: Record<string, string> = {
   requested: 'Demandé', submitted: 'Envoyé', completed: 'Effectué', failed: 'Échoué', rejected: 'Refusé',
 };

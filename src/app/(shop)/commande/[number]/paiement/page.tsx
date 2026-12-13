@@ -8,8 +8,8 @@ import { getOrderForCustomer } from '@/modules/sales';
 import { Alert, fcfa, formatDateTime } from '@/ui/display';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { getCartOwner } from '../../../context';
-import { startPaymentAction } from '../../actions';
-import { PaymentWaiting } from './waiting';
+import { PaymentWaiting } from '../../../_payment/waiting';
+import { pollPaymentAction, startPaymentAction } from '../../actions';
 
 export const metadata: Metadata = { title: 'Paiement Mobile Money', robots: { index: false, follow: false } };
 
@@ -44,7 +44,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
             Une demande de paiement de <strong>{fcfa(active.amount)}</strong> a été envoyée au <strong className="font-mono">{maskMsisdn(active.payerMsisdn)}</strong> ({operatorName(active.providerChannel)}).
             Validez-la avec votre code secret Mobile Money.
           </p>
-          <PaymentWaiting number={order.number} token={t ?? null} />
+          <PaymentWaiting poll={pollPaymentAction.bind(null, order.number, t ?? null)} paidHref={`/commande/${order.number}?${new URLSearchParams({ ...(t ? { t } : {}), paye: '1' })}`} />
           <p className="text-xs text-steel-500">Pas de demande reçue ? Vérifiez le numéro et le solde, puis patientez : la demande expire automatiquement si elle n’est pas validée.</p>
         </section>
       ) : (

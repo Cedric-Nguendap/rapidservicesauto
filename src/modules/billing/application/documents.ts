@@ -11,6 +11,7 @@ import { getSetting } from '@/platform/settings';
 import {
   checkInvoiceTotals, creditableAmount, taxFromInclusive, type BillToSnapshot, type InvoiceLineInput, type SellerSnapshot,
 } from '../domain/documents';
+import { payments } from '@/modules/payments/infra/schema';
 import { creditNotes, invoiceLines, invoices, receipts } from '../infra/schema';
 
 /** Coordonnées du vendeur au moment de l'émission. La raison sociale est obligatoire sur tout document. */
@@ -32,6 +33,7 @@ export interface ReceiptInput {
   paymentReference: string;
   orderId: string | null;
   orderNumber: string | null;
+  invoiceNumber?: string | null;
   customerId: string | null;
   payerName: string;
   amount: bigint;
@@ -50,7 +52,7 @@ export async function issueReceipt(tx: Transaction, input: ReceiptInput): Promis
     customerId: input.customerId,
     amount: input.amount,
     snapshot: {
-      seller: await sellerSnapshot(tx), payerName: input.payerName, orderNumber: input.orderNumber, methodLabel: input.methodLabel,
+      seller: await sellerSnapshot(tx), payerName: input.payerName, orderNumber: input.orderNumber, invoiceNumber: input.invoiceNumber ?? null, methodLabel: input.methodLabel,
       providerReference: input.providerReference, paymentReference: input.paymentReference,
     },
   }).returning({ id: receipts.id });
@@ -115,7 +117,7 @@ export async function issueInvoice(tx: Transaction, actor: Actor, input: Invoice
   return { id: invoice!.id, number };
 }
 
-const creditedFor = (executor: Executor, invoiceId: string) =>
+export const creditedFor = (executor: Executor, invoiceId: string) =>
   executor.select({ total: sum(creditNotes.amount).mapWith((v) => BigInt(v ?? 0)) }).from(creditNotes).where(eq(creditNotes.invoiceId, invoiceId)).then((r) => r[0]?.total ?? 0n);
 
 /** Avoir sur une facture émise : partiel ou total, jamais au-delà du montant facturé. */
@@ -162,17 +164,19 @@ export async function listOrderDocuments(orderId: string): Promise<OrderDocument
 export type DocumentKind = 'receipt' | 'invoice' | 'credit_note';
 
 /** Rattachement d'un document, pour vérifier qui peut le télécharger. */
-export async function documentOwner(kind: DocumentKind, id: string): Promise<{ orderId: string | null; customerId: string | null } | null> {
+export async function documentOwner(kind: DocumentKind, id: string): Promise<{ orderId: string | null; interventionId: string | null; customerId: string | null } | null> {
   const db = getDb();
   if (kind === 'receipt') {
-    const [r] = await db.select({ orderId: receipts.orderId, customerId: receipts.customerId }).from(receipts).where(eq(receipts.id, id));
+    const [r] = await db.select({ orderId: receipts.orderId, interventionId: invoices.interventionId, customerId: receipts.customerId }).from(receipts)
+      .innerJoin(payments, eq(payments.id, receipts.paymentId)).leftJoin(invoices, eq(invoices.id, payments.invoiceId)).where(eq(receipts.id, id));
     return r ?? null;
   }
   if (kind === 'invoice') {
-    const [r] = await db.select({ orderId: invoices.orderId, customerId: invoices.customerId }).from(invoices).where(eq(invoices.id, id));
+    const [r] = await db.select({ orderId: invoices.orderId, interventionId: invoices.interventionId, customerId: invoices.customerId }).from(invoices).where(eq(invoices.id, id));
     return r ?? null;
   }
-  const [r] = await db.select({ orderId: invoices.orderId, customerId: invoices.customerId }).from(creditNotes).innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId)).where(eq(creditNotes.id, id));
+  const [r] = await db.select({ orderId: invoices.orderId, interventionId: invoices.interventionId, customerId: invoices.customerId }).from(creditNotes)
+    .innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId)).where(eq(creditNotes.id, id));
   return r ?? null;
 }
 

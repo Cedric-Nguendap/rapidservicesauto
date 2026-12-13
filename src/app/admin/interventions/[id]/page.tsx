@@ -5,8 +5,9 @@ import { notFound } from 'next/navigation';
 import { Camera, CheckCircle2, Circle, Play, Square, Timer } from 'lucide-react';
 import { requireStaff } from '@/modules/identity/session';
 import {
-  formatMinutes, getIntervention, listMechanics, mechanicCanMove, nextPhases, PART_STATUSES, PHASES, type Phase,
+  BILLABLE_TYPES, formatMinutes, getIntervention, getInvoiceDraft, listMechanics, mechanicCanMove, nextPhases, PART_STATUSES, PHASES, type Phase,
 } from '@/modules/interventions';
+import { COUNTER_METHOD_LABELS } from '@/modules/payments';
 import { QUOTE_STATUSES } from '@/modules/quotes';
 import { can } from '@/platform/rbac';
 import { toLocalInput } from '@/platform/time';
@@ -15,8 +16,10 @@ import { ButtonLink } from '@/ui/button';
 import { Breadcrumbs, Card, Details, fcfa, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import {
-  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, partAction, saveDetailsAction, taskStatusAction, timerAction, unassignAction,
+  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, partAction, saveDetailsAction, taskStatusAction, timerAction,
+  unassignAction,
 } from '../actions';
+import { InvoiceForm } from './invoice-form';
 import { PartPicker } from './part-picker';
 
 export const metadata: Metadata = { title: 'Intervention' };
@@ -34,6 +37,8 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
   const mechanics = manager && open ? await listMechanics() : [];
   const fields = { id: i.id };
   const needsReason = i.phase === 'awaiting_approval' || i.phase === 'ready' || moves.includes('cancelled');
+  const billing = can(actor, 'invoices.read') || can(actor, 'invoices.manage');
+  const draft = !i.invoice && can(actor, 'invoices.manage') && i.phase !== 'cancelled' ? await getInvoiceDraft(actor, i.id) : null;
 
   return (
     <>
@@ -130,6 +135,63 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
             {open && <PartPicker interventionId={i.id} allowCustom={manager} />}
           </Card>
 
+          {billing && (
+            <Card title="Facturation">
+              {i.invoice ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <a href={`/api/documents/facture/${i.invoice.id}`} target="_blank" rel="noopener" className="font-mono font-semibold">Facture {i.invoice.number}</a>
+                    <Pill tone={i.invoice.due > 0n ? 'warning' : 'success'}>{i.invoice.due > 0n ? `Reste ${fcfa(i.invoice.due)}` : 'Réglée'}</Pill>
+                  </div>
+                  <Details items={[
+                    ['Total TTC', fcfa(i.invoice.grandTotal)],
+                    ['Encaissé', fcfa(i.invoice.paid)],
+                    ...(i.invoice.credited > 0n ? [['Avoirs', fcfa(i.invoice.credited)] as [string, string]] : []),
+                  ]} />
+                  {i.invoice.receipts.length > 0 && (
+                    <ul className="flex flex-col gap-1 text-sm">
+                      {i.invoice.receipts.map((r) => (
+                        <li key={r.id} className="flex justify-between gap-2">
+                          <a href={`/api/documents/recu/${r.id}`} target="_blank" rel="noopener" className="font-mono">{r.number}</a>
+                          <span className="tabular-nums">{formatDateTime(r.issuedAt)} · {fcfa(r.amount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {i.invoice.due > 0n && can(actor, 'payments.collect') && (
+                    <ActionForm action={collectInvoiceAction} success="toast" className="flex flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
+                      <input type="hidden" name="invoiceId" value={i.invoice.id} />
+                      <SelectField label="Moyen de paiement" name="method" required defaultValue="cash_counter"
+                        options={Object.entries(COUNTER_METHOD_LABELS).map(([value, label]) => ({ value, label }))} />
+                      <SubmitButton pendingLabel="Encaissement…">Encaisser {fcfa(i.invoice.due)}</SubmitButton>
+                    </ActionForm>
+                  )}
+                  {i.invoice.due > 0n && <p className="text-sm text-steel-500">Le client peut aussi régler par Mobile Money depuis son lien de suivi.</p>}
+                </>
+              ) : draft ? (
+                <>
+                  {draft.lines.length > 0 ? (
+                    <ul className="flex flex-col divide-y divide-steel-100 text-sm">
+                      {draft.lines.map((l, n) => (
+                        <li key={n} className="flex justify-between gap-3 py-2">
+                          <span>{l.quantity} × {l.description} <span className="text-steel-500">· {BILLABLE_TYPES[l.lineType].toLowerCase()}</span></span>
+                          <span className="tabular-nums">{fcfa(l.lineTotal)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-steel-500">Aucune ligne reprise : sans devis accepté ni pièce posée, ajoutez la main-d’œuvre ci-dessous.</p>
+                  )}
+                  {draft.invoiceable
+                    ? <InvoiceForm interventionId={i.id} baseTotal={draft.totals.grandTotal.toString()} />
+                    : <p className="text-sm text-steel-500">La facture s’émet une fois les travaux terminés. Aperçu : {fcfa(draft.totals.grandTotal)}.</p>}
+                </>
+              ) : (
+                <p className="text-sm text-steel-500">Pas encore de facture.</p>
+              )}
+            </Card>
+          )}
+
           <Card title="Photos">
             {i.media.length > 0 ? (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -204,7 +266,6 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
               ['Contact', <span key="c">{i.contactName}{i.contactPhone && <> · <a href={`tel:${i.contactPhone}`}>{i.contactPhone}</a></>}</span>],
               ['Fin estimée', formatDateTime(i.estimatedCompletionAt)],
               ['Devis', i.quote ? (can(actor, 'quotes.read') ? <Link key="q" href={`/admin/devis/${i.quote.id}` as Route}>{i.quote.number} · {QUOTE_STATUSES[i.quote.status].toLowerCase()}</Link> : `${i.quote.number} · ${QUOTE_STATUSES[i.quote.status].toLowerCase()}`) : '—'],
-              ['Facture', i.invoice ? i.invoice.number : '—'],
               ...(i.releaseOverride ? [['Restitué sans facture', i.releaseOverride] as [string, string]] : []),
             ]} />
             {manager && can(actor, 'customers.read') && <Link href={`/admin/clients/${i.customerId}` as Route} className="text-sm">Voir la fiche client</Link>}

@@ -35,7 +35,8 @@ describe('préférences de communication', () => {
     expect((await sendNewsletter(id, `nl-${id}-2`)).status).toBe('sent');
 
     const messages = await listCustomerNotifications(id);
-    expect(messages.map((m) => [m.label, m.status])).toEqual([['Newsletter', 'sent'], ['Newsletter', 'skipped']]);
+    // Deux envois dans la même milliseconde possibles sous charge : l'ordre entre eux n'est pas garanti.
+    expect(messages.map((m) => [m.label, m.status]).sort()).toEqual([['Newsletter', 'sent'], ['Newsletter', 'skipped']]);
   });
 
   it('désabonne par lien signé, sans connexion', async () => {

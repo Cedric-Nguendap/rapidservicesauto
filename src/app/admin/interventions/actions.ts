@@ -3,13 +3,17 @@
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { collectInvoicePayment } from '@/modules/billing';
 import { searchVariants } from '@/modules/catalog';
 import { changeAppointmentStatus, getAppointment } from '@/modules/garage';
 import { getActor } from '@/modules/identity/session';
 import {
   addInterventionNote, addInterventionPhotos, addPart, addTask, cancelPart, consumePart, reservePart, returnPart, assignMechanic, changePhase, openIntervention, saveInterventionDetails, setTaskStatus,
-  formatMinutes, startTimer, stopTimer, unassignMechanic, type Phase,
+  formatMinutes, invoiceIntervention, startTimer, stopTimer, unassignMechanic, type Phase,
 } from '@/modules/interventions';
+import { COUNTER_METHOD_LABELS, type CounterMethod } from '@/modules/payments';
+import { AppError } from '@/platform/errors';
+import { fcfa } from '@/ui/display';
 import { can } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { f } from '@/platform/validation';
@@ -143,5 +147,36 @@ export async function partAction(_: ActionState, form: FormData) {
     if (op === 'return') await returnPart(actor, partId, null);
     if (op === 'cancel') await cancelPart(actor, partId);
     return PART_MESSAGES[op];
+  });
+}
+
+const extraSchema = z.array(z.object({
+  lineType: z.enum(['labor', 'fee', 'discount']), description: z.string().trim().min(1, 'Désignation obligatoire').max(200),
+  quantity: f.decimal(), unitPrice: z.string().regex(/^\d{1,9}$/, 'Prix invalide').transform((v) => BigInt(v)),
+})).max(30);
+
+export async function invoiceInterventionAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { id, extras } = parseForm(idSchema.extend({ extras: f.text(20_000) }), form);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(extras);
+    } catch {
+      throw new AppError('VALIDATION_FAILED', 'Lignes ajoutées illisibles.');
+    }
+    const lines = extraSchema.safeParse(parsed);
+    if (!lines.success) throw new AppError('VALIDATION_FAILED', `Ligne ajoutée : ${lines.error.issues[0]?.message ?? 'saisie invalide'}.`);
+    const invoice = await invoiceIntervention(actor, id, lines.data);
+    return `Facture ${invoice.number} émise et envoyée au client.`;
+  });
+}
+
+export async function collectInvoiceAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { invoiceId, method } = parseForm(z.object({
+      invoiceId: f.id(), method: z.enum(Object.keys(COUNTER_METHOD_LABELS) as [CounterMethod, ...CounterMethod[]], { error: 'Choisissez le moyen de paiement' }),
+    }), form);
+    const { amount } = await collectInvoicePayment(actor, invoiceId, method);
+    return `Paiement de ${fcfa(amount)} encaissé : reçu émis.`;
   });
 }

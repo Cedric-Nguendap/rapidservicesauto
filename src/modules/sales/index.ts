@@ -11,7 +11,7 @@ export {
   ORDER_TABS, type OrderTab,
 } from './application/queries';
 export {
-  startOnlinePayment, settlePayment, checkPayment, handleProviderCallback, checkDuePayments, refundOrder, checkRefund, reconcilePayments,
+  startOnlinePayment, startInvoicePayment, settlePayment, checkPayment, handleProviderCallback, checkDuePayments, refundOrder, checkRefund, reconcilePayments,
 } from './application/online-payment';
 export { invoiceOrder, canAccessOrderDocuments } from './application/invoicing';
 export { placeBackofficeOrder, searchSellableVariants, type BackofficeOrderInput } from './application/backoffice';

@@ -10,12 +10,11 @@ import { notify } from '@/modules/notifications';
 import { convertAcceptedQuote, quoteStatus } from '@/modules/quotes';
 import { quotes } from '@/modules/quotes/infra/schema';
 import { recordAudit } from '@/platform/audit';
-import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { contains, pgErrorCode } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
-import { checkToken, deriveToken } from '@/platform/security/derive';
+import { checkToken } from '@/platform/security/derive';
 import { nextNumber } from '@/platform/sequences';
 import {
   approvalGate, canMove, CUSTOMER_PHASES, mechanicCanMove, minutesBetween, NOTIFIED_PHASES, OPEN_PHASES, PHASES, type Phase,
@@ -23,15 +22,13 @@ import {
 import {
   interventionAssignments, interventionMedia, interventionNotes, interventionPhaseHistory, interventions, interventionTasks, interventionTimeEntries,
 } from '../infra/schema';
-import { assertAccess, assertOpen, isManager, lockIntervention, requireWorkshop } from './access';
+import { assertAccess, assertOpen, interventionToken, interventionUrl, isManager, lockIntervention, requireWorkshop, type InterventionAccess } from './access';
+import { interventionBilling } from './invoicing';
 import { listParts, partsFromQuote, pendingParts, releaseAllParts } from './parts';
 
 type Intervention = typeof interventions.$inferSelect;
-export type InterventionAccess = { customerId: string | null; token: string | null };
 type TaskStatus = typeof interventionTasks.$inferSelect.status;
 
-export const interventionToken = (id: string) => deriveToken('intervention', id);
-export const interventionUrl = (i: { number: string; id: string }) => `${getEnv().APP_URL}/interventions/${i.number}?t=${interventionToken(i.id)}`;
 
 async function vehicleLabel(i: Pick<Intervention, 'customerId' | 'customerVehicleId' | 'vehicleText'>) {
   if (!i.customerVehicleId) return i.vehicleText;
@@ -383,7 +380,7 @@ export async function getIntervention(actor: Actor, id: string) {
     db.select({ h: interventionPhaseHistory, by: users.name }).from(interventionPhaseHistory).leftJoin(users, eq(users.id, interventionPhaseHistory.changedBy))
       .where(eq(interventionPhaseHistory.interventionId, id)).orderBy(asc(interventionPhaseHistory.createdAt)),
     i.quoteId ? db.select({ id: quotes.id, number: quotes.number, status: quotes.status }).from(quotes).where(eq(quotes.id, i.quoteId)).then((r) => r[0] ?? null) : null,
-    interventionInvoice(db, id),
+    interventionBilling(id),
     listParts(id),
   ]);
   const urls = await getMedia(media.map((m) => m.mediaId));
@@ -404,7 +401,7 @@ export async function getInterventionForCustomer(number: string, access: Interve
   const db = getDb();
   const [i] = await db.select().from(interventions).where(eq(interventions.number, number.toUpperCase()));
   if (!i || !isOwner(i, access)) return null;
-  const [tasks, notes, media, history, quote, parts] = await Promise.all([
+  const [tasks, notes, media, history, quote, parts, billing] = await Promise.all([
     db.select({ id: interventionTasks.id, description: interventionTasks.description, status: interventionTasks.status }).from(interventionTasks)
       .where(and(eq(interventionTasks.interventionId, i.id), sql`${interventionTasks.status} <> 'cancelled'`)).orderBy(asc(interventionTasks.position)),
     db.select({ id: interventionNotes.id, body: interventionNotes.body, createdAt: interventionNotes.createdAt }).from(interventionNotes)
@@ -414,10 +411,12 @@ export async function getInterventionForCustomer(number: string, access: Interve
       .where(eq(interventionPhaseHistory.interventionId, i.id)).orderBy(asc(interventionPhaseHistory.createdAt)),
     i.quoteId ? db.select({ number: quotes.number }).from(quotes).where(eq(quotes.id, i.quoteId)).then((r) => r[0] ?? null) : null,
     listParts(i.id),
+    interventionBilling(i.id),
   ]);
   const urls = await getMedia(media.map((m) => m.mediaId));
   return {
-    id: i.id, number: i.number, phase: i.phase, status: CUSTOMER_PHASES[i.phase], contactName: i.contactName, vehicleLabel: await vehicleLabel(i),
+    invoice: billing ? { id: billing.id, number: billing.number, grandTotal: billing.grandTotal, paid: billing.paid, due: billing.due, receipts: billing.receipts } : null,
+    id: i.id, number: i.number, phase: i.phase, status: CUSTOMER_PHASES[i.phase], contactName: i.contactName, contactPhone: i.contactPhone, vehicleLabel: await vehicleLabel(i),
     reportedProblem: i.reportedProblem, checkedInAt: i.checkedInAt, estimatedCompletionAt: i.estimatedCompletionAt, releasedAt: i.releasedAt,
     tasks, notes, history, quoteNumber: quote?.number ?? null, token: interventionToken(i.id),
     parts: parts.filter((p) => p.status === 'consumed').map((p) => ({ id: p.id, description: p.description, quantity: p.quantity })),

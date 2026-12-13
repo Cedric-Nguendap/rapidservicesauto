@@ -1,4 +1,5 @@
 import type { Metadata, Route } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AddressForm } from '@/app/_shared/address-form';
 import { CustomerVehicleForm } from '@/app/_shared/customer-vehicle-form';
@@ -46,6 +47,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <li key={v.id} className="flex flex-col gap-2 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span><strong>{v.label}</strong>{v.registrationPlate && <span className="ml-2 font-mono text-sm">{v.registrationPlate}</span>}{v.vin && <span className="ml-2 font-mono text-xs text-steel-500">VIN {v.vin}</span>}</span>
+                    <Link href={`/admin/clients/${customer.id}/vehicules/${v.id}` as Route} className="text-sm">Historique</Link>
                     {editable && <ActionButton action={archiveCustomerVehicleAction} fields={{ ...hidden, id: v.id }} confirm="Retirer ce véhicule ?">Retirer</ActionButton>}
                   </div>
                   {editable && (

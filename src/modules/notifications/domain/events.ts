@@ -58,7 +58,7 @@ export const EVENTS = define({
   },
   'payment.failed': {
     label: 'Paiement échoué', category: 'transactional', variables: ['name', 'number', 'reason', 'url'],
-    email: { subject: 'Paiement non abouti — {{number}}', body: 'Bonjour {{name}},\n\nLe paiement de {{number}} n’a pas abouti : {{reason}}\nVotre commande est conservée, vous pouvez relancer le paiement :\n\n{{url}}' },
+    email: { subject: 'Paiement non abouti — {{number}}', body: 'Bonjour {{name}},\n\nLe paiement de {{number}} n’a pas abouti : {{reason}}\nRien n’est perdu, vous pouvez relancer le paiement :\n\n{{url}}' },
     sms: 'Rapide Services Auto : paiement non abouti pour {{number}}. Relancer : {{url}}',
   },
   'payment.refunded': {

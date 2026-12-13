@@ -53,7 +53,15 @@ test('intervention : réception, réparation, chronomètre, restitution, suivi c
   await step('Véhicule prêt');
   await admin.getByRole('button', { name: 'Restituer le véhicule' }).click();
   await expect(feedback(admin).filter({ hasText: /Aucune facture/ }).first()).toBeVisible();
-  await admin.fill('[name=note]', 'Facturation atelier à venir (test fictif)');
+  // Facture : pièce posée reprise, main-d'œuvre ajoutée, puis encaissement au comptoir.
+  await admin.getByRole('button', { name: /Ajouter une ligne/ }).click();
+  await admin.getByLabel('Désignation').fill('Remplacement roulement (fictif)');
+  await admin.getByLabel('Prix TTC').fill('15000');
+  await admin.getByRole('button', { name: 'Émettre la facture' }).click();
+  await expect(feedback(admin).filter({ hasText: /Facture FAC-\d{4}-\d{6} émise/ })).toBeVisible();
+  await admin.getByRole('button', { name: /^Encaisser/ }).click();
+  await expect(feedback(admin).filter({ hasText: /encaissé : reçu émis/ })).toBeVisible();
+  await expect(admin.getByText('Réglée', { exact: true })).toBeVisible();
   await step('Restituer le véhicule');
   await expect(admin.getByText('Restitué', { exact: true }).first()).toBeVisible();
   errors.assertNone();
@@ -64,6 +72,10 @@ test('intervention : réception, réparation, chronomètre, restitution, suivi c
   await expect(guest.getByRole('heading', { name: /Mitsubishi L200/ })).toBeVisible();
   await expect(guest.getByText('Roulement remplacé, essai routier concluant.')).toBeVisible();
   await expect(guest.getByRole('heading', { name: 'Pièces posées' })).toBeVisible();
+  await expect(guest.getByRole('link', { name: /^Facture FAC-.*\(PDF\)$/ })).toBeVisible();
+  await expect(guest.getByText('Réglée', { exact: true })).toBeVisible();
+  const pdf = await guest.request.get(await guest.getByRole('link', { name: /^Facture FAC-/ }).getAttribute('href') ?? '');
+  expect(pdf.headers()['content-type']).toBe('application/pdf');
   await expect(guest.getByText('Prêt : vous pouvez venir le récupérer')).toBeVisible();
   // Les notes internes et le temps passé ne sont jamais montrés au client.
   await expect(guest.getByText('Temps passé')).toHaveCount(0);
