@@ -19,6 +19,7 @@ export {
   customerReturnWindow, getReturnableOrder, requestReturn, decideReturn, receiveReturn, refundReturn, closeReturn, listReturns, countReturnsToHandle, getReturn, listReturnsForOrder,
   RETURN_VIEWS, type ReturnView, type ReturnInput, type ReturnAccess,
 } from './application/returns';
+export { sendCartReminders } from './application/cart-reminders';
 export { RETURN_STATUS_LABELS, type ReturnStatus } from './domain/returns';
 export * from './domain/order-status';
 export type { ShippingAddress } from './infra/schema';

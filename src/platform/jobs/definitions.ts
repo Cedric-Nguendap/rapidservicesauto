@@ -73,6 +73,15 @@ export const jobDefinitions = {
     expireInSeconds: 300,
     cron: '5 0 * * *',
   }),
+  'carts.remind': define({
+    payload: z.object({}).strict(),
+    description: 'Relance par e-mail les paniers abandonnés des clients ayant accepté les e-mails commerciaux.',
+    retryLimit: 1,
+    retryDelaySeconds: 300,
+    retryBackoff: false,
+    expireInSeconds: 600,
+    cron: '20 * * * *',
+  }),
   'payments.check_pending': define({
     payload: z.object({}).strict(),
     description: 'Revérifie auprès de PawaPay les paiements et remboursements restés en attente (callback perdu).',

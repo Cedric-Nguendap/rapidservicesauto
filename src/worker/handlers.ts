@@ -3,7 +3,7 @@ import { sendAppointmentReminders } from '@/modules/garage';
 import { notifyBackInStock } from '@/modules/inventory';
 import { registerConsentCheck, sendNotification } from '@/modules/notifications';
 import { expireQuotes } from '@/modules/quotes';
-import { checkDuePayments, expireOrders, reconcilePayments } from '@/modules/sales';
+import { checkDuePayments, expireOrders, reconcilePayments, sendCartReminders } from '@/modules/sales';
 import { systemActor } from '@/platform/rbac';
 import { recordHeartbeat, WORKER_HEARTBEAT } from '@/platform/health';
 import { purgeRateLimits } from '@/platform/http/rate-limit';
@@ -42,5 +42,8 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'orders.expire': async () => {
     await expireOrders();
+  },
+  'carts.remind': async () => {
+    await sendCartReminders();
   },
 };

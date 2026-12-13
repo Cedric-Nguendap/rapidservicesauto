@@ -1207,6 +1207,10 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   « terminée »), retrait proportionnel dans `applyRefundToOrder` (plafonné aux points de la commande et au solde).
   Conversion en coupon personnel `FID-` à usage unique créé par `pricing.createPersonalCoupon`. Programme inactif si
   `loyalty.enabled`, `loyalty.spend_per_point` ou `loyalty.point_value` manque (aucune valeur pré-remplie).
+- **Paniers abandonnés** : tâche `carts.remind` (toutes les heures, minute 20) ; paniers actifs de clients connus,
+  inactifs depuis `marketing.cart_reminder_hours` et depuis moins de 7 jours ; `carts.reminder_sent_at` posé par
+  mise à jour conditionnelle (jamais deux relances), remis à zéro par toute activité ; e-mail seulement, consentement
+  vérifié avant création puis de nouveau à l'envoi. Paniers invités non relancés (aucun contact connu).
 
 Périmètre prévu : avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 

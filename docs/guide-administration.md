@@ -109,6 +109,14 @@ avis à modérer).
   s'affiche sous le titre du produit et dans les données lues par les moteurs de recherche.
 - Désactivation complète : **Paramètres → Fidélité et avis → Avis clients**.
 
+### Relance des paniers abandonnés
+
+**Paramètres → Fidélité et avis → Relance de panier abandonné après (heures)** (vide = aucune relance). Toutes
+les heures, les clients connus dont le panier est inactif depuis ce délai (et depuis moins de 7 jours) reçoivent
+**un seul** e-mail, uniquement s'ils ont accepté les e-mails commerciaux ; le message contient un lien de
+désabonnement. Une nouvelle activité sur le panier permet une nouvelle relance plus tard. Les envois
+apparaissent dans **Administration → Notifications** (modèle modifiable ou désactivable).
+
 ### Programme de fidélité
 
 Inactif tant que **Paramètres → Fidélité et avis** n'est pas complet : activer le programme et renseigner le
