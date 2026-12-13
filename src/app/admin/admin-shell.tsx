@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { LayoutDashboard, MailWarning, Menu, Plus, Search, X } from 'lucide-react';
 import { buttonClass } from '@/ui/button';
 import { cn } from '@/ui/cn';
-import { Wordmark } from '@/ui/logo';
+import { Emblem, Wordmark } from '@/ui/logo';
 
 export interface ShellItem {
   href: string;
@@ -58,8 +58,8 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
     <div className="min-h-dvh bg-steel-50 lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
       {open && <button aria-label="Fermer le menu" className="fixed inset-0 z-40 bg-blue-900/60 lg:hidden" onClick={() => setDrawerFor(null)} />}
       <aside className={cn('fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col overflow-y-auto bg-blue-900 pb-8 text-white duration-250 ease-out-rsa max-lg:transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0 print:hidden', open ? 'translate-x-0' : '-translate-x-full max-lg:invisible')}>
-        <div className="flex items-center justify-between px-5 py-5">
-          <Link href="/admin" className="no-underline"><Wordmark subtitle="Back-office" /></Link>
+        <div className="flex items-start justify-between gap-2 px-5 py-5">
+          <Link href="/admin" className="min-w-0 flex-1 no-underline"><Wordmark subtitle="Back-office" /></Link>
           <button className="flex size-11 items-center justify-center lg:hidden" aria-label="Fermer le menu" onClick={() => setDrawerFor(null)}><X /></button>
         </div>
         <nav aria-label="Navigation du back-office" className="flex flex-col gap-4 px-3">
@@ -86,6 +86,7 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-steel-200 bg-white px-4 py-3 lg:px-7 print:hidden">
           <button className="flex size-11 flex-none items-center justify-center rounded-sm border border-steel-200 lg:hidden" aria-label="Ouvrir le menu" aria-expanded={open} onClick={() => setDrawerFor(pathname)}><Menu /></button>
+          <Link href="/admin" aria-label="Tableau de bord" className="flex-none lg:hidden"><Emblem /></Link>
           {canSearch ? (
             <form action="/admin/recherche" role="search" className="relative min-w-0 flex-1">
               <Search size={18} strokeWidth={1.75} className="absolute top-1/2 left-3.5 -translate-y-1/2 text-steel-500" aria-hidden="true" />
