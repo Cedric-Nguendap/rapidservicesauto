@@ -1223,6 +1223,10 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   anonymisé) par pages de 200 triées par identifiant, la position étant enregistrée avec chaque page ; clé de
   déduplication `newsletter:<campagne>:<client>`, donc un réessai n'envoie jamais deux fois. E-mail seulement (pas de
   SMS groupé). Les coupons personnels (`customer_id` renseigné) sont exclus de la liste et de l'édition des codes promo.
+- **Non réalisé à ce stade** : WhatsApp (exige un compte WhatsApp Business et des modèles approuvés par Meta),
+  recherche VIN et recherche par photo (exigent une source de données ou un service réel, non choisis), analyses
+  avancées et multi-dépôt avec transferts (à cadrer : le stock reste mono-dépôt). Promotions avancées limitées à
+  l'existant (promotions par périmètre, codes promo, bons personnels).
 
 Périmètre prévu : avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 
