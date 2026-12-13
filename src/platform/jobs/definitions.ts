@@ -82,6 +82,15 @@ export const jobDefinitions = {
     expireInSeconds: 600,
     cron: '20 * * * *',
   }),
+  'maintenance.remind': define({
+    payload: z.object({}).strict(),
+    description: 'Envoie les rappels d’entretien des véhicules clients (délai réglé dans les paramètres).',
+    retryLimit: 1,
+    retryDelaySeconds: 600,
+    retryBackoff: false,
+    expireInSeconds: 900,
+    cron: '0 9 * * *',
+  }),
   'payments.check_pending': define({
     payload: z.object({}).strict(),
     description: 'Revérifie auprès de PawaPay les paiements et remboursements restés en attente (callback perdu).',

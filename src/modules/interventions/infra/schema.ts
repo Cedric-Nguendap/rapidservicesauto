@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigserial, boolean, check, index, integer, pgEnum, pgTable, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigserial, boolean, check, date, index, integer, pgEnum, pgTable, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { customers, customerVehicles } from '@/modules/customers/infra/schema';
 import { appointments, garageServices } from '@/modules/garage/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
@@ -7,6 +7,7 @@ import { mediaAssets } from '@/modules/media/infra/schema';
 import { quoteRevisions, quotes } from '@/modules/quotes/infra/schema';
 import { productVariants } from '@/modules/catalog/infra/schema';
 import { amount, at, createdAt, id, updatedAt } from '@/platform/db/columns';
+import { MAINTENANCE_STATUSES } from '../domain/maintenance';
 
 /** Phases système (décision A2) : elles portent les règles ; les libellés client en découlent. */
 export const interventionPhase = pgEnum('intervention_phase', [
@@ -146,4 +147,30 @@ export const interventionParts = pgTable('intervention_parts', {
   index('intervention_parts_intervention_idx').on(t.interventionId),
   check('intervention_parts_quantity_chk', sql`${t.quantity} > 0`),
   check('intervention_parts_price_chk', sql`${t.unitPrice} >= 0`),
+]);
+
+export const maintenanceStatus = pgEnum('maintenance_status', MAINTENANCE_STATUSES);
+
+/**
+ * Entretien à prévoir sur un véhicule client (vidange, courroie…), planifié par l'atelier.
+ * Un rappel part avant l'échéance (paramètre `marketing.maintenance_reminder_days`), avec le consentement du client.
+ */
+export const maintenanceReminders = pgTable('maintenance_reminders', {
+  id: id(),
+  customerVehicleId: uuid().notNull().references(() => customerVehicles.id),
+  customerId: uuid().notNull().references(() => customers.id),
+  task: text().notNull(),
+  dueDate: date().notNull(),
+  dueMileage: integer(),
+  status: maintenanceStatus().notNull().default('planned'),
+  /** Intervention au cours de laquelle l'échéance a été fixée. */
+  interventionId: uuid().references(() => interventions.id),
+  remindedAt: at(),
+  createdBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('maintenance_reminders_vehicle_idx').on(t.customerVehicleId),
+  index('maintenance_reminders_due_idx').on(t.dueDate).where(sql`${t.status} = 'planned'`),
+  check('maintenance_reminders_mileage_chk', sql`${t.dueMileage} is null or ${t.dueMileage} > 0`),
 ]);

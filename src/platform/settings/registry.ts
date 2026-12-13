@@ -98,6 +98,10 @@ export const settingsRegistry = {
     schema: z.number().int().min(1).max(30 * 24), input: 'number', group: 'fidelite',
     label: 'Relance de panier abandonné après (heures)', description: 'Vide = aucune relance. Envoyée uniquement aux clients ayant accepté les messages commerciaux.',
   }),
+  'marketing.maintenance_reminder_days': define({
+    schema: z.number().int().min(1).max(90), input: 'number', group: 'fidelite',
+    label: 'Rappel d’entretien (jours avant l’échéance)', description: 'Vide = aucun rappel. Envoyé uniquement aux clients ayant accepté les messages commerciaux.',
+  }),
   'fulfillment.delivery_code_required': define({
     schema: z.boolean(), input: 'switch', group: 'commande', default: true,
     label: 'Code de remise à la livraison', description: 'Le livreur doit saisir le code reçu par le client pour valider la livraison.',

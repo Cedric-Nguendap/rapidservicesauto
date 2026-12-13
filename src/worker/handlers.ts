@@ -1,6 +1,7 @@
 import { hasConsent } from '@/modules/customers';
 import { sendAppointmentReminders } from '@/modules/garage';
 import { notifyBackInStock } from '@/modules/inventory';
+import { sendMaintenanceReminders } from '@/modules/interventions';
 import { registerConsentCheck, sendNotification } from '@/modules/notifications';
 import { expireQuotes } from '@/modules/quotes';
 import { checkDuePayments, expireOrders, reconcilePayments, sendCartReminders } from '@/modules/sales';
@@ -45,5 +46,8 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'carts.remind': async () => {
     await sendCartReminders();
+  },
+  'maintenance.remind': async () => {
+    await sendMaintenanceReminders();
   },
 };

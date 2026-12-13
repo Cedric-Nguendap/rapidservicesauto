@@ -19,12 +19,16 @@ import {
   addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, partAction, saveDetailsAction, taskStatusAction, timerAction,
   unassignAction,
 } from '../actions';
+import { PlanMaintenanceForm } from '../maintenance-form';
 import { InvoiceForm } from './invoice-form';
 import { PartPicker } from './part-picker';
 
 export const metadata: Metadata = { title: 'Intervention' };
 
 const OPEN: Phase[] = ['intake', 'diagnosis', 'awaiting_approval', 'awaiting_parts', 'in_progress', 'done', 'ready'];
+
+/** Phases où l'on fixe le prochain entretien (travaux engagés ou terminés). */
+const MAINTENANCE_PHASES: Phase[] = ['in_progress', 'done', 'ready', 'released'];
 
 export default async function InterventionPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireStaff('interventions.manage', 'interventions.assigned');
@@ -189,6 +193,15 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
               ) : (
                 <p className="text-sm text-steel-500">Pas encore de facture.</p>
               )}
+            </Card>
+          )}
+
+          {manager && i.customerVehicleId && MAINTENANCE_PHASES.includes(i.phase) && (
+            <Card title="Prochain entretien" action={
+              <Link href={`/admin/clients/${i.customerId}/vehicules/${i.customerVehicleId}` as Route} className="text-sm">Carnet du véhicule</Link>
+            }>
+              <p className="text-sm text-steel-700">Le client recevra un rappel avant l’échéance (s’il a accepté nos messages).</p>
+              <PlanMaintenanceForm vehicleId={i.customerVehicleId} interventionId={i.id} />
             </Card>
           )}
 

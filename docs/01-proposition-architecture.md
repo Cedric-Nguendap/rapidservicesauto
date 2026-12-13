@@ -1211,6 +1211,11 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   inactifs depuis `marketing.cart_reminder_hours` et depuis moins de 7 jours ; `carts.reminder_sent_at` posé par
   mise à jour conditionnelle (jamais deux relances), remis à zéro par toute activité ; e-mail seulement, consentement
   vérifié avant création puis de nouveau à l'envoi. Paniers invités non relancés (aucun contact connu).
+- **Carnet d'entretien et rappels** (module `interventions`, migration 0022) : `maintenance_reminders` (véhicule,
+  tâche, échéance `date`, kilométrage facultatif, intervention d'origine ; prévu → rappel envoyé → réalisé, ou
+  annulé). Tâche quotidienne `maintenance.remind` (9 h) : échéances dans `marketing.maintenance_reminder_days` jours
+  et en retard de 30 jours au plus, réclamées par mise à jour conditionnelle (un seul rappel), canaux filtrés par
+  consentement. Pas de rappel au kilométrage seul (le kilométrage courant n'est pas connu entre deux passages).
 
 Périmètre prévu : avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 

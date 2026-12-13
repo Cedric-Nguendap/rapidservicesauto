@@ -11,3 +11,5 @@ export {
 export { BILLABLE_TYPES, EXTRA_TYPES, type BillableType } from './domain/invoicing';
 export { addPart, reservePart, consumePart, returnPart, cancelPart, PART_STATUSES, type PartInput } from './application/parts';
 export { PHASES, CUSTOMER_PHASES, OPEN_PHASES, nextPhases, mechanicCanMove, formatMinutes, type Phase } from './domain/interventions';
+export { planMaintenance, closeMaintenance, listMaintenance, sendMaintenanceReminders } from './application/maintenance';
+export { MAINTENANCE_STATUS_LABELS, OPEN_MAINTENANCE, type MaintenanceStatus } from './domain/maintenance';

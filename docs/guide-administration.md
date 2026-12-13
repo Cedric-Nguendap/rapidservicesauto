@@ -117,6 +117,16 @@ les heures, les clients connus dont le panier est inactif depuis ce délai (et d
 désabonnement. Une nouvelle activité sur le panier permet une nouvelle relance plus tard. Les envois
 apparaissent dans **Administration → Notifications** (modèle modifiable ou désactivable).
 
+### Rappels d'entretien
+
+- **Planifier** : sur une intervention (carte « Prochain entretien », dès la réparation) ou dans le carnet du
+  véhicule (fiche client → Historique) : entretien à prévoir, échéance, kilométrage facultatif.
+- **Rappel** : **Paramètres → Fidélité et avis → Rappel d'entretien (jours avant l'échéance)** (vide = aucun rappel).
+  Chaque matin, les échéances proches déclenchent **un** rappel par e-mail et/ou SMS, uniquement sur les canaux
+  acceptés par le client. Une échéance dépassée de plus de 30 jours n'est plus rappelée.
+- **Suivi** : « Réalisé » ou « Annuler » dans le carnet. Le client voit ses entretiens à prévoir dans
+  **Mon compte → Mes véhicules → Carnet d'entretien**.
+
 ### Programme de fidélité
 
 Inactif tant que **Paramètres → Fidélité et avis** n'est pas complet : activer le programme et renseigner le
