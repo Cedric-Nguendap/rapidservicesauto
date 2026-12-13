@@ -1,11 +1,11 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
   changeAppointmentStatus, confirmAppointment, createStaffAppointment, proposeAppointment, saveAppointmentNotes,
 } from '@/modules/garage';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -59,6 +59,6 @@ export async function createStaffAppointmentAction(_: ActionState, form: FormDat
       problemDescription: f.optText(2000), internalNotes: f.optText(2000), source: z.enum(['phone', 'counter']),
     }), form);
     const id = await createStaffAppointment(actor, input);
-    redirect(`/admin/rendez-vous/${id}`);
+    await redirectWithToast(`/admin/rendez-vous/${id}`, 'Rendez-vous enregistré.');
   });
 }

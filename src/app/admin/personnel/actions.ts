@@ -1,9 +1,9 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { inviteStaff, resendInvitation, resetStaffTwoFactor, updateRolePermissions, updateStaff } from '@/modules/identity';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -13,7 +13,7 @@ export async function inviteStaffAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     const input = parseForm(z.object({ name: f.text(120), email: f.email(), phone: f.optPhone(), jobTitle: f.optText(120), roleIds: ids }), form);
     await inviteStaff(actor, input);
-    redirect('/admin/personnel');
+    await redirectWithToast('/admin/personnel', `Invitation envoyée à ${input.name}.`);
   });
 }
 

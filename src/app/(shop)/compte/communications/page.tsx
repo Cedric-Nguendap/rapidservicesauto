@@ -26,7 +26,7 @@ export default async function AccountCommunicationsPage() {
         <p className="text-sm text-steel-700">
           Les messages liés à vos commandes, paiements et rendez-vous sont toujours envoyés. Les offres, relances de panier et rappels d’entretien ne partent qu’avec votre accord.
         </p>
-        <ActionForm action={saveMyPreferencesAction}>
+        <ActionForm action={saveMyPreferencesAction} success="toast">
           <CheckboxField name="email" label="Recevoir les offres et rappels par e-mail" defaultChecked={prefs.email} />
           <CheckboxField name="sms" label="Recevoir les offres et rappels par SMS" defaultChecked={prefs.sms} />
           <SubmitButton variant="secondary" size="sm" className="self-start">Enregistrer</SubmitButton>

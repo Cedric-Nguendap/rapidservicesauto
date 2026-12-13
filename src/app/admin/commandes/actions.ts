@@ -1,7 +1,5 @@
 'use server';
 
-import type { Route } from 'next';
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { listCustomers } from '@/modules/customers';
 import { getActor } from '@/modules/identity/session';
@@ -11,6 +9,7 @@ import {
 import { issueCreditNote } from '@/modules/billing';
 import { requirePermission } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -150,6 +149,6 @@ export async function createBackofficeOrderAction(_: ActionState, form: FormData
     target = `/admin/commandes/${order.id}`;
     return `Commande ${order.number} enregistrée.`;
   });
-  if (target) redirect(target as Route);
+  if (target) await redirectWithToast(target, result.message);
   return result;
 }

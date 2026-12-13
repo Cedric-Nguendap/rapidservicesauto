@@ -1,9 +1,9 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { adjustStock, saveCount, startCount } from '@/modules/inventory';
 import { formToObject, parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -21,7 +21,7 @@ export async function adjustStockAction(_: ActionState, form: FormData) {
 export async function startCountAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     const { categoryId } = parseForm(z.object({ categoryId: f.optId() }), form);
-    redirect(`/admin/stock/inventaires/${await startCount(actor, categoryId)}`);
+    await redirectWithToast(`/admin/stock/inventaires/${await startCount(actor, categoryId)}`, 'Inventaire démarré.');
   });
 }
 

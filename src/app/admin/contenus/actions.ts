@@ -1,10 +1,10 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { deleteBanner, deleteFaq, restoreContentVersion, saveBanner, saveContent, saveFaq } from '@/modules/content';
 import { storeImage } from '@/modules/media';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -22,7 +22,7 @@ export async function saveContentAction(_: ActionState, form: FormData) {
     const cover = imageOf(form, 'cover');
     const coverMediaId = cover ? (await storeImage(cover, 'articles', actor.userId)).id : input.removeCover ? null : undefined;
     const id = await saveContent(actor, { ...input, coverMediaId });
-    if (!input.id) redirect(`/admin/contenus/${id}`);
+    if (!input.id) await redirectWithToast(`/admin/contenus/${id}`, 'Contenu créé.');
     return 'Contenu enregistré.';
   });
 }

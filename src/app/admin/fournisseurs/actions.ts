@@ -1,7 +1,5 @@
 'use server';
 
-import type { Route } from 'next';
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { searchVariants } from '@/modules/catalog';
 import { getActor } from '@/modules/identity/session';
@@ -11,6 +9,7 @@ import {
 } from '@/modules/purchasing';
 import { AppError } from '@/platform/errors';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -24,7 +23,7 @@ async function andOpen(fn: (actor: Awaited<ReturnType<typeof getActor>>) => Prom
     target = href;
     return message;
   });
-  if (target) redirect(target as Route);
+  if (target) await redirectWithToast(target, result.message);
   return result;
 }
 
@@ -40,7 +39,7 @@ export async function saveSupplierAction(_: ActionState, form: FormData): Promis
     if (!input.id) target = `/admin/fournisseurs/${id}`;
     return input.id ? 'Fournisseur enregistré.' : 'Fournisseur créé.';
   });
-  if (target) redirect(target as Route);
+  if (target) await redirectWithToast(target, result.message);
   return result;
 }
 

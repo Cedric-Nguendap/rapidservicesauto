@@ -22,7 +22,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
       <div className="grid items-start gap-5 lg:grid-cols-[2fr_1fr]">
         <Card title="Accès">
           {can(actor, 'staff.manage') ? (
-            <ActionForm action={updateStaffAction}>
+            <ActionForm action={updateStaffAction} success="toast">
               <input type="hidden" name="id" value={id} />
               <StaffFields roles={roles} staff={member} />
               <SwitchField label="Accès désactivé" name="suspended" defaultChecked={member.status === 'suspended'} hint="Ferme immédiatement toutes ses sessions." />

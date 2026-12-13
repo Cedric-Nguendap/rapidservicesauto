@@ -1,7 +1,5 @@
 'use server';
 
-import type { Route } from 'next';
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { collectInvoicePayment } from '@/modules/billing';
 import { searchVariants } from '@/modules/catalog';
@@ -16,6 +14,7 @@ import { AppError } from '@/platform/errors';
 import { fcfa } from '@/ui/display';
 import { can } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -39,7 +38,7 @@ export async function openInterventionAction(_: ActionState, form: FormData): Pr
     target = `/admin/interventions/${opened.id}`;
     return `Intervention ${opened.number} ouverte.`;
   });
-  if (target) redirect(target as Route);
+  if (target) await redirectWithToast(target, result.message);
   return result;
 }
 

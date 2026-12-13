@@ -10,6 +10,7 @@ import { requireActionUser, safeReturnTo } from '@/modules/identity/session';
 import { registerCustomer } from '@/modules/customers';
 import { AppError } from '@/platform/errors';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { enforceRateLimit } from '@/platform/http/rate-limit';
 import { clientIp } from '@/platform/http/request';
 import { f } from '@/platform/validation';
@@ -24,7 +25,7 @@ export async function signInAction(_: ActionState, form: FormData): Promise<Acti
     const input = parseForm(z.object({ identifier: f.text(), password: z.string({ error: 'Champ obligatoire' }), suite }), form);
     const result = await signIn(input.identifier, input.password);
     if (result.twoFactor) redirect(withReturn('/connexion/verification', input.suite));
-    redirect(safeReturnTo(input.suite, result.isStaff ? '/admin' : '/compte'));
+    await redirectWithToast(safeReturnTo(input.suite, result.isStaff ? '/admin' : '/compte'), 'Connexion réussie. Bienvenue !');
   });
 }
 
@@ -32,7 +33,7 @@ export async function secondFactorAction(_: ActionState, form: FormData): Promis
   return runAction(async () => {
     const input = parseForm(z.object({ code: f.text(20), suite }), form);
     await verifySecondFactor(input.code);
-    redirect(safeReturnTo(input.suite, '/admin'));
+    await redirectWithToast(safeReturnTo(input.suite, '/admin'), 'Connexion réussie. Bienvenue !');
   });
 }
 
@@ -48,13 +49,13 @@ export async function registerAction(_: ActionState, form: FormData): Promise<Ac
     await enforceRateLimit(`register:${await clientIp()}`, 10, 3600);
     await registerCustomer(input);
     await signIn(input.phone, input.password);
-    redirect(withReturn('/verification', input.suite));
+    await redirectWithToast(withReturn('/verification', input.suite), 'Compte créé. Confirmez votre numéro avec le code reçu par SMS.');
   });
 }
 
 export async function signOutAction(): Promise<void> {
   await signOut();
-  redirect('/');
+  await redirectWithToast('/', 'Vous êtes déconnecté. À bientôt !');
 }
 
 export async function forgotPasswordAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -84,7 +85,7 @@ export async function verifyPhoneAction(_: ActionState, form: FormData): Promise
     const user = await requireActionUser();
     const input = parseForm(z.object({ code: f.text(10), suite }), form);
     await confirmPhone(user.id, input.code);
-    redirect(safeReturnTo(input.suite, '/compte'));
+    await redirectWithToast(safeReturnTo(input.suite, '/compte'), 'Numéro confirmé.');
   });
 }
 

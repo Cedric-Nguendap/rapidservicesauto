@@ -14,7 +14,7 @@ export default async function AccountSecurityPage() {
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Sécurité</h1>
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <Card title="Mot de passe">
-          <ActionForm action={changePasswordAction} resetOnSuccess>
+          <ActionForm action={changePasswordAction} success="toast" resetOnSuccess>
             <TextField label="Mot de passe actuel" name="currentPassword" type="password" autoComplete="current-password" required />
             <TextField label="Nouveau mot de passe" name="newPassword" type="password" autoComplete="new-password" required />
             <SubmitButton variant="secondary" size="sm" className="self-start">Modifier</SubmitButton>

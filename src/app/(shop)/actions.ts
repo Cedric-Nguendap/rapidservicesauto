@@ -13,6 +13,7 @@ import { addToCart, setCartCoupon, updateCartLine } from '@/modules/sales';
 import { describeVehicle } from '@/modules/vehicles';
 import { AppError } from '@/platform/errors';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { enforceRateLimit } from '@/platform/http/rate-limit';
 import { clientIp } from '@/platform/http/request';
 import { f, normalizePhone } from '@/platform/validation';
@@ -94,7 +95,7 @@ export async function setVehicleAction(_: ActionState, form: FormData): Promise<
     const value = { makeId: vehicle.makeId, modelId: vehicle.modelId, year: vehicle.year, engineId: vehicle.engineId };
     (await cookies()).set(VEHICLE_COOKIE, JSON.stringify(value), cookieOptions(365));
     revalidatePath('/', 'layout');
-    redirect(safeReturnTo(input.suite ?? undefined, '/boutique'));
+    await redirectWithToast(safeReturnTo(input.suite ?? undefined, '/boutique'), `Véhicule enregistré : les pièces compatibles sont signalées.`);
   });
 }
 

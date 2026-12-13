@@ -64,7 +64,7 @@ export function BuyBox({ variantId, max, onOrder }: { variantId: string; max: nu
 
 export function BackInStockForm({ variantId }: { variantId: string }) {
   return (
-    <ActionForm action={backInStockAction} resetOnSuccess className="gap-3">
+    <ActionForm action={backInStockAction} success="toast" resetOnSuccess className="gap-3">
       <input type="hidden" name="variantId" value={variantId} />
       <TextField name="contact" label="M’alerter du retour en stock" hint="Votre téléphone (+241…) ou votre e-mail" autoComplete="tel" required />
       <SubmitButton variant="secondary" size="sm">M’alerter du retour</SubmitButton>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -16,8 +17,24 @@ export function toast(message: string, link?: { href: string; label: string }) {
   window.dispatchEvent(new CustomEvent<ToastDetail>(EVENT, { detail: { message, href: link?.href, linkLabel: link?.label } }));
 }
 
+const FLASH_COOKIE = 'rsa_flash';
+
+/** Message laissé par une action avant une redirection (voir platform/http/flash.ts) : affiché puis effacé. */
+function takeFlash(): string | null {
+  const entry = document.cookie.split('; ').find((c) => c.startsWith(`${FLASH_COOKIE}=`));
+  if (!entry) return null;
+  document.cookie = `${FLASH_COOKIE}=; Max-Age=0; path=/; SameSite=Lax`;
+  try {
+    return decodeURIComponent(entry.slice(FLASH_COOKIE.length + 1)) || null;
+  } catch {
+    return null;
+  }
+}
+
 export function Toaster() {
   const [current, setCurrent] = useState<ToastDetail | null>(null);
+  const pathname = usePathname();
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const show = (event: Event) => {
@@ -31,6 +48,13 @@ export function Toaster() {
       window.removeEventListener(EVENT, show);
     };
   }, []);
+
+  // À chaque arrivée sur une page : message éventuel de l'action qui vient de rediriger ici
+  // (après l'abonnement ci-dessus, pour que le message ne soit pas perdu au premier affichage).
+  useEffect(() => {
+    const message = takeFlash();
+    if (message) toast(message);
+  }, [pathname]);
 
   return (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center md:bottom-8">

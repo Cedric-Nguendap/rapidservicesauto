@@ -21,7 +21,7 @@ export default async function MyAccountPage() {
           {!user.twoFactorEnabled && <ButtonLink href="/securite" variant="outline" size="sm">Activer la double authentification</ButtonLink>}
         </Card>
         <Card title="Mot de passe">
-          <ActionForm action={changePasswordAction} resetOnSuccess>
+          <ActionForm action={changePasswordAction} success="toast" resetOnSuccess>
             <TextField label="Mot de passe actuel" name="currentPassword" type="password" autoComplete="current-password" required />
             <TextField label="Nouveau mot de passe" name="newPassword" type="password" autoComplete="new-password" required />
             <SubmitButton variant="secondary">Modifier</SubmitButton>

@@ -1,6 +1,5 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { addressSchema, vehicleSchema } from '@/app/_shared/schemas';
 import {
@@ -8,6 +7,7 @@ import {
 } from '@/modules/customers';
 import { adjustPoints } from '@/modules/engagement';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -18,7 +18,7 @@ export async function saveCustomerAction(_: ActionState, form: FormData) {
       email: f.optEmail(), phone: f.optPhone(), internalNotes: f.optText(2000), source: z.enum(['web', 'counter', 'phone', 'import']).default('counter'),
     }), form);
     const id = await saveCustomer(actor, input);
-    if (!input.id) redirect(`/admin/clients/${id}`);
+    if (!input.id) await redirectWithToast(`/admin/clients/${id}`, 'Fiche client créée.');
     return 'Fiche client enregistrée.';
   });
 }

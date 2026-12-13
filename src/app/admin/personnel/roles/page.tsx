@@ -26,7 +26,7 @@ export default async function RolesPage() {
                 <span className="font-display text-xl font-bold">{role.name}</span>
                 <span className="text-sm text-steel-500">{role.description} · {role.code === SUPER_ADMIN ? 'tous les droits' : `${role.permissions.length} droit(s)`}</span>
               </summary>
-              <ActionForm action={updateRoleAction} className="mt-4">
+              <ActionForm action={updateRoleAction} success="toast" className="mt-4">
                 <input type="hidden" name="id" value={role.id} />
                 <div className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
                   {Object.entries(PERMISSIONS).map(([code, label]) => (

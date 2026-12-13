@@ -1,7 +1,5 @@
 'use server';
 
-import type { Route } from 'next';
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { searchVariants } from '@/modules/catalog';
 import { getAppointment } from '@/modules/garage';
@@ -12,6 +10,7 @@ import {
 } from '@/modules/quotes';
 import { can } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -60,7 +59,7 @@ export async function createQuoteAction(_: ActionState, form: FormData): Promise
     target = `/admin/devis/${quote.id}`;
     return `Devis ${quote.number} ouvert.`;
   });
-  if (target) redirect(target as Route);
+  if (target) await redirectWithToast(target, result.message);
   return result;
 }
 

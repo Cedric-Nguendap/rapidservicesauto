@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { addProductImages, commitImport, previewImport, saveProduct, updateProductImage, type ImportType } from '@/modules/catalog';
 import { AppError } from '@/platform/errors';
 import { parseForm, validate, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -54,7 +55,7 @@ export async function saveProductAction(_: ActionState, form: FormData) {
     }
     const input = validate(productSchema, json);
     const id = await saveProduct(actor, input);
-    if (!input.id) redirect(`/admin/produits/${id}?cree=1`);
+    if (!input.id) await redirectWithToast(`/admin/produits/${id}?cree=1`, 'Produit créé.');
     return 'Produit enregistré.';
   });
 }
