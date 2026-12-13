@@ -66,7 +66,7 @@ test('avis : achat vérifié, modération puis publication', async ({ browser })
   await expect(customer.getByRole('radio', { name: /^4 sur 5/ })).toBeChecked();
   await customer.getByLabel('Votre avis').fill(body);
   await customer.getByRole('button', { name: 'Publier mon avis' }).click();
-  await expect(customer.getByText('En attente de relecture')).toBeVisible();
+  await expect(customer.getByText('En attente de relecture')).toBeVisible({ timeout: 60_000 }); // 1re compilation de l'action en dev
   errors.assertNone();
 
   // 5. L'équipe publie l'avis.
