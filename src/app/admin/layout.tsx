@@ -6,6 +6,7 @@ import { countFailedNotifications } from '@/modules/notifications';
 import { getNavCounters } from '@/modules/reporting';
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
+import { NavigationProgress } from '@/ui/navigation-progress';
 import { Toaster } from '@/ui/toast';
 import { AlertCenter } from './_components/alert-center';
 import { AdminShell } from './admin-shell';
@@ -51,6 +52,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       >
         {children}
       </AdminShell>
+      <NavigationProgress />
       <Toaster />
     </>
   );

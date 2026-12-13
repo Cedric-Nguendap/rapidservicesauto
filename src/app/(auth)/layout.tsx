@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Logo } from '@/ui/logo';
+import { NavigationProgress } from '@/ui/navigation-progress';
 import { Toaster } from '@/ui/toast';
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
@@ -20,6 +21,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           {children}
         </div>
       </main>
+      <NavigationProgress />
       <Toaster />
     </div>
   );

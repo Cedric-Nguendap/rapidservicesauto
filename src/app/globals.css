@@ -151,6 +151,26 @@
   [class*='rsa-progress'] { animation: none !important; left: 0 !important; width: 100% !important; opacity: 0.6; }
 }
 
+/* Écrans d'attente : reflet qui passe sur les blocs gris (squelettes de page). */
+.rsa-shimmer {
+  background: linear-gradient(90deg, var(--color-steel-200) 0%, var(--color-steel-100) 45%, var(--color-steel-200) 90%) 0 0 / 220% 100%;
+  animation: rsa-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes rsa-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* Navigation entre pages : la barre avance vite puis ralentit, jusqu'à l'arrivée de la page. */
+.rsa-nav-progress { width: 0; animation: rsa-nav-progress 10s cubic-bezier(0.08, 0.8, 0.2, 1) forwards; }
+@keyframes rsa-nav-progress {
+  from { width: 6%; }
+  to { width: 92%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rsa-shimmer { animation: none; background: var(--color-steel-200); }
+}
+
 /* Ouverture des fenêtres modales. */
 @keyframes rsa-dialog-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }

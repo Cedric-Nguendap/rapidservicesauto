@@ -7,6 +7,7 @@ import { listFaq, listFooterPages } from '@/modules/content';
 import { getSessionUser } from '@/modules/identity/session';
 import { countItems } from '@/modules/sales';
 import { Logo } from '@/ui/logo';
+import { NavigationProgress } from '@/ui/navigation-progress';
 import { Toaster } from '@/ui/toast';
 import { getCartOwner, getShopInfo, getVehicle, type ShopInfo } from './context';
 import { MobileMenu, MobileTabBar, SearchBox, SectionToggle } from './_components/nav';
@@ -102,6 +103,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
       <main id="contenu" className="flex-1">{children}</main>
       <Footer info={info} pages={pages} />
       <MobileTabBar />
+      <NavigationProgress />
       <Toaster />
     </div>
   );

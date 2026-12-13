@@ -1085,6 +1085,11 @@ rapide-services-auto/
 - **API externe** (webhooks, cron, futur mobile) : Route Handlers. Une API REST versionnée `/api/v1` n'est créée **que** si un client externe le nécessite (§20.6).
 - URL en français (SEO local). Identifiants techniques en anglais dans le code.
 
+**Retours à l'utilisateur (aux couleurs de la charte) :**
+- **Confirmation** : jamais `window.confirm`/`alert` ; `ActionForm confirm="…"` ouvre `ConfirmDialog` (`src/ui/dialog.tsx`), ton « danger » pour les suppressions.
+- **Succès** : `success="toast"` sur les formulaires qui restent sur la page ; avant une redirection, `redirectWithToast(cible, message)` (`platform/http/flash.ts`) dépose le message dans un cookie bref que le `Toaster` affiche à l'arrivée.
+- **Chargement** : barre orange en haut de l'écran pendant la navigation (`NavigationProgress`), squelettes de page (`loading.tsx` → `src/ui/loading.tsx`), boutons d'envoi désactivés avec libellé d'attente, barre de progression dans `FileDrop` pendant l'envoi de fichiers.
+
 ---
 
 ## 7. Plan de développement par phases
