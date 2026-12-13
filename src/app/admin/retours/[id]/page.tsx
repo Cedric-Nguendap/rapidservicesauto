@@ -71,14 +71,14 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
           {manage && r.status === 'received' && (
             <Card title="Solution">
               {can(actor, 'payments.manage') && refundMax > 0n && (
-                <ActionForm action={refundReturnAction} success="toast" className="flex flex-wrap items-end gap-3">
+                <ActionForm action={refundReturnAction} success="toast" className="flex flex-row flex-wrap items-end gap-3">
                   <input type="hidden" name="id" value={r.id} />
                   <TextField label="Montant à rembourser (FCFA)" name="amount" inputMode="numeric" defaultValue={refundMax.toString()} required
                     hint={`Au plus ${fcfa(r.refundable)} encore remboursables sur la commande.`} />
                   <SubmitButton>Rembourser</SubmitButton>
                 </ActionForm>
               )}
-              <ActionForm action={closeReturnAction} success="toast" className="flex flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
+              <ActionForm action={closeReturnAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
                 <input type="hidden" name="id" value={r.id} />
                 <TextField label="Sans remboursement : solution retenue" name="resolution" required hint="Échange, réparation, avoir… Envoyé au client." className="min-w-64 flex-1" />
                 <SubmitButton variant="outline">Clôturer</SubmitButton>

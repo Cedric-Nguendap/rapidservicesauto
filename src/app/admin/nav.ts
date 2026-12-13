@@ -46,7 +46,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Administration', items: [
     { href: '/admin/contenus', label: 'Contenus et pages', anyOf: ['content.edit', 'content.manage'] },
-    { href: '/admin/avis', label: 'Avis clients', anyOf: ['content.manage'], counter: 'reviews', upcoming: true },
+    { href: '/admin/avis', label: 'Avis clients', anyOf: ['content.manage'], counter: 'reviews' },
     { href: '/admin/notifications', label: 'Notifications', anyOf: ['settings.read'] },
     { href: '/admin/personnel', label: 'Personnel et rôles', anyOf: ['staff.read'] },
     { href: '/admin/parametres', label: 'Paramètres', anyOf: ['settings.read'] },

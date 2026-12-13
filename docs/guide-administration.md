@@ -95,6 +95,19 @@ Points clés :
 bouton pour relancer un envoi. Les messages marketing ne partent qu'aux clients ayant donné leur accord ;
 chaque message contient un lien de désabonnement.
 
+### Avis clients
+
+**Administration → Avis clients** (permission « Publier les contenus et modérer les avis » ; compteur jaune :
+avis à modérer).
+
+- Seul un client **connecté** ayant **reçu** l'article (commande terminée, article non entièrement retourné) peut
+  donner son avis, depuis l'onglet « Avis » de la fiche produit. Un avis par client et par produit.
+- Rien n'est publié sans relecture : **Publier**, ou **Refuser** avec un motif (affiché au client sur la fiche
+  produit, qui peut corriger son avis). Toute modification par le client renvoie l'avis en modération.
+- Le public ne voit que le prénom et l'initiale du nom, avec la mention « Achat vérifié ». La note moyenne
+  s'affiche sous le titre du produit et dans les données lues par les moteurs de recherche.
+- Désactivation complète : **Paramètres → Fidélité et avis → Avis clients**.
+
 ## 8. Pilotage
 
 - **Tableau de bord** : encaissements nets de la période, ventes par semaine, ventes par catégorie,

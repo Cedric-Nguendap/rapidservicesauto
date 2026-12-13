@@ -32,7 +32,7 @@ export default async function PurchaseOrdersPage({ searchParams }: { searchParam
       <PageHeader title="Fournisseurs et achats" subtitle={`${total} bon${total > 1 ? 's' : ''} de commande`} />
       <TabLinks items={PURCHASING_TABS} current="/admin/achats" />
       {manage && suppliers.length > 0 && (
-        <ActionForm action={createPurchaseOrderAction} success="none" className="flex flex-wrap items-end gap-3">
+        <ActionForm action={createPurchaseOrderAction} success="none" className="flex flex-row flex-wrap items-end gap-3">
           <SelectField label="Nouveau bon de commande chez" name="supplierId" required placeholder="Choisir un fournisseur…"
             options={suppliers.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))} />
           <SubmitButton pendingLabel="Création…">Créer le bon</SubmitButton>

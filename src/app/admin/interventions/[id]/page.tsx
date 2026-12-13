@@ -159,7 +159,7 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                     </ul>
                   )}
                   {i.invoice.due > 0n && can(actor, 'payments.collect') && (
-                    <ActionForm action={collectInvoiceAction} success="toast" className="flex flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
+                    <ActionForm action={collectInvoiceAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
                       <input type="hidden" name="invoiceId" value={i.invoice.id} />
                       <SelectField label="Moyen de paiement" name="method" required defaultValue="cash_counter"
                         options={Object.entries(COUNTER_METHOD_LABELS).map(([value, label]) => ({ value, label }))} />

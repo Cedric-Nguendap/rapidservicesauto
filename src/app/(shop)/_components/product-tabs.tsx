@@ -1,13 +1,28 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { Package } from 'lucide-react';
 import { cn } from '@/ui/cn';
 
-/** Onglets accessibles (flèches gauche/droite) ; le contenu est rendu côté serveur. */
+/**
+ * Onglets accessibles (flèches gauche/droite) ; le contenu est rendu côté serveur.
+ * Un lien `#<id>` (ex. `#avis`) ouvre l'onglet correspondant et le fait défiler à l'écran.
+ */
 export function ProductTabs({ items }: { items: { id: string; label: string; content: ReactNode }[] }) {
   const [current, setCurrent] = useState(items[0]?.id);
+  const ids = items.map((i) => i.id).join('|');
+  useEffect(() => {
+    const open = () => {
+      const target = decodeURIComponent(window.location.hash.slice(1));
+      if (!ids.split('|').includes(target)) return;
+      setCurrent(target);
+      requestAnimationFrame(() => document.getElementById(`onglet-${target}`)?.scrollIntoView({ block: 'start' }));
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, [ids]);
   const move = (delta: number) => {
     const index = items.findIndex((i) => i.id === current);
     const next = items[(index + delta + items.length) % items.length]!;

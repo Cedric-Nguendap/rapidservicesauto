@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { safeReturnTo } from '@/modules/identity/session';
-import { toggleFavorite } from '@/modules/engagement';
+import { submitReview, toggleFavorite } from '@/modules/engagement';
 import { subscribeBackInStock } from '@/modules/inventory';
 import { submitRequest } from '@/modules/requests';
 import { getProductPage } from '@/modules/storefront';
@@ -115,6 +115,19 @@ export async function toggleFavoriteAction(_: ActionState, form: FormData): Prom
     const active = await toggleFavorite(customerId, input.productId);
     revalidatePath('/', 'layout');
     return { message: active ? 'Ajouté à vos favoris.' : 'Retiré de vos favoris.', data: { active } };
+  });
+}
+
+/** Avis du client sur un produit reçu : publié après modération. */
+export async function submitReviewAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const input = parseForm(z.object({ productId: f.id(), rating: z.coerce.number({ error: 'Choisissez une note' }), title: f.optText(200), body: f.text(4000), suite: f.optText(300) }), form);
+    const { customerId } = await getCartOwner();
+    if (!customerId) redirect(`/connexion?suite=${encodeURIComponent(safeReturnTo(input.suite ?? undefined, '/'))}`);
+    await enforceRateLimit(`review:${customerId}`, 20, 3600);
+    await submitReview(customerId, input.productId, { rating: input.rating, title: input.title, body: input.body });
+    revalidatePath('/produits', 'layout');
+    return 'Merci ! Votre avis sera publié après relecture par notre équipe.';
   });
 }
 

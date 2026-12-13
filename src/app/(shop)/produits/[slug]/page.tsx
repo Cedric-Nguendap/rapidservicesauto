@@ -2,20 +2,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
-import { ChevronRight, CircleAlert, CircleX, MessageCircle, ShieldCheck, Store, Truck } from 'lucide-react';
+import { BadgeCheck, ChevronRight, CircleAlert, CircleX, MessageCircle, ShieldCheck, Store, Truck } from 'lucide-react';
 import { listFooterPages } from '@/modules/content';
-import { favoriteSet } from '@/modules/engagement';
+import { favoriteSet, listProductReviews, myReviewState } from '@/modules/engagement';
 import { getProductPage } from '@/modules/storefront';
 import { getEnv } from '@/platform/config/env';
 import { cleanHtml } from '@/platform/html';
 import { ButtonLink } from '@/ui/button';
-import { Breadcrumbs, Details, fcfa, formatDate, Pill, Price, Tag } from '@/ui/display';
+import { Alert, Breadcrumbs, Details, fcfa, formatDate, Pill, Price, Tag } from '@/ui/display';
+import { formatRating, Stars } from '@/ui/stars';
 import { getCartOwner, getShopInfo, getVehicle, whatsappHref } from '../../context';
 import { BackInStockForm, BuyBox, FavoriteButton } from '../../_components/cart-buttons';
 import { AXLE_LABELS, CONDITION_LABELS } from '../../_components/labels';
 import { first, type SearchParams } from '../../_components/listing-params';
 import { MiniProductCard } from '../../_components/product-card';
 import { Gallery, ProductTabs } from '../../_components/product-tabs';
+import { ReviewForm } from '../../_components/review-form';
 import { StockStatus } from '../../_components/status';
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> };
@@ -37,7 +39,12 @@ export default async function ProductPage({ params, searchParams }: Props) {
   if (!product) notFound();
   const variant = product.variants.find((v) => v.sku === first(sp.variante)) ?? product.variants[0]!;
   const path = `/produits/${slug}`;
-  const isFavorite = (await favoriteSet((await getCartOwner()).customerId, [product.id])).has(product.id);
+  const { customerId } = await getCartOwner();
+  const [favorites, reviewList, myReview] = await Promise.all([
+    favoriteSet(customerId, [product.id]), listProductReviews(product.id), myReviewState(customerId, product.id),
+  ]);
+  const isFavorite = favorites.has(product.id);
+  const rating = reviewList?.summary.average != null ? { average: reviewList.summary.average, count: reviewList.summary.count } : null;
   const saving = variant.listPrice - variant.finalPrice;
   const promoEnd = saving > 0n && variant.salePrice !== null && variant.finalPrice === variant.salePrice ? variant.saleEndsAt : null;
   const absolute = (url: string) => (url.startsWith('/') ? `${getEnv().APP_URL}${url}` : url);
@@ -50,6 +57,12 @@ export default async function ProductPage({ params, searchParams }: Props) {
       '@type': 'Offer', priceCurrency: 'XAF', price: variant.finalPrice.toString(), url: absolute(path),
       availability: `https://schema.org/${variant.bucket === 'stock' ? 'InStock' : variant.bucket === 'order' ? 'BackOrder' : 'OutOfStock'}`,
     },
+    // Uniquement des avis réels, vérifiés et modérés.
+    aggregateRating: rating ? { '@type': 'AggregateRating', ratingValue: rating.average, reviewCount: rating.count, bestRating: 5, worstRating: 1 } : undefined,
+    review: reviewList?.items.slice(0, 5).map((r) => ({
+      '@type': 'Review', author: { '@type': 'Person', name: r.author }, datePublished: r.createdAt.toISOString().slice(0, 10),
+      reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5 }, name: r.title ?? undefined, reviewBody: r.body,
+    })),
   };
   const waText = `Bonjour, pouvez-vous confirmer la compatibilité de « ${product.name} » (réf. ${variant.sku})${vehicle ? ` avec mon ${vehicle.label}` : ''} ?`;
 
@@ -99,6 +112,11 @@ export default async function ProductPage({ params, searchParams }: Props) {
               <span><span className="text-steel-500">SKU</span> {variant.sku}</span>
               {product.oem.length > 0 && <span><span className="text-steel-500">OEM</span> {product.oem.join(' · ')}</span>}
             </p>
+            {rating && (
+              <a href="#avis" className="flex items-center gap-2 self-start text-sm text-steel-700 no-underline hover:underline">
+                <Stars value={rating.average} /><strong className="text-steel-900">{formatRating(rating.average)}</strong> · {rating.count} avis
+              </a>
+            )}
           </div>
 
           {compatBox}
@@ -192,6 +210,10 @@ export default async function ProductPage({ params, searchParams }: Props) {
             </ul>
           ) : <p className="text-steel-700">Aucun véhicule renseigné. Demandez-nous confirmation avant de commander.</p>,
         },
+        ...(reviewList ? [{
+          id: 'avis', label: `Avis (${reviewList.summary.count})`,
+          content: <Reviews list={reviewList} mine={myReview} productId={product.id} path={path} />,
+        }] : []),
         {
           id: 'garantie', label: 'Garantie et retours',
           content: (
@@ -215,6 +237,72 @@ export default async function ProductPage({ params, searchParams }: Props) {
             {product.related.map((p) => <li key={p.id}><MiniProductCard product={p} /></li>)}
           </ul>
         </section>
+      )}
+    </div>
+  );
+}
+
+type ReviewList = NonNullable<Awaited<ReturnType<typeof listProductReviews>>>;
+type MyReview = Awaited<ReturnType<typeof myReviewState>>;
+
+function Reviews({ list, mine, productId, path }: { list: ReviewList; mine: MyReview; productId: string; path: string }) {
+  const { summary, items } = list;
+  const own = mine?.review;
+  return (
+    <div className="grid gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="flex flex-col gap-5">
+        {summary.average != null ? (
+          <div className="flex flex-col gap-3 rounded-sm border border-steel-200 p-5">
+            <p className="flex items-baseline gap-2"><span className="font-display text-5xl font-bold text-blue-900">{formatRating(summary.average)}</span><span className="text-steel-500">/ 5</span></p>
+            <Stars value={summary.average} size={20} />
+            <p className="text-sm text-steel-700">{summary.count} avis de clients ayant reçu cette pièce</p>
+            <ul className="flex flex-col gap-1.5" aria-label="Répartition des notes">
+              {summary.distribution.map((d) => (
+                <li key={d.rating} className="flex items-center gap-2 text-sm">
+                  <span className="w-18 flex-none whitespace-nowrap tabular-nums">{d.rating} étoile{d.rating > 1 ? 's' : ''}</span>
+                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-steel-100" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-yellow-500" style={{ width: `${(d.count / summary.count) * 100}%` }} />
+                  </span>
+                  <span className="w-6 flex-none text-right text-steel-500 tabular-nums">{d.count}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-steel-700">Aucun avis pour l’instant. Seuls les clients ayant reçu la pièce peuvent en donner un.</p>
+        )}
+        <div className="flex flex-col gap-3 rounded-sm border border-steel-200 bg-steel-50 p-5">
+          <p className="font-display text-xl font-bold uppercase">Votre avis</p>
+          {!mine ? (
+            <p className="text-sm text-steel-700"><Link href={`/connexion?suite=${encodeURIComponent(`${path}#avis`)}` as Route} className="font-semibold">Connectez-vous</Link> pour donner votre avis sur une pièce que vous avez reçue.</p>
+          ) : !mine.eligible ? (
+            <p className="text-sm text-steel-700">Vous pourrez donner votre avis une fois cette pièce reçue (commande remise).</p>
+          ) : (
+            <>
+              {own?.status === 'pending' && <Alert tone="info" title="En attente de relecture">Votre avis sera publié après validation par notre équipe.</Alert>}
+              {own?.status === 'approved' && <Alert tone="success" title="Avis publié">Merci ! Vous pouvez le modifier : il repassera en relecture.</Alert>}
+              {own?.status === 'rejected' && <Alert tone="warning" title="Avis non publié">{own.rejectionReason} Vous pouvez le corriger ci-dessous.</Alert>}
+              <ReviewForm productId={productId} returnTo={`${path}#avis`} initial={own ? { rating: own.rating, title: own.title, body: own.body } : null} />
+            </>
+          )}
+        </div>
+      </div>
+      {items.length > 0 && (
+        <ul className="flex flex-col divide-y divide-steel-100">
+          {items.map((r) => (
+            <li key={r.id} className="flex flex-col gap-2 py-5 first:pt-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Stars value={r.rating} />
+                {r.title && <strong>{r.title}</strong>}
+              </div>
+              <p className="whitespace-pre-line text-steel-900">{r.body}</p>
+              <p className="flex items-center gap-2 text-sm text-steel-500">
+                <span>{r.author} · {formatDate(r.createdAt)}</span>
+                <span className="inline-flex items-center gap-1 text-success-700"><BadgeCheck size={16} strokeWidth={1.75} aria-hidden="true" />Achat vérifié</span>
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

@@ -1192,7 +1192,17 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   non bloquants dans le code, à afficher dans les CGV.
 
 ### Phase 3 — Croissance et fidélisation
-Avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
+
+#### État de la Phase 3 (décembre 2026)
+
+- **Avis clients** (module `engagement`, §3.14, migration 0020) : avis **produit** uniquement, un par client et par
+  produit (`reviews_customer_product_unique`), justifié par une ligne de commande terminée non entièrement
+  retournée (`order_item_id`, décision B16) ; modération a priori (`pending` → `approved` / `rejected` motivé,
+  audit `review.*`) ; une modification repasse en `pending`. Nom public réduit (prénom + initiale, « Client » si
+  anonymisé), calculé à la lecture. `AggregateRating` / `Review` en JSON-LD uniquement à partir d'avis publiés.
+  Écart assumé : pas d'avis sur les prestations d'atelier (`service_id`, `intervention_id`) à ce stade.
+
+Périmètre prévu : avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 
 ### Stratégie de tests (transverse)
 - **Unitaires** : domaine pur — calcul de prix, machines à états, règles de stock, mapping PawaPay.
