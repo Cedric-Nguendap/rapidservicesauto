@@ -1216,6 +1216,13 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   annulé). Tâche quotidienne `maintenance.remind` (9 h) : échéances dans `marketing.maintenance_reminder_days` jours
   et en retard de 30 jours au plus, réclamées par mise à jour conditionnelle (un seul rappel), canaux filtrés par
   consentement. Pas de rappel au kilométrage seul (le kilométrage courant n'est pas connu entre deux passages).
+- **Newsletter** (module `engagement`, migration 0023) : `newsletter_campaigns` (objet, message, audience au
+  lancement, envoyés, `cursor`, statut envoi en cours → envoyée). `sendNewsletter` (droit `promotions.manage`,
+  audité) programme la tâche `newsletter.send` dans la même transaction ; `deliverNewsletter` parcourt l'audience
+  (`customers.emailAudiencePage` : dernier `consent_records` `marketing_email` accordé, adresse livrable, non
+  anonymisé) par pages de 200 triées par identifiant, la position étant enregistrée avec chaque page ; clé de
+  déduplication `newsletter:<campagne>:<client>`, donc un réessai n'envoie jamais deux fois. E-mail seulement (pas de
+  SMS groupé). Les coupons personnels (`customer_id` renseigné) sont exclus de la liste et de l'édition des codes promo.
 
 Périmètre prévu : avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 

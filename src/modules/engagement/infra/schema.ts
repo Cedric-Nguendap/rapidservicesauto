@@ -77,3 +77,27 @@ export const reviews = pgTable(
     check('reviews_rating_check', sql`${t.rating} between 1 and 5`),
   ],
 );
+
+export const newsletterStatus = pgEnum('newsletter_status', ['sending', 'sent']);
+
+/**
+ * Campagnes de newsletter (e-mail). L'envoi se fait en tâche de fond par pages triées par client :
+ * `cursor` garde le dernier client traité pour reprendre après interruption sans doublon.
+ */
+export const newsletterCampaigns = pgTable(
+  'newsletter_campaigns',
+  {
+    id: id(),
+    subject: text().notNull(),
+    message: text().notNull(),
+    status: newsletterStatus().notNull().default('sending'),
+    /** Taille de l'audience au lancement (indicatif). */
+    audience: integer().notNull(),
+    sent: integer().notNull().default(0),
+    cursor: uuid(),
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: createdAt(),
+    completedAt: at(),
+  },
+  (t) => [index('newsletter_campaigns_created_idx').on(t.createdAt)],
+);

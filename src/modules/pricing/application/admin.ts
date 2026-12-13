@@ -1,5 +1,5 @@
 import 'server-only';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { categories, productBrands, products, productVariants } from '@/modules/catalog/infra/schema';
 import { recordAudit } from '@/platform/audit';
 import { getDb } from '@/platform/db/client';
@@ -88,7 +88,7 @@ export async function listCoupons(actor: Actor) {
   const rows = await getDb().select({
     coupon: coupons,
     redeemed: sql<string>`(select coalesce(sum(r.amount), 0)::text from coupon_redemptions r where r.coupon_id = "coupons"."id" and r.released_at is null)`,
-  }).from(coupons).orderBy(asc(coupons.code));
+  }).from(coupons).where(isNull(coupons.customerId)).orderBy(asc(coupons.code)); // Bons personnels (fidélité) : sur la fiche client.
   return rows.map((r) => ({ ...r.coupon, status: periodStatus(r.coupon), redeemed: BigInt(r.redeemed) }));
 }
 
@@ -104,7 +104,7 @@ export async function saveCoupon(actor: Actor, { id, ...input }: CouponInput): P
     return await getDb().transaction(async (tx) => {
       if (id) {
         const [used] = await tx.select({ n: sql<number>`count(*)::int` }).from(couponRedemptions).where(eq(couponRedemptions.couponId, id));
-        const [before] = await tx.select().from(coupons).where(eq(coupons.id, id)).for('update');
+        const [before] = await tx.select().from(coupons).where(and(eq(coupons.id, id), isNull(coupons.customerId))).for('update');
         if (!before) throw new AppError('NOT_FOUND', 'Code introuvable.');
         if ((used?.n ?? 0) > 0 && (before.code !== code || before.type !== input.type || before.value !== value)) {
           throw new AppError('CONFLICT', 'Ce code a déjà servi : son code et sa remise ne peuvent plus changer. Créez-en un nouveau.');

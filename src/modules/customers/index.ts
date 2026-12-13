@@ -1,6 +1,7 @@
 export { registerCustomer, getOrCreateCustomerForUser, findMergeableCustomers } from './application/registration';
 export {
   recordConsents, hasConsent, getMarketingPreferences, setMarketingPreferences, unsubscribeUrl, isValidUnsubscribe, unsubscribe,
+  countEmailAudience, emailAudiencePage,
   type ConsentPurpose, type MarketingChannel,
 } from './application/consents';
 export { createWebCustomer } from './application/guests';

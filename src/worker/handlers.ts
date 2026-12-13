@@ -1,4 +1,5 @@
 import { hasConsent } from '@/modules/customers';
+import { deliverNewsletter } from '@/modules/engagement';
 import { sendAppointmentReminders } from '@/modules/garage';
 import { notifyBackInStock } from '@/modules/inventory';
 import { sendMaintenanceReminders } from '@/modules/interventions';
@@ -49,5 +50,8 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'maintenance.remind': async () => {
     await sendMaintenanceReminders();
+  },
+  'newsletter.send': async ({ campaignId }) => {
+    await deliverNewsletter(campaignId);
   },
 };

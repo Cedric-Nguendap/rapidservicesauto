@@ -1,9 +1,9 @@
 import 'server-only';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Executor } from '@/platform/db/client';
 import { checkToken, deriveToken } from '@/platform/security/derive';
-import { consentRecords } from '../infra/schema';
+import { consentRecords, customers } from '../infra/schema';
 
 export type ConsentPurpose = 'terms' | 'privacy' | 'marketing_email' | 'marketing_sms';
 
@@ -20,6 +20,30 @@ export async function hasConsent(customerId: string, purpose: ConsentPurpose, ex
     .orderBy(desc(consentRecords.id))
     .limit(1);
   return row?.granted ?? false;
+}
+
+/* ---------- Audience marketing (envois groupés) ---------- */
+
+/** Clients dont le DERNIER choix enregistré accepte les e-mails commerciaux, avec une adresse, non anonymisés. */
+const emailAudience = sql`
+  from ${customers} c
+  join lateral (
+    select r.granted from ${consentRecords} r
+    where r.customer_id = c.id and r.purpose = 'marketing_email' order by r.id desc limit 1
+  ) latest on true
+  where latest.granted and c.anonymized_at is null and c.email is not null and c.email not like '%.invalid'`;
+
+export async function countEmailAudience(): Promise<number> {
+  const result = await getDb().execute<{ n: number }>(sql`select count(*)::int as n ${emailAudience}`);
+  return result.rows[0]?.n ?? 0;
+}
+
+/** Page suivante de l'audience, triée par identifiant (reprise possible après interruption). */
+export async function emailAudiencePage(afterId: string | null, limit: number): Promise<{ id: string; name: string; email: string }[]> {
+  const result = await getDb().execute<{ id: string; name: string; email: string }>(
+    sql`select c.id, c.name, c.email ${emailAudience} ${afterId ? sql`and c.id > ${afterId}` : sql``} order by c.id limit ${limit}`,
+  );
+  return result.rows;
 }
 
 /* ---------- Préférences de communication et désabonnement ---------- */

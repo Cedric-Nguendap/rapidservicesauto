@@ -127,6 +127,17 @@ apparaissent dans **Administration → Notifications** (modèle modifiable ou d�
 - **Suivi** : « Réalisé » ou « Annuler » dans le carnet. Le client voit ses entretiens à prévoir dans
   **Mon compte → Mes véhicules → Carnet d'entretien**.
 
+### Newsletter
+
+**Promotions → Newsletter** (droit « Gérer promotions, coupons et fidélité ») : objet et message en texte simple,
+puis **Envoyer la newsletter**. Elle part en arrière-plan, par e-mail seulement, aux clients dont le **dernier choix**
+accepte les e-mails commerciaux (adresse valide, compte non anonymisé) ; un lien de désabonnement est ajouté à
+chaque message. Le nombre de destinataires est affiché avant l'envoi ; le tableau suit l'avancement
+(« Envoyés x / y », « En cours » puis « Envoyée »). Un client désabonné pendant l'envoi ne la reçoit pas.
+
+Les bons personnels de fidélité (`FID-…`) n'apparaissent pas dans **Codes promo** : ils se consultent sur la fiche
+du client.
+
 ### Programme de fidélité
 
 Inactif tant que **Paramètres → Fidélité et avis** n'est pas complet : activer le programme et renseigner le

@@ -5,3 +5,4 @@ export {
 export { loyaltyRules, earnOrderPoints, reverseOrderPoints, redeemPoints, adjustPoints, loyaltySummary } from './application/loyalty';
 export { LOYALTY_TYPE_LABELS, type LoyaltyType } from './domain/loyalty';
 export { REVIEW_STATUS_LABELS, REVIEW_LIMITS, type ReviewStatus, type RatingSummary } from './domain/reviews';
+export { NEWSLETTER_LIMITS, newsletterAudience, listNewsletters, sendNewsletter, deliverNewsletter, type NewsletterInput } from './application/newsletter';

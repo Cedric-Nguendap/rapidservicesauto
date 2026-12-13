@@ -109,6 +109,14 @@ export const jobDefinitions = {
     expireInSeconds: 1800,
     cron: '30 4 * * *',
   }),
+  'newsletter.send': define({
+    payload: z.object({ campaignId: z.uuid() }).strict(),
+    description: 'Envoie une newsletter aux clients ayant accepté les e-mails commerciaux (reprise possible).',
+    retryLimit: 3,
+    retryDelaySeconds: 120,
+    retryBackoff: true,
+    expireInSeconds: 1800,
+  }),
   'notifications.send': define({
     payload: z.object({ notificationId: z.uuid() }).strict(),
     description: 'Envoie un e-mail ou un SMS.',

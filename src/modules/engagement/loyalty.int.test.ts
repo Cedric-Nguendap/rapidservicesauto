@@ -2,7 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getCategoryTree, getProductForEdit, saveCategory, saveProduct } from '@/modules/catalog';
 import { adjustStock } from '@/modules/inventory';
-import { evaluateCoupon } from '@/modules/pricing';
+import { evaluateCoupon, listCoupons } from '@/modules/pricing';
 import { addToCart, completePickup, markReadyForPickup, placeOrder, refundOrder, startPreparing } from '@/modules/sales';
 import { orders } from '@/modules/sales/infra/schema';
 import { auditLogs } from '@/platform/audit/schema';
@@ -89,6 +89,8 @@ describe('programme de fidélité', () => {
     const context = { eligibleSubtotal: 10_000n, subtotal: 10_000n };
     expect(await evaluateCoupon(voucher.code, { customerId: null, ...context })).toMatchObject({ ok: false });
     expect(await evaluateCoupon(voucher.code, { customerId: order.customerId, ...context })).toMatchObject({ ok: true, discount: 200n });
+    // Les bons personnels n'encombrent pas la liste des codes promo.
+    expect((await listCoupons(systemActor('test'))).some((c) => c.code === voucher.code)).toBe(false);
 
     // Remboursement total après conversion : le solde ne devient jamais négatif.
     await refundOrder(root, order.id, { amount: 20_000n, reason: 'Reste rendu' });
