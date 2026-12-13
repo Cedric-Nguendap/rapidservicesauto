@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { Camera } from 'lucide-react';
 import { listPublicServices } from '@/modules/garage';
 import { getSessionUser } from '@/modules/identity/session';
 import { Breadcrumbs } from '@/ui/display';
 import { ActionForm, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { Honeypot } from '../../_components/honeypot';
 import { getVehicle } from '../../context';
 import { workshopQuoteRequestAction } from '../actions';
@@ -40,15 +40,8 @@ export default async function WorkshopQuoteRequestPage({ searchParams }: { searc
               options={services.map((s) => ({ value: s.slug, label: s.name }))} />
           )}
           <TextArea label="Votre besoin" name="message" rows={5} required placeholder="Symptômes, bruits, voyants allumés, entretien souhaité…" />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="photos" className="text-sm font-semibold">Photos (facultatif, 5 maximum)</label>
-            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border-2 border-dashed border-steel-300 bg-steel-50 p-4 text-center text-sm text-steel-700 hover:border-blue-600">
-              <Camera size={24} strokeWidth={1.75} className="text-blue-600" aria-hidden="true" />
-              Photo du dommage, du voyant ou du compteur
-              <input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple className="max-w-full text-sm" />
-            </label>
-            <span className="text-sm text-steel-500">JPEG, PNG ou WebP, 10 Mo maximum par photo.</span>
-          </div>
+          <FileDrop name="photos" label="Photos du dommage, du voyant ou du compteur (facultatif, 5 maximum)" accept="image/jpeg,image/png,image/webp,image/heic" multiple max={5}
+            hint="JPEG, PNG ou WebP, 10 Mo maximum par photo." />
           <SubmitButton className="self-start" pendingLabel="Envoi…">Envoyer ma demande</SubmitButton>
         </ActionForm>
       </section>

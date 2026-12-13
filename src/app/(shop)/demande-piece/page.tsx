@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Camera } from 'lucide-react';
 import { getSessionUser } from '@/modules/identity/session';
 import { Breadcrumbs } from '@/ui/display';
 import { ActionForm, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { partRequestAction } from '../actions';
 import { getVehicle } from '../context';
 import { Honeypot } from '../_components/honeypot';
@@ -29,15 +29,8 @@ export default async function PartRequestPage() {
           <TextField label="Véhicule" name="vehicle" defaultValue={vehicle?.label} placeholder="Marque, modèle, année, motorisation" required hint="Le numéro de châssis (VIN) nous aide aussi, s’il est connu." />
           <TextField label="Référence de la pièce" name="reference" placeholder="Référence OEM ou gravée sur la pièce" />
           <TextArea label="Description" name="message" rows={4} required placeholder="Quelle pièce cherchez-vous ? Avant/arrière, côté, symptôme…" />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="photos" className="text-sm font-semibold">Photos (5 maximum)</label>
-            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border-2 border-dashed border-steel-300 bg-steel-50 p-4 text-center text-sm text-steel-700 hover:border-blue-600">
-              <Camera size={24} className="text-blue-600" aria-hidden="true" />
-              Prendre ou choisir des photos de la pièce et de sa référence
-              <input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple className="max-w-full text-sm" />
-            </label>
-            <span className="text-sm text-steel-500">JPEG, PNG ou WebP, 10 Mo maximum par photo.</span>
-          </div>
+          <FileDrop name="photos" label="Photos de la pièce et de sa référence (5 maximum)" accept="image/jpeg,image/png,image/webp,image/heic" multiple max={5}
+            hint="JPEG, PNG ou WebP, 10 Mo maximum par photo." />
           <SubmitButton className="self-start" pendingLabel="Envoi des photos…">Envoyer ma demande</SubmitButton>
         </ActionForm>
       </section>

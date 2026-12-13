@@ -7,6 +7,7 @@ import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Breadcrumbs, Card, PageHeader } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { addImagesAction, imageAction } from '../actions';
 import { editorOptions } from '../editor-data';
 import { ProductEditor } from '../product-editor';
@@ -42,9 +43,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         {canEdit && (
           <ActionForm action={addImagesAction} success="toast" resetOnSuccess className="flex-row flex-wrap items-end">
             <input type="hidden" name="productId" value={product.id} />
-            <label className="flex flex-col gap-1 text-sm font-semibold">Ajouter des photos (JPEG, PNG, WebP, 10 Mo max.)
-              <input type="file" name="images" accept="image/jpeg,image/png,image/webp,image/heic" multiple className="text-sm" />
-            </label>
+            <FileDrop name="images" label="Ajouter des photos" accept="image/jpeg,image/png,image/webp,image/heic" multiple max={10} hint="JPEG, PNG ou WebP, 10 Mo maximum par photo." />
             <SubmitButton size="sm" variant="secondary" pendingLabel="Envoi…">Envoyer</SubmitButton>
           </ActionForm>
         )}

@@ -1,6 +1,6 @@
-import Image from 'next/image';
 import { CONTENT_STATUSES, type ContentKind, type ContentStatus } from '@/modules/content';
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { saveContentAction } from './actions';
 
 interface Values {
@@ -23,9 +23,7 @@ export function ContentForm({ kind, values, canPublish }: { kind: ContentKind; v
         <>
           <TextField label="Thème" name="topic" defaultValue={values?.topic ?? ''} placeholder="Freinage, Entretien, Climatisation…" />
           <div className="flex flex-col gap-2">
-            <label htmlFor="cover" className="text-sm font-semibold">Image de couverture</label>
-            {values?.coverUrl && <Image src={values.coverUrl} alt="" width={320} height={180} className="h-auto w-80 rounded-sm" />}
-            <input id="cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" className="text-sm" />
+            <FileDrop name="cover" label="Image de couverture" accept="image/jpeg,image/png,image/webp" currentUrl={values?.coverUrl} />
             {values?.coverUrl && <CheckboxField label="Retirer l’image" name="removeCover" />}
           </div>
         </>

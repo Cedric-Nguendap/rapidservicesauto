@@ -2,7 +2,7 @@ import type { Metadata, Route } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Camera, CheckCircle2, Circle, Play, Square, Timer } from 'lucide-react';
+import { CheckCircle2, Circle, Play, Square, Timer } from 'lucide-react';
 import { requireStaff } from '@/modules/identity/session';
 import {
   BILLABLE_TYPES, formatMinutes, getIntervention, getInvoiceDraft, listMechanics, mechanicCanMove, nextPhases, PART_STATUSES, PHASES, type Phase,
@@ -15,6 +15,7 @@ import { MEDIA_PHASES, PART_TONES, PHASE_ACTIONS, PHASE_TONES } from '@/app/_sha
 import { ButtonLink } from '@/ui/button';
 import { Breadcrumbs, Card, Details, fcfa, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import {
   addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, partAction, saveDetailsAction, taskStatusAction, timerAction,
   unassignAction,
@@ -221,14 +222,8 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
             {open && (
               <ActionForm action={addPhotosAction} success="toast" resetOnSuccess>
                 <input type="hidden" name="id" value={i.id} />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <SelectField label="Moment" name="phase" defaultValue="before" options={Object.entries(MEDIA_PHASES).map(([value, label]) => ({ value, label }))} />
-                  <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end rounded-sm border-2 border-dashed border-steel-300 px-3 text-sm hover:border-blue-600">
-                    <Camera size={20} strokeWidth={1.75} aria-hidden="true" className="text-blue-600" />
-                    <span className="sr-only">Photos</span>
-                    <input name="photos" type="file" accept="image/jpeg,image/png,image/webp,image/heic" capture="environment" multiple className="max-w-full text-sm" />
-                  </label>
-                </div>
+                <SelectField label="Moment" name="phase" defaultValue="before" options={Object.entries(MEDIA_PHASES).map(([value, label]) => ({ value, label }))} />
+                <FileDrop name="photos" label="Photos" accept="image/jpeg,image/png,image/webp,image/heic" multiple max={10} />
                 <CheckboxField name="visibleToCustomer" label="Visible par le client" />
                 <SubmitButton size="sm" variant="outline" className="self-start" pendingLabel="Envoi…">Ajouter les photos</SubmitButton>
               </ActionForm>

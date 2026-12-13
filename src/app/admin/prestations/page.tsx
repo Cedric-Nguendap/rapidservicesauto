@@ -7,6 +7,7 @@ import { can } from '@/platform/rbac';
 import { Card, DataTable, PageHeader, Pill } from '@/ui/display';
 import { priceLabel } from '@/app/_shared/garage';
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { saveServiceAction } from './actions';
 
 export const metadata: Metadata = { title: 'Prestations' };
@@ -28,8 +29,7 @@ function ServiceForm({ service }: { service?: GarageService }) {
       </div>
       <TextArea label="Conditions" name="conditions" rows={2} defaultValue={service?.conditions ?? ''} hint="Ex. : pièces non comprises, sur présentation du carnet d’entretien." />
       <div className="flex flex-col gap-2">
-        <label htmlFor={`image-${service?.id ?? 'new'}`} className="text-sm font-semibold">Photo</label>
-        <input id={`image-${service?.id ?? 'new'}`} name="image" type="file" accept="image/jpeg,image/png,image/webp" className="text-sm" />
+        <FileDrop name="image" label="Photo" accept="image/jpeg,image/png,image/webp" currentUrl={service?.imageUrl} />
         {service?.imageUrl && <CheckboxField label="Retirer la photo" name="removeImage" />}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

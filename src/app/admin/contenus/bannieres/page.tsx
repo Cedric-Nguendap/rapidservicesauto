@@ -5,6 +5,7 @@ import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { Card, formatDate, PageHeader, Pill, TabLinks } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SubmitButton, TextField } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { deleteBannerAction, saveBannerAction } from '../actions';
 import { CONTENT_TABS } from '../tabs';
 
@@ -27,8 +28,7 @@ function BannerForm({ banner }: { banner?: Banner }) {
         <TextField label="Ordre" name="position" type="number" defaultValue={banner?.position ?? 0} />
       </div>
       <div className="flex flex-col gap-2">
-        <label htmlFor={`image-${banner?.id ?? 'new'}`} className="text-sm font-semibold">Image de fond</label>
-        <input id={`image-${banner?.id ?? 'new'}`} name="image" type="file" accept="image/jpeg,image/png,image/webp" className="text-sm" />
+        <FileDrop name="image" label="Image de fond" accept="image/jpeg,image/png,image/webp" currentUrl={banner?.imageUrl} />
         {banner?.imageUrl && <CheckboxField label="Retirer l’image" name="removeImage" />}
       </div>
       <CheckboxField label="Active" name="isActive" defaultChecked={banner?.isActive ?? true} />

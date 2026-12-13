@@ -4,6 +4,7 @@ import { IMPORT_TYPES, listImports, type ImportType } from '@/modules/catalog';
 import { requireStaff } from '@/modules/identity/session';
 import { Breadcrumbs, Card, DataTable, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionForm, SelectField, SubmitButton } from '@/ui/form';
+import { FileDrop } from '@/ui/file-drop';
 import { previewImportAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Importer' };
@@ -19,7 +20,7 @@ export default async function ImportPage() {
         <Card title="1. Choisir le fichier">
           <ActionForm action={previewImportAction}>
             <SelectField label="Contenu" name="type" options={Object.entries(IMPORT_TYPES).map(([value, t]) => ({ value, label: t.label }))} />
-            <label className="flex flex-col gap-1.5 text-sm font-semibold">Fichier<input type="file" name="file" accept=".xlsx,.csv" required className="text-sm" /></label>
+            <FileDrop name="file" label="Fichier" accept=".xlsx,.csv" kind="document" required maxBytes={10 * 1024 * 1024} hint="Excel (.xlsx) ou CSV, 10 Mo maximum." />
             <SubmitButton className="self-start" pendingLabel="Analyse…">Analyser</SubmitButton>
           </ActionForm>
         </Card>
