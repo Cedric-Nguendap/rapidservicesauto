@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgEnum, pgTable, primaryKey, smallint, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, pgEnum, pgTable, primaryKey, smallint, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { products } from '@/modules/catalog/infra/schema';
 import { customers } from '@/modules/customers/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
-import { orderItems } from '@/modules/sales/infra/schema';
+import { coupons } from '@/modules/pricing/infra/schema';
+import { orderItems, orders } from '@/modules/sales/infra/schema';
 import { at, createdAt, id, updatedAt } from '@/platform/db/columns';
+import { LOYALTY_TYPES } from '../domain/loyalty';
 import { REVIEW_STATUSES } from '../domain/reviews';
 
 export const favorites = pgTable(
@@ -15,6 +17,33 @@ export const favorites = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.customerId, t.productId] }), index('favorites_product_idx').on(t.productId)],
+);
+
+export const loyaltyType = pgEnum('loyalty_type', LOYALTY_TYPES);
+
+/**
+ * Mouvements de points de fidélité (registre en ajout seul) : le solde est la somme des points.
+ * La clé d'idempotence empêche de créditer deux fois la même commande ou de retirer deux fois le même remboursement.
+ */
+export const loyaltyTransactions = pgTable(
+  'loyalty_transactions',
+  {
+    id: id(),
+    customerId: uuid().notNull().references(() => customers.id),
+    /** Positif : gain ou ajustement ; négatif : conversion, retrait ou ajustement. */
+    points: integer().notNull(),
+    type: loyaltyType().notNull(),
+    orderId: uuid().references(() => orders.id),
+    couponId: uuid().references(() => coupons.id),
+    label: text().notNull(),
+    idempotencyKey: text().unique(),
+    createdBy: uuid().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('loyalty_transactions_customer_idx').on(t.customerId, t.createdAt),
+    check('loyalty_transactions_points_check', sql`${t.points} <> 0`),
+  ],
 );
 
 export const reviewStatus = pgEnum('review_status', REVIEW_STATUSES);

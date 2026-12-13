@@ -60,7 +60,8 @@ Points clés :
 **Ventes → Retours** (compteur jaune dans le menu : retours à traiter). Un retour concerne une commande **terminée**.
 
 1. **Demande** : le client la fait depuis le suivi de sa commande (« Demander un retour » : articles, quantités,
-   motif), ou l'équipe la saisit sur la fiche commande (carte « Retours »). Numéro `RET-`.
+   motif) pendant le **délai de retour** (Paramètres → Commande ; vide = demandes en ligne fermées), ou l'équipe
+   la saisit à tout moment sur la fiche commande (carte « Retours »). Numéro `RET-`.
 2. **Décision** : « Accepter le retour » ou « Refuser » (message obligatoire en cas de refus). Le client est prévenu
    par e-mail et SMS à chaque étape.
 3. **Réception** : indiquer pour chaque ligne la quantité **remise en stock** (0 pour une pièce défectueuse) ; seules
@@ -107,6 +108,20 @@ avis à modérer).
 - Le public ne voit que le prénom et l'initiale du nom, avec la mention « Achat vérifié ». La note moyenne
   s'affiche sous le titre du produit et dans les données lues par les moteurs de recherche.
 - Désactivation complète : **Paramètres → Fidélité et avis → Avis clients**.
+
+### Programme de fidélité
+
+Inactif tant que **Paramètres → Fidélité et avis** n'est pas complet : activer le programme et renseigner le
+montant dépensé pour gagner 1 point et la valeur d'un point. Facultatif : points minimum par conversion, validité
+des bons (vide = sans expiration).
+
+- Les points sont crédités à la **remise** de la commande (articles après remise, hors livraison). Un
+  remboursement retire les points correspondants, sans jamais rendre le solde négatif.
+- Le client convertit ses points dans **Mon compte → Fidélité** : il reçoit un bon personnel `FID-…` à usage
+  unique, à saisir dans son panier (non cumulable avec les articles déjà en promotion).
+- Fiche client, carte **Fidélité** : solde, derniers mouvements et **Ajuster le solde** (motif obligatoire, visible
+  par le client ; tracé dans le journal d'audit).
+- Désactiver le programme suspend gains et conversions ; les soldes sont conservés.
 
 ## 8. Pilotage
 

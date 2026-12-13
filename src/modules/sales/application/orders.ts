@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { issueReceipt } from '@/modules/billing';
+import { earnOrderPoints } from '@/modules/engagement';
 import { getUserPermissions } from '@/modules/identity';
 import { consumeReservations, releaseReservations, reserveStock } from '@/modules/inventory';
 import { stockReservations } from '@/modules/inventory/infra/schema';
@@ -100,6 +101,7 @@ export async function complete(tx: Transaction, order: Order, actor: Actor, opti
   await ensureReserved(tx, order.id);
   await consumeReservations(tx, 'order_item', await itemIds(tx, order.id), { type: 'sale', reference: order.number, performedBy: actor.userId });
   await transition(tx, order, 'completed', actor, undefined, options);
+  await earnOrderPoints(tx, order);
 }
 
 const checkCode = (expected: string, given: string | null | undefined) => {

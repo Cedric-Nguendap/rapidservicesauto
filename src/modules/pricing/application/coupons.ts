@@ -1,4 +1,5 @@
 import 'server-only';
+import { randomInt } from 'node:crypto';
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import type { Executor } from '@/platform/db/client';
 import { getDb } from '@/platform/db/client';
@@ -57,6 +58,29 @@ export async function redeemCoupon(executor: Executor, input: { couponId: string
   if (!updated) return false;
   await executor.insert(couponRedemptions).values(input);
   return true;
+}
+
+/** Sans 0/O ni 1/I : un code lisible au téléphone. */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Bon personnel à usage unique, d'un montant fixe (ex. points de fidélité convertis).
+ * Le code est tiré au hasard ; une collision (très improbable) est retentée.
+ */
+export async function createPersonalCoupon(
+  executor: Executor,
+  input: { customerId: string; amount: bigint; label: string; prefix: string; endsAt: Date | null },
+): Promise<{ id: string; code: string }> {
+  if (input.amount <= 0n || input.amount > 2_147_483_647n) throw new Error('Montant de bon invalide');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = `${input.prefix}-${Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')}`;
+    const [row] = await executor.insert(coupons).values({
+      code, label: input.label, type: 'fixed_amount', value: Number(input.amount), usageLimitTotal: 1, usageLimitPerCustomer: 1,
+      customerId: input.customerId, startsAt: new Date(), endsAt: input.endsAt,
+    }).onConflictDoNothing({ target: coupons.code }).returning({ id: coupons.id, code: coupons.code });
+    if (row) return row;
+  }
+  throw new Error('Impossible de générer un code de bon unique');
 }
 
 export async function releaseCoupon(executor: Executor, orderId: string): Promise<void> {

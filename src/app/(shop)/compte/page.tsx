@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { Car, Heart, MapPin, Receipt, ShieldCheck } from 'lucide-react';
+import { Award, Car, Heart, MapPin, Receipt, ShieldCheck } from 'lucide-react';
 import { listCustomerOrders } from '@/modules/sales';
 import { signOutAction } from '@/app/(auth)/actions';
 import { listAddresses, listCustomerVehicles } from '@/modules/customers';
-import { listFavoriteProductIds } from '@/modules/engagement';
+import { listFavoriteProductIds, loyaltySummary } from '@/modules/engagement';
 import { Alert, Card, Details } from '@/ui/display';
 import { requireCustomer } from '../context';
 
@@ -13,14 +13,15 @@ export const metadata: Metadata = { title: 'Mon compte', robots: { index: false 
 
 export default async function AccountPage() {
   const { user, customer } = await requireCustomer('/compte');
-  const [vehicles, addressList, favorites, orderList] = await Promise.all([
-    listCustomerVehicles(customer.id), listAddresses(customer.id), listFavoriteProductIds(customer.id), listCustomerOrders(customer.id),
+  const [vehicles, addressList, favorites, orderList, loyalty] = await Promise.all([
+    listCustomerVehicles(customer.id), listAddresses(customer.id), listFavoriteProductIds(customer.id), listCustomerOrders(customer.id), loyaltySummary(customer.id, 1),
   ]);
   const tiles = [
     { href: '/compte/commandes', icon: Receipt, label: 'Commandes', value: orderList.length },
     { href: '/compte/vehicules', icon: Car, label: 'Mes véhicules', value: vehicles.length },
     { href: '/compte/adresses', icon: MapPin, label: 'Adresses', value: addressList.length },
     { href: '/compte/favoris', icon: Heart, label: 'Favoris', value: favorites.length },
+    ...(loyalty.rules ? [{ href: '/compte/fidelite', icon: Award, label: 'Points fidélité', value: loyalty.balance }] : []),
   ];
   return (
     <>
@@ -28,7 +29,7 @@ export default async function AccountPage() {
       {!user.phoneVerified && user.phone && (
         <Alert tone="warning" title="Téléphone à confirmer">Confirmez votre numéro pour recevoir les codes de retrait et le suivi par SMS. <Link href="/verification">Confirmer</Link></Alert>
       )}
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className={tiles.length > 4 ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5' : 'grid gap-3 sm:grid-cols-2 xl:grid-cols-4'}>
         {tiles.map(({ href, icon: Icon, label, value }) => (
           <li key={href}>
             <Link href={href as Route} className="flex items-center gap-4 rounded-sm border border-steel-200 bg-white p-5 text-steel-900 no-underline hover:border-blue-600 hover:shadow-md">

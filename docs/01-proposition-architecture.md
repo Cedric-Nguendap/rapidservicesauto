@@ -1201,6 +1201,12 @@ Lots 1.1 à 1.13 livrés et commités. Écarts et précisions par rapport au pla
   audit `review.*`) ; une modification repasse en `pending`. Nom public réduit (prénom + initiale, « Client » si
   anonymisé), calculé à la lecture. `AggregateRating` / `Review` en JSON-LD uniquement à partir d'avis publiés.
   Écart assumé : pas d'avis sur les prestations d'atelier (`service_id`, `intervention_id`) à ce stade.
+- **Fidélité** (module `engagement`, migration 0021) : registre `loyalty_transactions` en ajout seul (solde = somme,
+  pas de table `loyalty_accounts`), clé d'idempotence unique (`order:<id>:earn`, `refund:<id>:reverse`,
+  `coupon:<id>`), verrou consultatif par client pour les débits. Gain dans `complete()` (seul chemin vers
+  « terminée »), retrait proportionnel dans `applyRefundToOrder` (plafonné aux points de la commande et au solde).
+  Conversion en coupon personnel `FID-` à usage unique créé par `pricing.createPersonalCoupon`. Programme inactif si
+  `loyalty.enabled`, `loyalty.spend_per_point` ou `loyalty.point_value` manque (aucune valeur pré-remplie).
 
 Périmètre prévu : avis + modération, programme de fidélité, promotions avancées, relance des paniers abandonnés (avec consentement), WhatsApp (modèles approuvés), carnet d'entretien et rappels, recherche VIN (si source fiable), recherche assistée par photo (si service réel), analyses avancées, multi-dépôt/transferts.
 

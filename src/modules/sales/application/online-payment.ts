@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { type ProviderCheck } from '@/integrations/pawapay';
 import { applyInvoicePayment, invoiceBalance, issueReceipt, notifyInvoicePaymentFailed } from '@/modules/billing';
 import { invoices } from '@/modules/billing/infra/schema';
+import { reverseOrderPoints } from '@/modules/engagement';
 import { notify } from '@/modules/notifications';
 import {
   ACTIVE_STATUSES, createOnlinePayment, createRefund, dueRefundIds, duePaymentIds, failureLabel, findPaymentByDeposit, findRefundByProviderId, getPayment,
@@ -235,6 +236,8 @@ async function applyRefundToOrder(tx: Transaction, refund: Refund): Promise<void
   const order = await lockOrder(tx, payment.orderId);
   const amountRefunded = order.amountRefunded + refund.amount;
   await tx.update(orders).set({ amountRefunded, paymentStatus: amountRefunded >= order.amountPaid ? 'refunded' : 'partially_refunded' }).where(eq(orders.id, order.id));
+  // Les points gagnés sur la part remboursée sont retirés (une fois par remboursement).
+  await reverseOrderPoints(tx, order, refund.amount, refund.id);
   await notify(tx, {
     event: 'payment.refunded', to: { email: order.contactEmail, phone: order.contactPhone, customerId: order.customerId }, dedupeKey: `refund:${refund.id}:completed`,
     data: { name: order.contactName, number: order.number, amount: formatAmount(refund.amount) },

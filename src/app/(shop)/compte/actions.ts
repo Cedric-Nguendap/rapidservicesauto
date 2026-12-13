@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { archiveAddress, archiveCustomerVehicle, getOrCreateCustomerForUser, saveAddress, saveCustomerVehicle, setMarketingPreferences } from '@/modules/customers';
+import { redeemPoints } from '@/modules/engagement';
 import { requireActionUser } from '@/modules/identity/session';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
 import { f } from '@/platform/validation';
@@ -13,6 +14,14 @@ const done = (message: string) => {
   revalidatePath('/compte', 'layout');
   return message;
 };
+
+export async function redeemPointsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { points } = parseForm(z.object({ points: z.coerce.number({ error: 'Nombre de points attendu' }) }), form);
+    const voucher = await redeemPoints(await myCustomerId(), points);
+    return done(`Votre bon ${voucher.code} est prêt : utilisez-le dans votre panier.`);
+  });
+}
 
 export async function saveMyAddressAction(_: ActionState, form: FormData): Promise<ActionState> {
   return runAction(async () => {

@@ -4,13 +4,14 @@ import { notFound } from 'next/navigation';
 import { AddressForm } from '@/app/_shared/address-form';
 import { CustomerVehicleForm } from '@/app/_shared/customer-vehicle-form';
 import { CONSENT_LABELS, CUSTOMER_SOURCES, getCustomer } from '@/modules/customers';
+import { LOYALTY_TYPE_LABELS, loyaltySummary } from '@/modules/engagement';
 import { requireStaff } from '@/modules/identity/session';
 import { listMakes } from '@/modules/vehicles';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
 import { Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
-import { ActionButton } from '@/ui/form';
-import { archiveCustomerAddressAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
+import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
+import { adjustLoyaltyAction, archiveCustomerAddressAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
 import { CustomerForm } from '../customer-form';
 
 export const metadata: Metadata = { title: 'Fiche client' };
@@ -20,7 +21,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const customer = await getCustomer(actor, (await params).id);
   if (!customer) notFound();
   const editable = can(actor, 'customers.manage') || can(actor, 'garage.manage');
-  const makes = (await listMakes()).map((m) => ({ value: m.id, label: m.name }));
+  const [makeList, loyalty] = await Promise.all([listMakes(), loyaltySummary(customer.id, 10)]);
+  const makes = makeList.map((m) => ({ value: m.id, label: m.name }));
   const hidden = { customerId: customer.id };
   return (
     <>
@@ -98,6 +100,31 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               ? <Details items={[['Identifiant', customer.account.email?.endsWith('.invalid') ? 'Téléphone' : customer.account.email], ['Dernière connexion', formatDateTime(customer.account.lastLoginAt)]]} />
               : <p className="text-sm text-steel-500">Ce client n’a pas de compte. S’il s’inscrit avec le même téléphone vérifié, sa fiche pourra lui être rattachée.</p>}
           </Card>
+          {(loyalty.rules || loyalty.history.length > 0) && (
+            <Card title="Fidélité" action={<span className="font-display text-2xl font-bold tabular-nums">{loyalty.balance.toLocaleString('fr-FR')} pts</span>}>
+              {!loyalty.rules && <p className="text-sm text-steel-500">Programme désactivé : le solde est conservé.</p>}
+              {loyalty.history.length > 0 ? (
+                <ul className="flex flex-col divide-y divide-steel-100 text-sm">
+                  {loyalty.history.map((h) => (
+                    <li key={h.id} className="flex items-center justify-between gap-2 py-2">
+                      <span className="flex min-w-0 flex-col"><span className="truncate font-semibold">{h.label}</span><span className="text-xs text-steel-500">{LOYALTY_TYPE_LABELS[h.type]} · {formatDateTime(h.createdAt)}</span></span>
+                      <span className="flex-none font-semibold tabular-nums">{h.points > 0 ? '+' : '−'}{Math.abs(h.points)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm text-steel-500">Aucun mouvement.</p>}
+              {can(actor, 'customers.manage') && !customer.anonymizedAt && (
+                <details className="border-t border-steel-100 pt-3"><summary className="cursor-pointer font-semibold text-blue-600">Ajuster le solde</summary>
+                  <ActionForm action={adjustLoyaltyAction} success="toast" resetOnSuccess className="pt-3">
+                    <input type="hidden" name="customerId" value={customer.id} />
+                    <TextField label="Points (négatif pour retirer)" name="points" type="number" step={1} required />
+                    <TextField label="Motif" name="reason" required hint="Visible par le client dans son historique." />
+                    <SubmitButton variant="secondary" className="self-start">Enregistrer</SubmitButton>
+                  </ActionForm>
+                </details>
+              )}
+            </Card>
+          )}
           <Card title="Consentements">
             {customer.consents.length
               ? <Details items={customer.consents.map((c) => [CONSENT_LABELS[c.purpose], <span key={c.purpose}>{c.granted ? 'Accordé' : 'Refusé'} <span className="text-xs font-normal text-steel-500">· {formatDateTime(c.recordedAt)}</span></span>])} />

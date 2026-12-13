@@ -86,6 +86,14 @@ export const settingsRegistry = {
     schema: z.number().int().min(1).max(100_000), input: 'number', group: 'fidelite',
     label: 'Valeur d’un point en remise (FCFA)', description: 'Utilisée quand le client convertit ses points en code de réduction.',
   }),
+  'loyalty.min_redeem_points': define({
+    schema: z.number().int().min(1).max(1_000_000), input: 'number', group: 'fidelite',
+    label: 'Points minimum par conversion', description: 'Vide = conversion possible dès 1 point.',
+  }),
+  'loyalty.voucher_days': define({
+    schema: z.number().int().min(1).max(3650), input: 'number', group: 'fidelite',
+    label: 'Validité d’un bon fidélité (jours)', description: 'Vide = bon sans date d’expiration.',
+  }),
   'marketing.cart_reminder_hours': define({
     schema: z.number().int().min(1).max(30 * 24), input: 'number', group: 'fidelite',
     label: 'Relance de panier abandonné après (heures)', description: 'Vide = aucune relance. Envoyée uniquement aux clients ayant accepté les messages commerciaux.',

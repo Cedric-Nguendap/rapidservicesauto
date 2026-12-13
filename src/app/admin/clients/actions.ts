@@ -6,6 +6,7 @@ import { addressSchema, vehicleSchema } from '@/app/_shared/schemas';
 import {
   archiveAddressForCustomer, archiveVehicleForCustomer, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer,
 } from '@/modules/customers';
+import { adjustPoints } from '@/modules/engagement';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
@@ -54,5 +55,13 @@ export async function archiveCustomerVehicleAction(_: ActionState, form: FormDat
     const input = parseForm(z.object({ customerId: f.id(), id: f.id() }), form);
     await archiveVehicleForCustomer(actor, input.customerId, input.id);
     return 'Véhicule retiré.';
+  });
+}
+
+export async function adjustLoyaltyAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { customerId, points, reason } = parseForm(z.object({ customerId: f.id(), points: z.coerce.number({ error: 'Nombre de points attendu' }), reason: f.text(300) }), form);
+    await adjustPoints(actor, customerId, points, reason);
+    return 'Solde de points mis à jour.';
   });
 }
