@@ -7,7 +7,7 @@ import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { Alert, Card, DataTable, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
-import { addClosureAction, deleteClosureAction, saveHoursAction, saveResourceAction } from './actions';
+import { addClosureAction, deleteClosureAction, deleteResourceAction, saveHoursAction, saveResourceAction } from './actions';
 
 export const metadata: Metadata = { title: 'Planning' };
 
@@ -102,6 +102,12 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                 <CheckboxField label="Actif" name="isActive" defaultChecked={currentResource?.isActive ?? true} />
                 <SubmitButton size="sm" variant="outline" className="self-start">{currentResource ? 'Enregistrer le poste' : 'Ajouter le poste'}</SubmitButton>
               </ActionForm>
+            )}
+            {editable && currentResource && (
+              <ActionButton action={deleteResourceAction} fields={{ id: currentResource.id }} variant="danger" className="self-start"
+                confirm={`Supprimer le poste « ${currentResource.name} » ? Si des rendez-vous y sont rattachés, il sera seulement désactivé.`}>
+                Supprimer le poste
+              </ActionButton>
             )}
           </div>
         </Card>

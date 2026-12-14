@@ -4,9 +4,9 @@ import { CATEGORY_ICONS, getCategoryOptions, getCategoryTree, listBrands, type C
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { Card, PageHeader, Pill } from '@/ui/display';
-import { ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { PartIcon } from '@/ui/part-icon';
-import { saveBrandAction, saveCategoryAction } from './actions';
+import { deleteBrandAction, deleteCategoryAction, saveBrandAction, saveCategoryAction } from './actions';
 
 export const metadata: Metadata = { title: 'Catégories et marques' };
 
@@ -52,6 +52,14 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
               <CheckboxField label="Visible sur le site" name="isActive" defaultChecked={current?.isActive ?? true} />
               <SubmitButton size="sm" className="self-start">Enregistrer</SubmitButton>
             </ActionForm>
+            {current && (
+              <div className="border-t border-steel-100 pt-4">
+                <ActionButton action={deleteCategoryAction} fields={{ id: current.id }} variant="danger"
+                  confirm={`Supprimer la catégorie « ${current.name} » ? Elle doit être vide (ni produit, ni sous-catégorie).`}>
+                  Supprimer la catégorie
+                </ActionButton>
+              </div>
+            )}
           </Card>
         )}
         <Card title="Marques de pièces" action={editable && brand && <Link href="/admin/categories">Nouvelle marque</Link>}>
@@ -65,6 +73,12 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
               <CheckboxField label="Visible sur le site" name="isActive" defaultChecked={brand?.isActive ?? true} />
               <SubmitButton size="sm" className="self-start">Enregistrer</SubmitButton>
             </ActionForm>
+          )}
+          {editable && brand && (
+            <ActionButton action={deleteBrandAction} fields={{ id: brand.id }} variant="danger" className="self-start"
+              confirm={`Supprimer la marque « ${brand.name} » ? Si des produits l’utilisent, elle sera seulement masquée.`}>
+              Supprimer la marque
+            </ActionButton>
           )}
         </Card>
       </div>

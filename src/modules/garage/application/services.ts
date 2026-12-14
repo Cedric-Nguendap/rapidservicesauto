@@ -6,6 +6,7 @@ import { recordAudit } from '@/platform/audit';
 import { getDb } from '@/platform/db/client';
 import { uniqueSlug } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
+import { deleteOrDeactivate, removalMessage, type RemovalOutcome } from '@/platform/db/removal';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { checkService, type PricingType, type ResourceType } from '../domain/services';
 import { garageServices } from '../infra/schema';
@@ -91,5 +92,17 @@ export async function saveService(actor: Actor, input: ServiceInput): Promise<st
       before: existing ? snapshot(existing) : undefined, after: snapshot({ ...values, price }),
     });
     return row!.id;
+  });
+}
+
+/** Supprime une prestation jamais réservée ; sinon la désactive (retirée du site et de la prise de rendez-vous). */
+export async function deleteService(actor: Actor, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'garage.manage');
+  return getDb().transaction(async (tx) => {
+    const [service] = await tx.select().from(garageServices).where(eq(garageServices.id, id)).for('update');
+    if (!service) throw new AppError('NOT_FOUND', 'Prestation introuvable.');
+    const outcome = await deleteOrDeactivate(tx, garageServices, id);
+    await recordAudit(tx, { actor: toAuditActor(actor), action: outcome === 'deleted' ? 'garage.service_deleted' : 'garage.service_deactivated', entityType: 'garage_service', entityId: id, before: { name: service.name } });
+    return { outcome, message: removalMessage(outcome, `Prestation « ${service.name} »`, 'elle figure dans des rendez-vous ; elle n’est plus proposée aux clients', true) };
   });
 }

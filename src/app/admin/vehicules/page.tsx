@@ -5,8 +5,8 @@ import { FUELS, getVehicleTree } from '@/modules/vehicles';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
 import { Card, DataTable, PageHeader, Pill } from '@/ui/display';
-import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
-import { saveEngineAction, saveMakeAction, saveModelAction } from './actions';
+import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
+import { deleteVehicleEntryAction, saveEngineAction, saveMakeAction, saveModelAction } from './actions';
 
 export const metadata: Metadata = { title: 'Véhicules' };
 
@@ -52,6 +52,10 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
                   <TextField label="Nouveau modèle" name="name" required />
                   <SubmitButton size="sm" variant="secondary">Ajouter</SubmitButton>
                 </ActionForm>
+                <ActionButton action={deleteVehicleEntryAction} fields={{ level: 'make', id: make.id, back: '/admin/vehicules' }} variant="danger" className="self-start"
+                  confirm={`Supprimer « ${make.name} », ses modèles et motorisations ? Si des produits ou véhicules clients y sont liés, la marque sera seulement masquée.`}>
+                  Supprimer la marque
+                </ActionButton>
               </Card>
             )}
             {make.models.map((mo) => (
@@ -62,6 +66,14 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
                   { header: 'Carburant', cell: (e) => (e.fuel ? FUELS[e.fuel] : '—') },
                   { header: 'Cylindrée', cell: (e) => (e.displacementCc ? `${e.displacementCc} cm³` : '—') },
                   { header: 'Code', cell: (e) => <span className="font-mono">{e.engineCode ?? '—'}</span> },
+                  ...(editable ? [{
+                    header: '', cell: (e: (typeof mo.engines)[number]) => (
+                      <ActionButton action={deleteVehicleEntryAction} fields={{ level: 'engine', id: e.id, back: `/admin/vehicules?marque=${make.id}` }} variant="link"
+                        confirm={`Supprimer la motorisation « ${e.label} » ? Si elle est référencée, elle sera seulement masquée.`}>
+                        Supprimer
+                      </ActionButton>
+                    ),
+                  }] : []),
                 ]} />
                 {editable && model?.id === mo.id && (
                   <>
@@ -71,6 +83,10 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
                       <CheckboxField label="Visible" name="isActive" defaultChecked={mo.isActive} />
                       <SubmitButton size="sm" variant="neutral">Enregistrer</SubmitButton>
                     </ActionForm>
+                    <ActionButton action={deleteVehicleEntryAction} fields={{ level: 'model', id: mo.id, back: `/admin/vehicules?marque=${make.id}` }} variant="danger" className="self-start"
+                      confirm={`Supprimer le modèle « ${mo.name} » et ses motorisations ? S’il est référencé, il sera seulement masqué.`}>
+                      Supprimer le modèle
+                    </ActionButton>
                     <ActionForm action={saveEngineAction} success="toast" resetOnSuccess className="grid gap-3 border-t border-steel-100 pt-4 sm:grid-cols-3">
                       <input type="hidden" name="modelId" value={mo.id} /><input type="hidden" name="isActive" value="on" />
                       <TextField label="Motorisation" name="label" placeholder="2.4 D-4D" required />

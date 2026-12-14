@@ -5,8 +5,8 @@ import { requireStaff } from '@/modules/identity/session';
 import { DISCOUNT_TYPES, listCoupons } from '@/modules/pricing';
 import { toLocalInput } from '@/platform/time';
 import { Card, DataTable, fcfa, formatDate, PageHeader, Pill, TabLinks } from '@/ui/display';
-import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
-import { saveCouponAction } from '../actions';
+import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
+import { deleteCouponAction, saveCouponAction } from '../actions';
 import { PROMOTION_TABS, STATUS } from '../tabs';
 
 export const metadata: Metadata = { title: 'Codes promo' };
@@ -50,6 +50,14 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
             <CheckboxField label="Actif" name="isActive" defaultChecked={current?.isActive ?? true} />
             <SubmitButton size="sm" className="self-start">Enregistrer</SubmitButton>
           </ActionForm>
+          {current && (
+            <div className="border-t border-steel-100 pt-4">
+              <ActionButton action={deleteCouponAction} fields={{ id: current.id }} variant="danger"
+                confirm={`Supprimer le code « ${current.code} » ? S’il a déjà servi, il sera seulement désactivé.`}>
+                Supprimer le code
+              </ActionButton>
+            </div>
+          )}
         </Card>
       </div>
     </>

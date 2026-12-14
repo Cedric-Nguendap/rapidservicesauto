@@ -3,6 +3,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
+import { deleteOrDeactivate, removalMessage, type RemovalOutcome } from '@/platform/db/removal';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { quoteShipping, validateRule, type RateRule, type RateRuleType, type ShippingQuote } from '../domain/rates';
 import { deliveryRateRules, deliveryZones } from '../infra/schema';
@@ -90,5 +91,17 @@ export async function deleteRateRule(actor: Actor, id: string): Promise<void> {
     const [row] = await tx.delete(deliveryRateRules).where(eq(deliveryRateRules.id, id)).returning();
     if (!row) throw new AppError('NOT_FOUND', 'Règle introuvable.');
     await recordAudit(tx, { actor: toAuditActor(actor), action: 'delivery_rate.deleted', entityType: 'delivery_zone', entityId: row.zoneId, before: row });
+  });
+}
+
+/** Supprime une zone jamais utilisée par une commande (avec ses tarifs) ; sinon la désactive (plus proposée au paiement). */
+export async function deleteZone(actor: Actor, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'deliveries.manage');
+  return getDb().transaction(async (tx) => {
+    const [zone] = await tx.select().from(deliveryZones).where(eq(deliveryZones.id, id)).for('update');
+    if (!zone) throw new AppError('NOT_FOUND', 'Zone introuvable.');
+    const outcome = await deleteOrDeactivate(tx, deliveryZones, id);
+    await recordAudit(tx, { actor: toAuditActor(actor), action: outcome === 'deleted' ? 'delivery_zone.deleted' : 'delivery_zone.deactivated', entityType: 'delivery_zone', entityId: id, before: { name: zone.name } });
+    return { outcome, message: removalMessage(outcome, `Zone « ${zone.name} »`, 'des commandes y ont été livrées ; elle n’est plus proposée aux clients', true) };
   });
 }

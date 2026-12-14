@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { deleteBanner, deleteFaq, restoreContentVersion, saveBanner, saveContent, saveFaq } from '@/modules/content';
+import { deleteBanner, deleteContent, deleteFaq, restoreContentVersion, saveBanner, saveContent, saveFaq } from '@/modules/content';
 import { storeImage } from '@/modules/media';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { redirectWithToast } from '@/platform/http/flash';
@@ -67,5 +67,12 @@ export async function deleteBannerAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     await deleteBanner(actor, parseForm(z.object({ id: f.id() }), form).id);
     return 'Bannière supprimée.';
+  });
+}
+
+export async function deleteContentAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { kind, message } = await deleteContent(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast(kind === 'article' ? '/admin/contenus/conseils' : '/admin/contenus', message);
   });
 }

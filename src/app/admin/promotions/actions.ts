@@ -1,9 +1,10 @@
 'use server';
 
 import { z } from 'zod';
-import { findProductIdsBySkus, saveCoupon, savePromotion } from '@/modules/pricing';
+import { deleteCoupon, deletePromotion, findProductIdsBySkus, saveCoupon, savePromotion } from '@/modules/pricing';
 import { AppError } from '@/platform/errors';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -45,5 +46,19 @@ export async function saveCouponAction(_: ActionState, form: FormData) {
     }), form);
     await saveCoupon(actor, { ...input, value: discountValue(input.type, input.value) });
     return 'Code promo enregistré.';
+  });
+}
+
+export async function deletePromotionAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deletePromotion(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/promotions', message);
+  });
+}
+
+export async function deleteCouponAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteCoupon(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/promotions/codes', message);
   });
 }

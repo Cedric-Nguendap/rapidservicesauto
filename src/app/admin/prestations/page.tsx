@@ -6,9 +6,9 @@ import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { Card, DataTable, PageHeader, Pill } from '@/ui/display';
 import { priceLabel } from '@/app/_shared/garage';
-import { ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { FileDrop } from '@/ui/file-drop';
-import { saveServiceAction } from './actions';
+import { deleteServiceAction, saveServiceAction } from './actions';
 
 export const metadata: Metadata = { title: 'Prestations' };
 
@@ -68,6 +68,14 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
         {editable && (
           <Card title={current ? `Modifier « ${current.name} »` : 'Nouvelle prestation'} action={current && <Link href="/admin/prestations">Nouvelle</Link>}>
             <ServiceForm service={current} />
+            {current && (
+              <div className="border-t border-steel-100 pt-4">
+                <ActionButton action={deleteServiceAction} fields={{ id: current.id }} variant="danger"
+                  confirm={`Supprimer la prestation « ${current.name} » ? Si des rendez-vous l’utilisent, elle sera seulement masquée.`}>
+                  Supprimer la prestation
+                </ActionButton>
+              </div>
+            )}
           </Card>
         )}
       </div>

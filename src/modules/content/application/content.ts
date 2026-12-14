@@ -200,3 +200,14 @@ export async function getActiveBanners(now = new Date()) {
     .orderBy(asc(banners.position)).limit(3);
   return rows.map((r) => ({ id: r.banner.id, title: r.banner.title, text: r.banner.text, ctaLabel: r.banner.ctaLabel, href: r.banner.href, imageUrl: publicMediaUrl(r.key) }));
 }
+
+/** Supprime une page ou un article et son historique de versions (la suppression est définitive). */
+export async function deleteContent(actor: Actor, id: string): Promise<{ kind: ContentKind; message: string }> {
+  requirePermission(actor, 'content.manage');
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.delete(contentPages).where(eq(contentPages.id, id)).returning();
+    if (!row) throw new AppError('NOT_FOUND', 'Contenu introuvable.');
+    await recordAudit(tx, { actor: toAuditActor(actor), action: 'content.deleted', entityType: 'content_page', entityId: id, before: { kind: row.kind, slug: row.slug, title: row.title, status: row.status } });
+    return { kind: row.kind, message: `${row.kind === 'article' ? 'Article' : 'Page'} « ${row.title} » supprimé${row.kind === 'page' ? 'e' : ''}.` };
+  });
+}

@@ -1,7 +1,8 @@
 import 'server-only';
-import { and, asc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Executor } from '@/platform/db/client';
+import { deleteOrArchive, type RemovalOutcome } from '@/platform/db/removal';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { slugify } from '@/platform/validation';
@@ -111,4 +112,44 @@ export async function ensureModel(executor: Executor, makeId: string, name: stri
   const [row] = await executor.insert(vehicleModels).values({ makeId, name, slug: slugify(name) })
     .onConflictDoUpdate({ target: [vehicleModels.makeId, vehicleModels.slug], set: { updatedAt: new Date() } }).returning({ id: vehicleModels.id });
   return row!.id;
+}
+
+/* ---------- Suppression ---------- */
+
+export type VehicleLevel = 'make' | 'model' | 'engine';
+const LEVEL_LABELS: Record<VehicleLevel, string> = { make: 'Marque', model: 'Modèle', engine: 'Motorisation' };
+
+/**
+ * Supprime une marque, un modèle ou une motorisation (et ce qu'ils contiennent) jamais utilisés :
+ * ni compatibilité produit, ni véhicule client, ni rendez-vous. Sinon, l'élément est désactivé : il disparaît
+ * du sélecteur de véhicule mais les fiches existantes restent intactes.
+ */
+export async function deleteVehicleEntry(actor: Actor, level: VehicleLevel, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'catalog.manage');
+  return getDb().transaction(async (tx) => {
+    const table = level === 'make' ? vehicleMakes : level === 'model' ? vehicleModels : vehicleEngines;
+    const [row] = await tx.select().from(table).where(eq(table.id, id)).for('update');
+    if (!row) throw new AppError('NOT_FOUND', `${LEVEL_LABELS[level]} introuvable.`);
+    const name = 'name' in row ? row.name : row.label;
+    const outcome = await deleteOrArchive(tx, async (sp) => {
+      if (level === 'make') {
+        const models = sp.select({ id: vehicleModels.id }).from(vehicleModels).where(eq(vehicleModels.makeId, id));
+        await sp.delete(vehicleEngines).where(inArray(vehicleEngines.modelId, models));
+        await sp.delete(vehicleModels).where(eq(vehicleModels.makeId, id));
+        await sp.delete(vehicleMakes).where(eq(vehicleMakes.id, id));
+      } else if (level === 'model') {
+        await sp.delete(vehicleEngines).where(eq(vehicleEngines.modelId, id));
+        await sp.delete(vehicleModels).where(eq(vehicleModels.id, id));
+      } else await sp.delete(vehicleEngines).where(eq(vehicleEngines.id, id));
+    }, async () => {
+      await tx.update(table).set({ isActive: false }).where(eq(table.id, id));
+    });
+    await recordAudit(tx, { actor: toAuditActor(actor), action: `vehicle_${level}.${outcome}`, entityType: `vehicle_${level}`, entityId: id, before: { name } });
+    return {
+      outcome,
+      message: outcome === 'deleted'
+        ? `${LEVEL_LABELS[level]} « ${name} » supprimé${level === 'engine' ? 'e' : ''}.`
+        : `${LEVEL_LABELS[level]} « ${name} » désactivé${level === 'engine' ? 'e' : ''} : des produits, véhicules clients ou rendez-vous y font référence.`,
+    };
+  });
 }

@@ -6,7 +6,7 @@ import { getSupplier, PO_STATUSES } from '@/modules/purchasing';
 import { can } from '@/platform/rbac';
 import { Breadcrumbs, Card, DataTable, fcfa, formatDate, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton } from '@/ui/form';
-import { createPurchaseOrderAction, preferredSupplierAction } from '../actions';
+import { createPurchaseOrderAction, deleteSupplierAction, preferredSupplierAction } from '../actions';
 import { PO_TONES, SupplierForm } from '../shared';
 
 export const metadata: Metadata = { title: 'Fournisseur' };
@@ -26,6 +26,12 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
             <input type="hidden" name="supplierId" value={supplier.id} />
             <SubmitButton size="sm" pendingLabel="Création…">Nouveau bon de commande</SubmitButton>
           </ActionForm>
+        )}
+        {manage && (
+          <ActionButton action={deleteSupplierAction} fields={{ id: supplier.id }} variant="danger"
+            confirm={`Supprimer « ${supplier.name} » ? S’il a déjà des bons de commande, il sera seulement désactivé (l’historique des achats est conservé).`}>
+            Supprimer
+          </ActionButton>
         )}
       </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">

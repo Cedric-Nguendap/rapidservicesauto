@@ -1,9 +1,10 @@
 'use server';
 
 import { z } from 'zod';
-import { addClosure, deleteClosure, RESOURCE_TYPES, saveOpeningHours, saveResource, type OpeningRange } from '@/modules/garage';
+import { addClosure, deleteClosure, deleteResource, RESOURCE_TYPES, saveOpeningHours, saveResource, type OpeningRange } from '@/modules/garage';
 import { AppError } from '@/platform/errors';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -46,5 +47,12 @@ export async function saveResourceAction(_: ActionState, form: FormData) {
       isActive: f.bool(), position: f.optInt(0, 1000).transform((v) => v ?? 0),
     }), form));
     return 'Poste enregistré.';
+  });
+}
+
+export async function deleteResourceAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteResource(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/planning', message);
   });
 }

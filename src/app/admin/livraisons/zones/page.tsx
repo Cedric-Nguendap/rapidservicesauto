@@ -5,7 +5,7 @@ import { listZones, RATE_RULE_LABELS, type RateRule } from '@/modules/fulfillmen
 import { requireStaff } from '@/modules/identity/session';
 import { Card, fcfa, PageHeader, Pill, TabLinks } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
-import { deleteRateRuleAction, saveRateRuleAction, saveZoneAction } from '../actions';
+import { deleteRateRuleAction, deleteZoneAction, saveRateRuleAction, saveZoneAction } from '../actions';
 import { DELIVERY_TABS } from '../tabs';
 
 export const metadata: Metadata = { title: 'Zones et tarifs de livraison' };
@@ -80,6 +80,14 @@ export default async function ZonesPage({ searchParams }: { searchParams: Promis
             <CheckboxField label="Active" name="isActive" defaultChecked={current?.isActive ?? true} />
             <SubmitButton size="sm" className="self-start">Enregistrer</SubmitButton>
           </ActionForm>
+          {current && (
+            <div className="border-t border-steel-100 pt-4">
+              <ActionButton action={deleteZoneAction} fields={{ id: current.id }} variant="danger"
+                confirm={`Supprimer la zone « ${current.name} » et ses tarifs ? Si des commandes y ont été livrées, elle sera seulement désactivée.`}>
+                Supprimer la zone
+              </ActionButton>
+            </div>
+          )}
         </Card>
       </div>
     </>

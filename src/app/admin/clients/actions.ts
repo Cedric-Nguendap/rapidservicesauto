@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { addressSchema, vehicleSchema } from '@/app/_shared/schemas';
 import {
-  archiveAddressForCustomer, archiveVehicleForCustomer, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer,
+  archiveAddressForCustomer, archiveVehicleForCustomer, deleteCustomer, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer,
 } from '@/modules/customers';
 import { adjustPoints } from '@/modules/engagement';
 import { parseForm, type ActionState } from '@/platform/http/action';
@@ -63,5 +63,12 @@ export async function adjustLoyaltyAction(_: ActionState, form: FormData) {
     const { customerId, points, reason } = parseForm(z.object({ customerId: f.id(), points: z.coerce.number({ error: 'Nombre de points attendu' }), reason: f.text(300) }), form);
     await adjustPoints(actor, customerId, points, reason);
     return 'Solde de points mis à jour.';
+  });
+}
+/** Supprime un client sans historique ; sinon l'anonymise (droit à l'effacement) en gardant commandes et factures. */
+export async function deleteCustomerAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteCustomer(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/clients', message);
   });
 }

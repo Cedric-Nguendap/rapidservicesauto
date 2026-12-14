@@ -1,8 +1,9 @@
 'use server';
 
 import { z } from 'zod';
-import { saveEngine, saveMake, saveModel } from '@/modules/vehicles';
+import { deleteVehicleEntry, saveEngine, saveMake, saveModel } from '@/modules/vehicles';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -29,5 +30,14 @@ export async function saveEngineAction(_: ActionState, form: FormData) {
     }), form);
     await saveEngine(actor, input);
     return 'Motorisation enregistrée.';
+  });
+}
+
+/** Supprime une marque, un modèle ou une motorisation (et ce qui en dépend), ou la masque si elle est référencée. */
+export async function deleteVehicleEntryAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { level, id, back } = parseForm(z.object({ level: z.enum(['make', 'model', 'engine']), id: f.id(), back: f.optText(200) }), form);
+    const { message } = await deleteVehicleEntry(actor, level, id);
+    redirectWithToast(back?.startsWith('/admin/vehicules') ? back : '/admin/vehicules', message);
   });
 }

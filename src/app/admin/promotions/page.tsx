@@ -6,8 +6,8 @@ import { requireStaff } from '@/modules/identity/session';
 import { listPromotions, SCOPES } from '@/modules/pricing';
 import { toLocalInput } from '@/platform/time';
 import { Card, DataTable, fcfa, formatDateTime, PageHeader, Pill, TabLinks } from '@/ui/display';
-import { ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
-import { savePromotionAction } from './actions';
+import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
+import { deletePromotionAction, savePromotionAction } from './actions';
 import { PROMOTION_TABS, STATUS } from './tabs';
 
 export const metadata: Metadata = { title: 'Promotions' };
@@ -61,6 +61,14 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
             <CheckboxField label="Active" name="isActive" defaultChecked={current?.isActive ?? true} />
             <SubmitButton size="sm" className="self-start">Enregistrer</SubmitButton>
           </ActionForm>
+          {current && (
+            <div className="border-t border-steel-100 pt-4">
+              <ActionButton action={deletePromotionAction} fields={{ id: current.id }} variant="danger"
+                confirm={`Supprimer la promotion « ${current.name} » ? Les commandes passées gardent leurs prix.`}>
+                Supprimer la promotion
+              </ActionButton>
+            </div>
+          )}
         </Card>
       </div>
     </>

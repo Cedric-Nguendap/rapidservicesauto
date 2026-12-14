@@ -6,9 +6,9 @@ import { requireStaff } from '@/modules/identity/session';
 import { getPurchaseOrder, PO_STATUSES } from '@/modules/purchasing';
 import { can } from '@/platform/rbac';
 import { Alert, Breadcrumbs, Card, DataTable, Details, fcfa, formatDate, formatDateTime, PageHeader, Pill } from '@/ui/display';
-import { ActionForm, SubmitButton, TextField } from '@/ui/form';
+import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { buttonClass } from '@/ui/button';
-import { closePurchaseOrderAction, receivePurchaseOrderAction } from '../../fournisseurs/actions';
+import { closePurchaseOrderAction, deletePurchaseOrderDraftAction, receivePurchaseOrderAction } from '../../fournisseurs/actions';
 import { PO_TONES } from '../../fournisseurs/shared';
 import { PurchaseOrderEditor } from './po-editor';
 
@@ -116,6 +116,15 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                   hint={po.status === 'partially_received' ? 'Le reste ne sera pas livré : le bon passe « reçu ».' : 'Rien n’a encore été reçu.'} />
                 <SubmitButton variant="danger" size="sm" className="self-start">{po.status === 'partially_received' ? 'Clôturer le bon' : 'Annuler le bon'}</SubmitButton>
               </ActionForm>
+              {draft && (
+                <div className="border-t border-steel-100 pt-4">
+                  <p className="mb-2 text-sm text-steel-500">Un brouillon jamais envoyé peut aussi être effacé sans laisser de trace dans la liste.</p>
+                  <ActionButton action={deletePurchaseOrderDraftAction} fields={{ id: po.id }} variant="danger"
+                    confirm={`Supprimer le brouillon ${po.number} ? Ses lignes seront effacées.`}>
+                    Supprimer le brouillon
+                  </ActionButton>
+                </div>
+              )}
             </Card>
           )}
         </div>

@@ -4,6 +4,7 @@ import { productVariants, products } from '@/modules/catalog/infra/schema';
 import { recordAudit } from '@/platform/audit';
 import { getDb } from '@/platform/db/client';
 import { contains, pgErrorCode } from '@/platform/db/helpers';
+import { deleteOrArchive, type RemovalOutcome } from '@/platform/db/removal';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { normalizeCode } from '../domain/purchasing';
@@ -91,5 +92,28 @@ export async function setPreferredSupplier(actor: Actor, supplierId: string, var
     if (!link) throw new AppError('NOT_FOUND', 'Cet article n’a jamais été acheté chez ce fournisseur.');
     await tx.update(supplierProducts).set({ isPreferred: false }).where(eq(supplierProducts.variantId, variantId));
     await tx.update(supplierProducts).set({ isPreferred: true }).where(and(eq(supplierProducts.supplierId, supplierId), eq(supplierProducts.variantId, variantId)));
+  });
+}
+
+/**
+ * Supprime un fournisseur sans bon de commande (ses tarifs mémorisés avec) ; sinon le désactive :
+ * plus proposé pour les nouveaux bons, historique des achats conservé.
+ */
+export async function deleteSupplier(actor: Actor, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'purchasing.manage');
+  return getDb().transaction(async (tx) => {
+    const [supplier] = await tx.select().from(suppliers).where(eq(suppliers.id, id)).for('update');
+    if (!supplier) throw new AppError('NOT_FOUND', 'Fournisseur introuvable.');
+    const outcome = await deleteOrArchive(tx, async (sp) => {
+      await sp.delete(supplierProducts).where(eq(supplierProducts.supplierId, id));
+      await sp.delete(suppliers).where(eq(suppliers.id, id));
+    }, async () => {
+      await tx.update(suppliers).set({ isActive: false }).where(eq(suppliers.id, id));
+    });
+    await recordAudit(tx, { actor: toAuditActor(actor), action: outcome === 'deleted' ? 'supplier.deleted' : 'supplier.archived', entityType: 'supplier', entityId: id, before: { code: supplier.code, name: supplier.name } });
+    return {
+      outcome,
+      message: outcome === 'deleted' ? `Fournisseur « ${supplier.name} » supprimé.` : `Fournisseur « ${supplier.name} » désactivé : ses bons de commande restent dans l’historique.`,
+    };
   });
 }

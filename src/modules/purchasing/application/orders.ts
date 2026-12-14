@@ -122,6 +122,19 @@ export async function cancelPurchaseOrder(actor: Actor, id: string, reason: stri
   });
 }
 
+/** Supprime un bon de commande encore en brouillon (jamais envoyé au fournisseur). Au-delà : annulation motivée. */
+export async function deletePurchaseOrderDraft(actor: Actor, id: string): Promise<{ number: string; supplierId: string }> {
+  requirePermission(actor, 'purchasing.manage');
+  return getDb().transaction(async (tx) => {
+    const po = await lockOrder(tx, id);
+    assertStatus(po, ['draft'], 'le supprimer (seul un brouillon peut l’être ; sinon, annulez-le)');
+    await tx.delete(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id));
+    await tx.delete(purchaseOrders).where(eq(purchaseOrders.id, id));
+    await recordAudit(tx, { actor: toAuditActor(actor), action: 'purchase_order.deleted', entityType: 'purchase_order', entityId: id, before: { number: po.number } });
+    return { number: po.number, supplierId: po.supplierId };
+  });
+}
+
 /** Clôture d'un bon reçu en partie : le reste ne sera jamais livré (motif tracé). */
 export async function closePurchaseOrder(actor: Actor, id: string, reason: string): Promise<void> {
   requirePermission(actor, 'purchasing.manage');

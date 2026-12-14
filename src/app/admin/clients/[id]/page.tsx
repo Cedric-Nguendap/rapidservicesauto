@@ -11,7 +11,7 @@ import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
 import { Breadcrumbs, Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
-import { adjustLoyaltyAction, archiveCustomerAddressAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
+import { adjustLoyaltyAction, archiveCustomerAddressAction, deleteCustomerAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
 import { CustomerForm } from '../customer-form';
 
 export const metadata: Metadata = { title: 'Fiche client' };
@@ -39,6 +39,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         )}
         {can(actor, 'quotes.manage') && !customer.anonymizedAt && (
           <ButtonLink href={`/admin/devis/nouveau?client=${customer.id}` as Route} size="sm" variant="outline">Établir un devis</ButtonLink>
+        )}
+        {can(actor, 'customers.manage') && !customer.anonymizedAt && (
+          <ActionButton action={deleteCustomerAction} fields={{ id: customer.id }} variant="danger"
+            confirm={`Supprimer le client « ${customer.name} » ? S’il a des commandes, rendez-vous ou factures, ses données personnelles seront effacées (anonymisation) et l’historique conservé. Action irréversible.`}>
+            Supprimer
+          </ActionButton>
         )}
       </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">

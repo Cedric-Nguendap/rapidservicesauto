@@ -8,7 +8,7 @@ import { ButtonLink } from '@/ui/button';
 import { Alert, Breadcrumbs, Card, PageHeader } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton } from '@/ui/form';
 import { FileDrop } from '@/ui/file-drop';
-import { addImagesAction, imageAction } from '../actions';
+import { addImagesAction, deleteProductAction, imageAction } from '../actions';
 import { editorOptions } from '../editor-data';
 import { ProductEditor } from '../product-editor';
 
@@ -27,6 +27,12 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       <PageHeader title={product.name}>
         {product.status === 'published' && <ButtonLink href={`/produits/${product.slug}`} variant="neutral" size="sm" target="_blank">Voir sur le site</ButtonLink>}
         {can(actor, 'stock.read') && product.variants[0] && <ButtonLink href={`/admin/stock/${product.variants[0].id}`} variant="neutral" size="sm">Stock</ButtonLink>}
+        {canEdit && (
+          <ActionButton action={deleteProductAction} fields={{ id: product.id }} variant="danger"
+            confirm={`Supprimer « ${product.name} » ? S’il a déjà été vendu, acheté ou mouvementé en stock, il sera archivé (retiré de la boutique) au lieu d’être effacé.`}>
+            Supprimer
+          </ActionButton>
+        )}
       </PageHeader>
       {cree && <Alert tone="success">Produit créé. Ajoutez maintenant ses photos.</Alert>}
       <Card title="Photos">

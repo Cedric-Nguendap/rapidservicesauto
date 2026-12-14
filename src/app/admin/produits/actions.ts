@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { addProductImages, commitImport, previewImport, saveProduct, updateProductImage, type ImportType } from '@/modules/catalog';
+import { addProductImages, commitImport, deleteProduct, previewImport, saveProduct, updateProductImage, type ImportType } from '@/modules/catalog';
 import { AppError } from '@/platform/errors';
 import { parseForm, validate, type ActionState } from '@/platform/http/action';
 import { redirectWithToast } from '@/platform/http/flash';
@@ -90,5 +90,13 @@ export async function commitImportAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     const count = await commitImport(actor, parseForm(z.object({ id: f.id() }), form).id);
     return `${count} ligne(s) importée(s).`;
+  });
+}
+
+/** Supprime le produit, ou l'archive s'il a un historique (ventes, stock, achats). */
+export async function deleteProductAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteProduct(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/produits', message);
   });
 }

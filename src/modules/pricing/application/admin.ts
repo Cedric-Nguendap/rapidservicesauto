@@ -4,6 +4,7 @@ import { categories, productBrands, products, productVariants } from '@/modules/
 import { recordAudit } from '@/platform/audit';
 import { getDb } from '@/platform/db/client';
 import { pgErrorCode } from '@/platform/db/helpers';
+import { deleteOrDeactivate, removalMessage, type RemovalOutcome } from '@/platform/db/removal';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { couponRedemptions, coupons, promotions, promotionTargets } from '../infra/schema';
@@ -120,4 +121,28 @@ export async function saveCoupon(actor: Actor, { id, ...input }: CouponInput): P
     if (pgErrorCode(error) === '23505') throw new AppError('CONFLICT', 'Ce code existe déjà.', { fieldErrors: { code: 'Déjà utilisé' } });
     throw error;
   }
+}
+
+/** Supprime une promotion et ses cibles : les prix déjà facturés sont figés sur les commandes, rien d'autre n'y renvoie. */
+export async function deletePromotion(actor: Actor, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'promotions.manage');
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.select().from(promotions).where(eq(promotions.id, id)).for('update');
+    if (!row) throw new AppError('NOT_FOUND', 'Promotion introuvable.');
+    const outcome = await deleteOrDeactivate(tx, promotions, id);
+    await recordAudit(tx, { actor: toAuditActor(actor), action: outcome === 'deleted' ? 'promotion.deleted' : 'promotion.deactivated', entityType: 'promotion', entityId: id, before: { name: row.name } });
+    return { outcome, message: removalMessage(outcome, `Promotion « ${row.name} »`, 'elle est liée à des commandes ; elle ne s’applique plus', true) };
+  });
+}
+
+/** Supprime un code promo jamais utilisé ; sinon le désactive (les commandes qui l'ont utilisé gardent leur remise). */
+export async function deleteCoupon(actor: Actor, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'promotions.manage');
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.select().from(coupons).where(eq(coupons.id, id)).for('update');
+    if (!row) throw new AppError('NOT_FOUND', 'Code promo introuvable.');
+    const outcome = await deleteOrDeactivate(tx, coupons, id);
+    await recordAudit(tx, { actor: toAuditActor(actor), action: outcome === 'deleted' ? 'coupon.deleted' : 'coupon.deactivated', entityType: 'coupon', entityId: id, before: { code: row.code } });
+    return { outcome, message: removalMessage(outcome, `Code « ${row.code} »`, 'il a déjà servi sur des commandes ; il n’est plus accepté') };
+  });
 }

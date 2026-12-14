@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { searchVariants } from '@/modules/catalog';
 import { getActor } from '@/modules/identity/session';
 import {
-  cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, draftFromSuggestions, receivePurchaseOrder, savePurchaseOrderDraft, saveSupplier, sendPurchaseOrder,
+  cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, deletePurchaseOrderDraft, deleteSupplier, draftFromSuggestions, receivePurchaseOrder, savePurchaseOrderDraft, saveSupplier, sendPurchaseOrder,
   setPreferredSupplier,
 } from '@/modules/purchasing';
 import { AppError } from '@/platform/errors';
@@ -119,5 +119,21 @@ export async function closePurchaseOrderAction(_: ActionState, form: FormData) {
     if (op === 'cancel') await cancelPurchaseOrder(actor, id, reason ?? '');
     else await closePurchaseOrder(actor, id, reason ?? '');
     return op === 'cancel' ? 'Bon de commande annulé.' : 'Bon de commande clôturé.';
+  });
+}
+
+/** Supprime un fournisseur sans historique, ou le désactive. */
+export async function deleteSupplierAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteSupplier(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/fournisseurs', message);
+  });
+}
+
+/** Supprime un bon de commande encore en brouillon (jamais envoyé au fournisseur). */
+export async function deletePurchaseOrderDraftAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { number, supplierId } = await deletePurchaseOrderDraft(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast(`/admin/fournisseurs/${supplierId}`, `Brouillon ${number} supprimé.`);
   });
 }

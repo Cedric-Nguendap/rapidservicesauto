@@ -1,8 +1,9 @@
 'use server';
 
 import { z } from 'zod';
-import { deleteRateRule, saveRateRule, saveZone } from '@/modules/fulfillment';
+import { deleteRateRule, deleteZone, saveRateRule, saveZone } from '@/modules/fulfillment';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -33,5 +34,12 @@ export async function deleteRateRuleAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     await deleteRateRule(actor, parseForm(z.object({ id: f.id() }), form).id);
     return 'Tarif supprimé.';
+  });
+}
+
+export async function deleteZoneAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteZone(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/livraisons/zones', message);
   });
 }

@@ -1,9 +1,10 @@
 'use server';
 
 import { z } from 'zod';
-import { PRICING_TYPES, RESOURCE_TYPES, saveService } from '@/modules/garage';
+import { deleteService, PRICING_TYPES, RESOURCE_TYPES, saveService } from '@/modules/garage';
 import { storeImage } from '@/modules/media';
 import { parseForm, type ActionState } from '@/platform/http/action';
+import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
@@ -23,5 +24,12 @@ export async function saveServiceAction(_: ActionState, form: FormData) {
       : input.removeImage ? null : undefined;
     await saveService(actor, { ...input, imageMediaId });
     return 'Prestation enregistrée.';
+  });
+}
+
+export async function deleteServiceAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { message } = await deleteService(actor, parseForm(z.object({ id: f.id() }), form).id);
+    redirectWithToast('/admin/prestations', message);
   });
 }

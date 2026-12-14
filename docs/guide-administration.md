@@ -58,6 +58,25 @@ Responsable garage, Mécanicien, Comptable, Livreur. Chacun ne voit que les menu
   alimente le compteur « Stock » du menu et la carte du tableau de bord.
 - Le prix et la disponibilité affichés aux clients viennent toujours de l'offre de la variante.
 
+### Supprimer une donnée
+
+Le bouton **Supprimer** (avec confirmation) existe sur chaque fiche : produit, catégorie, marque de pièces,
+marque/modèle/motorisation de véhicule, fournisseur, brouillon de bon de commande, client, prestation, poste
+d'atelier, zone de livraison, page ou article, promotion, code promo, question de FAQ, bannière, fermeture.
+
+La règle est la même partout, pour ne jamais casser l'historique comptable et légal :
+
+| Situation | Résultat |
+|---|---|
+| La donnée n'a jamais servi | effacée pour de bon (avec ce qui n'a pas de valeur d'historique : paniers, alertes, tarifs) |
+| Elle figure dans une commande, un mouvement de stock, un achat, un rendez-vous, une facture… | **archivée** (produit) ou **désactivée** (marque, fournisseur, zone, prestation, code promo…) : retirée du site et des listes, conservée dans l'historique |
+| Client avec historique | **anonymisé** (droit à l'effacement) : nom, téléphone, e-mail, adresses et plaques effacés ; commandes et factures conservées |
+
+Le message affiché après la suppression indique ce qui s'est passé. Exceptions : une catégorie doit être vide
+(déplacez d'abord ses produits) ; un bon de commande envoyé s'annule ou se clôture, il ne s'efface pas ; les rôles
+du personnel sont ceux du système (leurs droits s'ajustent, ils ne se suppriment pas) ; un membre du personnel se
+**désactive** depuis sa fiche. Chaque suppression est tracée dans le journal d'audit.
+
 ## 4. Commandes
 
 **Ventes → Commandes**. Une commande suit deux axes indépendants :

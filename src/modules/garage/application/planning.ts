@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
+import { deleteOrDeactivate, removalMessage, type RemovalOutcome } from '@/platform/db/removal';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { getSetting } from '@/platform/settings';
 import { addDays, checkOpeningHours, computeAvailability, localDay, type Booking, type DaySlots, type OpeningRange } from '../domain/availability';
@@ -147,4 +148,16 @@ export async function getAvailability(input: { serviceIds: string[]; firstDay?: 
     earliest: new Date(now.getTime() + rules.minNoticeHours! * 3600_000), firstDay, lastDay,
   });
   return { status: 'ok', days, durationMinutes };
+}
+
+/** Supprime un poste de travail jamais planifié ; sinon le désactive (plus proposé au planning). */
+export async function deleteResource(actor: Actor, id: string): Promise<{ outcome: RemovalOutcome; message: string }> {
+  requirePermission(actor, 'garage.manage');
+  return getDb().transaction(async (tx) => {
+    const [resource] = await tx.select().from(garageResources).where(eq(garageResources.id, id)).for('update');
+    if (!resource) throw new AppError('NOT_FOUND', 'Poste introuvable.');
+    const outcome = await deleteOrDeactivate(tx, garageResources, id);
+    await recordAudit(tx, { actor: toAuditActor(actor), action: outcome === 'deleted' ? 'garage.resource_deleted' : 'garage.resource_deactivated', entityType: 'garage_resource', entityId: id, before: { name: resource.name } });
+    return { outcome, message: removalMessage(outcome, `Poste « ${resource.name} »`, 'des rendez-vous y sont rattachés ; il n’est plus utilisé pour les nouveaux') };
+  });
 }
