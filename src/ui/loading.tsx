@@ -4,6 +4,10 @@ import { cn } from './cn';
  * Écrans d'attente affichés pendant le chargement d'une page (fichiers `loading.tsx`) :
  * la silhouette de la page arrive aussitôt, les données la remplacent dès qu'elles sont prêtes.
  * Utile sur les connexions lentes : on voit que l'application travaille, sans écran blanc.
+ *
+ * Pas de squelette sur les pages publiques qui peuvent répondre « introuvable » (fiche produit,
+ * catégorie, pages de contenu) : le flux commencerait avant notFound() et la page répondrait 200
+ * au lieu de 404, ce que les moteurs de recherche pénalisent. La barre de navigation suffit.
  */
 
 /** Bloc gris animé (reflet qui passe), immobile si l'utilisateur a réduit les animations. */
@@ -117,45 +121,6 @@ export function ShopGridSkeleton({ label = 'Chargement des pièces…' }: { labe
             </div>
           ))}
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** Boutique : fiche produit (galerie + achat). */
-export function ShopProductSkeleton() {
-  return (
-    <div className="container-rsa flex flex-col gap-10 py-6 lg:py-8">
-      <Announce label="Chargement de la pièce…" />
-      <Bone className="h-4 w-72" />
-      <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-        <Bone className="aspect-square w-full" />
-        <div className="flex flex-col gap-4">
-          <Bone className="h-4 w-40" />
-          <Bone className="h-10 w-5/6" />
-          <Bone className="h-4 w-1/2" />
-          <Bone className="h-8 w-40" />
-          <Bone className="h-24 w-full" />
-          <Bone className="h-12 w-full" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Boutique : page de contenu, compte, suivi, garage… */
-export function ShopPageSkeleton() {
-  return (
-    <div className="container-rsa flex flex-col gap-6 py-6 lg:py-8">
-      <Announce label="Chargement de la page…" />
-      <Bone className="h-4 w-56" />
-      <Bone className="h-11 w-72 sm:w-[28rem]" />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex flex-col gap-3 rounded-sm border border-steel-200 bg-white p-5">
-          {Array.from({ length: 6 }, (_, i) => <Bone key={i} className={cn('h-4', i % 2 ? 'w-4/5' : 'w-full')} />)}
-          <Bone className="mt-3 h-12 w-48" />
-        </div>
-        <Bone className="h-48 w-full" />
       </div>
     </div>
   );

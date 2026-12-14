@@ -5,6 +5,8 @@ import { usePathname, useSearchParams } from 'next/navigation';
 
 /** En deçà, la navigation est assez rapide pour ne rien afficher (pas de clignotement). */
 const SHOW_AFTER_MS = 150;
+/** Au-delà, on considère que la navigation n'aura pas lieu (lien vers la même page, erreur réseau…). */
+const GIVE_UP_MS = 45_000;
 
 /** Lien interne qui change de page : ni nouvel onglet, ni téléchargement, ni simple ancre. */
 function navigatesAway(event: MouseEvent): boolean {
@@ -22,6 +24,7 @@ function Bar() {
   const search = useSearchParams().toString();
   const [state, setState] = useState<'idle' | 'loading' | 'done'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const giveUp = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const route = `${pathname}?${search}`;
   const shownFor = useRef(route);
 
@@ -29,12 +32,20 @@ function Bar() {
   useEffect(() => {
     const start = () => {
       clearTimeout(timer.current);
+      clearTimeout(giveUp.current);
       timer.current = setTimeout(() => setState('loading'), SHOW_AFTER_MS);
+      // Filet de sécurité : si la page ne change finalement pas, la barre ne reste pas affichée.
+      giveUp.current = setTimeout(() => setState('idle'), GIVE_UP_MS);
     };
     const onClick = (event: MouseEvent) => { if (navigatesAway(event)) start(); };
     const onSubmit = (event: SubmitEvent) => {
-      const form = event.target as HTMLFormElement;
-      if (form.method.toLowerCase() === 'get' && !form.target) start();
+      if (!(event.target instanceof HTMLFormElement)) return;
+      // Attributs plutôt que propriétés : un champ nommé « method » ou « action » masquerait la propriété.
+      // Les formulaires d'action serveur (action="javascript:…" posé par React) restent sur la page : pas de barre.
+      const form = event.target;
+      const method = (form.getAttribute('method') ?? 'get').toLowerCase();
+      const action = form.getAttribute('action') ?? '';
+      if (method === 'get' && !action.startsWith('javascript:') && !form.getAttribute('target')) start();
     };
     document.addEventListener('click', onClick, true); // capture : avant que <Link> n'annule le clic
     document.addEventListener('submit', onSubmit, true);
@@ -42,6 +53,7 @@ function Bar() {
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('submit', onSubmit, true);
       clearTimeout(timer.current);
+      clearTimeout(giveUp.current);
     };
   }, []);
 
@@ -50,6 +62,7 @@ function Bar() {
     if (shownFor.current === route) return;
     shownFor.current = route;
     clearTimeout(timer.current);
+    clearTimeout(giveUp.current);
     const finish = setTimeout(() => setState((s) => (s === 'loading' ? 'done' : 'idle')), 0);
     const hide = setTimeout(() => setState('idle'), 450);
     return () => { clearTimeout(finish); clearTimeout(hide); };
