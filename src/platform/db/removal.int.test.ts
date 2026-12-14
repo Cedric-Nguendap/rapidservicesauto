@@ -93,7 +93,7 @@ describe('référentiel véhicules', () => {
     expect(await db.select().from(vehicleModels).where(eq(vehicleModels.makeId, make!.id))).toHaveLength(0);
 
     const [kept] = await db.insert(vehicleMakes).values({ name: 'Marque client', slug: 'marque-client' }).returning();
-    const customerId = await saveCustomer(root, { id: null, type: 'individual', name: 'Client véhicule', companyName: null, taxId: null, tradeRegister: null, email: null, phone: null, internalNotes: null, source: 'counter' });
+    const customerId = await saveCustomer(root, { id: null, type: 'individual', name: 'Client véhicule', companyName: null, taxId: null, tradeRegister: null, email: null, phone: '+24177000222', internalNotes: null, source: 'counter' });
     await db.insert(customerVehicles).values({ customerId, makeId: kept!.id, year: 2015 });
     expect((await deleteVehicleEntry(root, 'make', kept!.id)).outcome).toBe('archived');
     expect((await db.select().from(vehicleMakes).where(eq(vehicleMakes.id, kept!.id)))[0]!.isActive).toBe(false);
