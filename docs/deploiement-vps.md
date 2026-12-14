@@ -263,3 +263,84 @@ Même procédure dans un dossier séparé (ex. `~/rsa-staging`) avec :
 - PawaPay **sandbox**, buckets et base **distincts** ;
 - sur le même VPS : un autre port local (`APP_PORT=3001`) et un second hôte virtuel Apache copié de
   `docker/apache/rsa.conf` (ServerName du sous-domaine, ProxyPass vers 127.0.0.1:3001).
+
+## 9. Déploiement continu (CD) : chaque envoi déploie
+
+Fonctionnement (`.github/workflows/ci.yml`) :
+
+| Événement | Étapes |
+|---|---|
+| Demande de fusion | lint, types, tests unitaires et d'intégration, construction de l'image (sans publication) |
+| `git push` sur `main` | tests → images `sha-<commit>` sur Docker Hub → déploiement sur le VPS → vérification publique |
+| Étiquette `v1.2.0` | tests → images `1.2.0` et `latest` → déploiement → vérification publique |
+| Bouton « Run workflow » (Actions) | relance publication et déploiement de `main` |
+
+Rien n'est publié ni déployé si un test échoue. Deux envois rapprochés se déploient l'un après l'autre,
+jamais en parallèle ni interrompus. Si la nouvelle version ne démarre pas, le serveur revient seul à la
+précédente et le job échoue (alerte GitHub par e-mail).
+
+### 9.1 Sur le serveur (une seule fois, utilisateur `deploy`)
+
+Prérequis : §2 et §3 faits, `./scripts/deploy.sh` a déjà fonctionné une fois à la main, Apache branché.
+
+```bash
+# 1. Clé SSH dédiée à la CI (sur votre poste, PAS sur le serveur) — sans phrase de passe
+ssh-keygen -t ed25519 -N "" -C github-actions-rsa -f rsa-ci
+#    → rsa-ci (privée, pour GitHub) et rsa-ci.pub (publique, pour le serveur)
+
+# 2. Sur le serveur : autoriser cette clé UNIQUEMENT à lancer le script de déploiement
+cd ~/rsa && chmod +x scripts/ci-deploy.sh scripts/deploy.sh
+echo "command=\"$HOME/rsa/scripts/ci-deploy.sh\",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty $(cat rsa-ci.pub)" >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys        # (copier rsa-ci.pub sur le serveur avant, puis le supprimer)
+
+# 3. Docker Hub en lecture seule (si ce n'est pas déjà fait au §3)
+docker login -u <compte>
+
+# 4. Outils utilisés par les scripts (présents par défaut sur Ubuntu/Debian)
+command -v flock tar curl
+
+# 5. Empreinte du serveur, à copier dans le secret SSH_KNOWN_HOSTS (depuis votre poste)
+ssh-keyscan -p 22 <ip-ou-domaine-du-vps>
+#    Vérifier qu'elle correspond à celle du serveur : ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+La clé de la CI ne peut ni ouvrir de terminal, ni lancer d'autre commande que `deploy <version>`, ni lire
+`.env` ou `secrets/`. Le fichier `.env` reste géré **à la main sur le serveur** : une nouvelle variable
+obligatoire doit y être ajoutée avant l'envoi du code qui l'exige (sinon le déploiement échoue et revient
+à la version précédente). Pour désactiver le retour arrière automatique : `CI_AUTO_ROLLBACK=false` dans `.env`.
+
+### 9.2 Dans GitHub (Settings du dépôt)
+
+**Secrets and variables › Actions › Repository** :
+
+| Type | Nom | Valeur |
+|---|---|---|
+| Secret | `DOCKERHUB_USERNAME` | compte Docker Hub |
+| Secret | `DOCKERHUB_TOKEN` | jeton Docker Hub « Read & Write » |
+| Variable | `DOCKERHUB_REPOSITORY` | `compte/rapide-services-auto` |
+
+**Environments › New environment « production »** :
+
+| Type | Nom | Valeur |
+|---|---|---|
+| Secret | `SSH_HOST` | IP ou nom du VPS |
+| Secret | `SSH_USER` | `deploy` |
+| Secret | `SSH_PRIVATE_KEY` | contenu complet de `rsa-ci` (clé privée) |
+| Secret | `SSH_KNOWN_HOSTS` | sortie de `ssh-keyscan` (§9.1, étape 5) |
+| Variable | `SSH_PORT` | port SSH, si différent de 22 |
+| Variable | `APP_URL` | `https://<domaine>` (vérification finale depuis Internet) |
+| Variable | `DEPLOY_ENABLED` | `true` — **en dernier**, une fois tout le reste prêt |
+
+Recommandé dans l'environnement « production » : *Deployment branches and tags* limité à `main` et `v*` ;
+facultatif : *Required reviewers* pour valider chaque déploiement d'un clic. Dans *Branches*, protéger
+`main` (demande de fusion et CI verte obligatoires) : seul du code testé et relu arrive alors en production.
+
+Tant que `DOCKERHUB_REPOSITORY` est vide, rien n'est publié ; tant que `DEPLOY_ENABLED` n'est pas `true`,
+rien n'est déployé : la CI reste verte pendant la mise en place.
+
+### 9.3 Premier essai
+
+1. Pousser un commit sur `main` (ou Actions › CI / CD › Run workflow).
+2. Suivre le job « Déploiement production » : `Fichiers de déploiement mis à jour`, `Version sha-… en ligne`.
+3. Sur le serveur : `cat ~/rsa/.deploy-history` liste les versions déployées ;
+   `./scripts/deploy.sh --rollback` reste disponible à la main.
