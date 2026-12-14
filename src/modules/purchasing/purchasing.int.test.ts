@@ -7,7 +7,7 @@ import { getDb } from '@/platform/db/client';
 import { uuidv7 } from '@/platform/ids';
 import { systemActor, type Actor } from '@/platform/rbac';
 import {
-  cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, draftFromSuggestions, getPurchaseOrder, getSupplier, listPurchaseOrders, receivePurchaseOrder, renderPurchaseOrderPdf,
+  cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, draftFromSuggestions, getPurchaseOrder, getSupplier, listPurchaseOrders, receivePurchaseOrder, renderGoodsReceiptPdf, renderPurchaseOrderPdf,
   reorderSuggestions, savePurchaseOrderDraft, saveSupplier, sendPurchaseOrder, type SupplierInput,
 } from './index';
 
@@ -76,6 +76,12 @@ describe('fournisseurs et achats', () => {
     const done = (await getPurchaseOrder(root, id))!;
     expect(done.status).toBe('received');
     expect(done.receipts).toHaveLength(2);
+    // Bon de réception en PDF pour chaque arrivage ; refusé sans le droit des achats.
+    const receiptPdf = await renderGoodsReceiptPdf(reader, done.receipts[0]!.id);
+    expect(receiptPdf?.filename).toBe(`${first.number}.pdf`);
+    expect(receiptPdf!.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(await renderGoodsReceiptPdf(reader, uuidv7())).toBeNull();
+    await expect(renderGoodsReceiptPdf({ ...reader, permissions: new Set(['orders.read']) }, done.receipts[0]!.id)).rejects.toThrow();
     expect(await onHand(oil)).toBe(11);
     expect(await onHand(belt)).toBe(2);
     await expect(receivePurchaseOrder(root, id, { quantities: new Map([[oilLine.id, 1]]), notes: null })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });

@@ -35,7 +35,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
       </nav>
       {!drivers.length && <p className="rounded-sm bg-warning-50 p-3 text-sm text-warning-800">Aucun membre du personnel n’a le rôle « Livreur ». Ajoutez-le dans Personnel et rôles.</p>}
       <DataTable rows={vue === 'livrees' ? rows : active} rowKey={(r) => r.id} empty="Aucune livraison dans cette vue" columns={[
-        { header: 'Commande', primary: true, cell: (r) => <Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono font-semibold">{r.number}</Link> },
+        { header: 'Commande', primary: true, cell: (r) => <span className="flex flex-col gap-0.5"><Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono font-semibold">{r.number}</Link><a href={`/api/documents/bon-de-livraison/${r.orderId}`} target="_blank" rel="noopener" className="text-xs">Bon de livraison (PDF)</a></span> },
         { header: 'Adresse', cell: (r) => <span className="text-sm">{r.address?.zoneName}<br /><span className="text-steel-500">{[r.address?.district, r.address?.landmark].filter(Boolean).join(' · ')}</span></span> },
         { header: 'À encaisser', align: 'right', cell: (r) => (r.paymentStatus === 'unpaid' ? fcfa(r.grandTotal) : PAYMENT_STATUS_LABELS[r.paymentStatus]) },
         { header: 'Statut', cell: (r) => <span className="flex flex-col gap-1"><Pill tone={DELIVERY_STATUS_TONES[r.status]}>{DELIVERY_STATUS_LABELS[r.status]}</Pill>{r.failureReason && r.status === 'failed' && <span className="text-xs text-danger-700">{r.failureReason}</span>}</span> },

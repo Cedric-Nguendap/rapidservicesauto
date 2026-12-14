@@ -1,8 +1,8 @@
 import 'server-only';
-import type { PurchaseOrderPdfData, QuotePdfData } from '../infra/pdf';
+import type { DeliveryNotePdfData, GoodsReceiptPdfData, PurchaseOrderPdfData, QuotePdfData } from '../infra/pdf';
 import { loadCreditNote, loadInvoice, loadReceipt, type DocumentKind } from './documents';
 
-export type { PurchaseOrderPdfData, QuotePdfData };
+export type { DeliveryNotePdfData, GoodsReceiptPdfData, PurchaseOrderPdfData, QuotePdfData };
 
 /** Moteur PDF chargé à la demande : les pages qui n'impriment rien ne l'embarquent pas. */
 const pdfEngine = () => import('../infra/pdf');
@@ -31,4 +31,14 @@ export async function renderQuote(data: QuotePdfData): Promise<Buffer> {
 /** Bon de commande fournisseur : données du module des achats, mise en page commune aux documents. */
 export async function renderPurchaseOrder(data: PurchaseOrderPdfData): Promise<Buffer> {
   return (await pdfEngine()).renderPurchaseOrderPdf(data);
+}
+
+/** Bon de livraison (ou de retrait) : données de la commande, mise en page commune aux documents. */
+export async function renderDeliveryNote(data: DeliveryNotePdfData): Promise<Buffer> {
+  return (await pdfEngine()).renderDeliveryNotePdf(data);
+}
+
+/** Bon de réception fournisseur : ce qui est réellement arrivé, mise en page commune aux documents. */
+export async function renderGoodsReceipt(data: GoodsReceiptPdfData): Promise<Buffer> {
+  return (await pdfEngine()).renderGoodsReceiptPdf(data);
 }

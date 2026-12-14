@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { MapPin, Phone } from 'lucide-react';
+import { FileText, MapPin, Phone } from 'lucide-react';
 import { requireStaff } from '@/modules/identity/session';
 import { DELIVERY_STATUS_LABELS, DELIVERY_STATUS_TONES, listMyDeliveries } from '@/modules/sales';
 import { getSetting } from '@/platform/settings';
@@ -33,6 +33,9 @@ export default async function MyRoutePage() {
             )}
             <a href={`tel:${r.address?.phone ?? r.contactPhone}`} className="flex min-h-11 items-center gap-2 font-semibold"><Phone size={18} aria-hidden="true" />{r.address?.phone ?? r.contactPhone}</a>
             {r.customerNote && <p className="rounded-sm bg-steel-50 p-3 text-sm">« {r.customerNote} »</p>}
+            <a href={`/api/documents/bon-de-livraison/${r.orderId}`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 font-semibold">
+              <FileText size={18} strokeWidth={1.75} aria-hidden="true" />Bon de livraison à faire signer (PDF)
+            </a>
             <p className="text-sm">{r.paymentStatus === 'unpaid' ? <>À encaisser : <strong className="text-lg">{fcfa(r.grandTotal)}</strong></> : 'Déjà payée : rien à encaisser.'}</p>
             {r.status === 'assigned' && <ActionButton action={departAction} fields={{ orderId: r.orderId }} variant="primary" size="lg" className="w-full">Je pars livrer</ActionButton>}
             {r.status === 'in_transit' && (
@@ -59,7 +62,7 @@ export default async function MyRoutePage() {
       {done.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="font-display text-xl font-bold uppercase">Dernières 24 h</h2>
-          <ul className="flex flex-col gap-1 text-sm">{done.map((r) => <li key={r.id}><span className="font-mono">{r.number}</span> · {DELIVERY_STATUS_LABELS[r.status]}{r.failureReason && r.status === 'failed' && ` (${r.failureReason})`}</li>)}</ul>
+          <ul className="flex flex-col gap-1 text-sm">{done.map((r) => <li key={r.id}><span className="font-mono">{r.number}</span> · {DELIVERY_STATUS_LABELS[r.status]}{r.failureReason && r.status === 'failed' && ` (${r.failureReason})`} · <a href={`/api/documents/bon-de-livraison/${r.orderId}`} target="_blank" rel="noopener">bon de livraison</a></li>)}</ul>
         </section>
       )}
     </>

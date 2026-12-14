@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { renderPurchaseOrder, sellerSnapshot } from '@/modules/billing';
+import { renderGoodsReceipt, renderPurchaseOrder, sellerSnapshot } from '@/modules/billing';
 import { getVariantOptions } from '@/modules/catalog';
 import { productVariants, products } from '@/modules/catalog/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
@@ -242,6 +242,31 @@ export async function renderPurchaseOrderPdf(actor: Actor, id: string): Promise<
     total: po.totalAmount, notes: po.notes, createdByName: po.createdByName,
   });
   return { filename: `${po.number}.pdf`, pdf };
+}
+
+/**
+ * PDF d'un bon de réception : quantités reçues, reste attendu après cette réception, valeur entrée en stock.
+ * Mêmes droits que le bon de commande.
+ */
+export async function renderGoodsReceiptPdf(actor: Actor, receiptId: string): Promise<{ filename: string; pdf: Buffer } | null> {
+  requirePermission(actor, 'purchasing.read', 'purchasing.manage');
+  const [head] = await getDb().select({ purchaseOrderId: goodsReceipts.purchaseOrderId }).from(goodsReceipts).where(eq(goodsReceipts.id, receiptId));
+  if (!head) return null;
+  const po = await getPurchaseOrder(actor, head.purchaseOrderId);
+  const receipt = po?.receipts.find((r) => r.id === receiptId);
+  if (!po || !receipt) return null;
+  // Reste attendu juste après cette réception : commandé moins tout ce qui a été reçu jusqu'à elle (incluse).
+  const upTo = po.receipts.filter((r) => r.receivedAt <= receipt.receivedAt);
+  const receivedUpTo = (lineId: string) => upTo.flatMap((r) => r.lines).filter((l) => l.purchaseOrderLineId === lineId).reduce((t, l) => t + l.quantity, 0);
+  const pdf = await renderGoodsReceipt({
+    number: receipt.number, receivedAt: receipt.receivedAt, receivedByName: receipt.receivedByName, buyer: await sellerSnapshot(),
+    purchaseOrderNumber: po.number, supplierName: po.supplier.name, notes: receipt.notes,
+    lines: receipt.lines.map((l) => {
+      const line = po.lines.find((p) => p.id === l.purchaseOrderLineId)!;
+      return { sku: line.sku, description: line.description, ordered: line.quantityOrdered, received: l.quantity, remaining: line.quantityOrdered - receivedUpTo(line.id), unitCost: l.unitCost };
+    }),
+  });
+  return { filename: `${receipt.number}.pdf`, pdf };
 }
 
 /** Bons envoyés qui attendent de la marchandise (compteur du menu). */

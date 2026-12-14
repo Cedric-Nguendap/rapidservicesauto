@@ -5,5 +5,8 @@ export {
 export {
   invoiceBalance, collectInvoicePayment, applyInvoicePayment, notifyInvoicePaymentFailed, invoiceReceipts, type InvoiceBalance,
 } from './application/invoice-payments';
-export { renderDocument, renderPurchaseOrder, renderQuote, type PurchaseOrderPdfData, type QuotePdfData } from './application/render';
+export {
+  renderDeliveryNote, renderDocument, renderGoodsReceipt, renderPurchaseOrder, renderQuote,
+  type DeliveryNotePdfData, type GoodsReceiptPdfData, type PurchaseOrderPdfData, type QuotePdfData,
+} from './application/render';
 export { taxFromInclusive, creditableAmount, type BillToSnapshot, type InvoiceLineInput, type SellerSnapshot } from './domain/documents';

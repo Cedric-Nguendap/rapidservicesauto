@@ -69,7 +69,13 @@ Points clés :
 
 - **Retrait** : le client reçoit un code à 6 chiffres quand la commande est prête. La remise exige ce code ;
   si la commande n'est pas payée, choisir le moyen d'encaissement au moment de la remise.
-- **Livraison** : le livreur voit ses tournées dans **Mes livraisons** et valide la remise avec le code du client.
+- **Livraison** : affecter un livreur (**Ventes → Livraisons**) ; il voit sa tournée dans **Mes livraisons**,
+  part (« Je pars livrer » : le client reçoit son code de remise), encaisse si nécessaire et valide la remise avec
+  le code du client. En cas d'échec (client absent…), la commande revient en préparation avec le motif.
+- **Bon de livraison** (ou **bon de retrait** au comptoir) : sur la fiche commande, « Imprimer » ou « Télécharger
+  (PDF) » ; aussi dans **Livraisons** et **Mes livraisons**. Il liste les articles et quantités (sans prix), l'adresse,
+  le livreur et le montant à encaisser, avec des cadres de signature (livreur, client « reçu conforme » et réserves).
+  Une fois la commande remise, il indique la date de remise et si le code a été vérifié.
 - **Vente au comptoir ou par téléphone** : bouton **Créer → Commande**. Option « remise immédiate » pour une
   vente terminée en une fois (aucun SMS intermédiaire n'est envoyé).
 - Une commande non payée à l'échéance de réservation est annulée automatiquement et le stock libéré.
@@ -273,6 +279,10 @@ des bons (vide = sans expiration).
   fournisseur habituel (choisi sur la fiche fournisseur, sinon le dernier qui a livré l'article).
   Sur chaque bon, **Télécharger le PDF** (ou **Aperçu**) produit le document à envoyer au fournisseur : coordonnées
   des deux parties, livraison souhaitée, conditions de paiement, lignes et total. Un brouillon est marqué comme tel.
+  Chaque réception produit un **bon de réception** (BR-…, lien dans « Réceptions ») : quantités commandées, reçues et
+  encore attendues, valeur entrée en stock, remarque (colis abîmé…) et cadres de signature.
+  Procédure complète : fournisseur → bon de commande (brouillon) → envoi au fournisseur (PDF) → réception(s) →
+  stock augmenté au coût d'achat → clôture (reliquat abandonné, avec motif) ou annulation (avant toute réception).
 
 
 ## 10. Données de démonstration

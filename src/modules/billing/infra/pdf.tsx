@@ -329,3 +329,145 @@ export function renderPurchaseOrderPdf(po: PurchaseOrderPdfData): Promise<Buffer
     </Shell>,
   );
 }
+
+/* ---------- Bon de livraison / bon de retrait ---------- */
+
+export interface DeliveryNotePdfData {
+  orderNumber: string; method: 'delivery' | 'pickup'; placedAt: Date; seller: SellerSnapshot;
+  customer: { name: string; phone: string; email: string | null };
+  address: { recipientName: string; phone: string; city: string; district: string | null; street: string | null; landmark: string | null; additionalInfo: string | null; zoneName: string } | null;
+  driver: string | null; departedAt: Date | null; deliveredAt: Date | null; proof: string | null;
+  lines: { sku: string; description: string; quantity: number }[];
+  amountDue: bigint; paymentLabel: string; customerNote: string | null;
+}
+
+const box = { borderWidth: 0.75, borderColor: C.steel300, padding: 10, flex: 1, minHeight: 78 } as const;
+
+export function renderDeliveryNotePdf(n: DeliveryNotePdfData): Promise<Buffer> {
+  const delivery = n.method === 'delivery';
+  const title = delivery ? 'Bon de livraison' : 'Bon de retrait';
+  const a = n.address;
+  return renderToBuffer(
+    <Shell title={title} number={n.orderNumber} issuedAt={n.departedAt ?? new Date()} seller={n.seller} issuedLabel={n.departedAt ? 'Départ le' : 'Édité le'}
+      footer={`${n.seller.legalName} · ${title} de la commande ${n.orderNumber}`}>
+      <View style={s.parties}>
+        <View style={s.party}>
+          <Text style={s.partyLabel}>Client</Text>
+          <Text style={s.bold}>{pdfText(n.customer.name)}</Text>
+          <Text>{[n.customer.phone, n.customer.email].filter(Boolean).join(' · ')}</Text>
+          <Text>Commande du {dateFmt.format(n.placedAt)}</Text>
+        </View>
+        <View style={s.party}>
+          <Text style={s.partyLabel}>{delivery ? 'Adresse de livraison' : 'Retrait'}</Text>
+          {delivery && a ? (
+            <>
+              <Text style={s.bold}>{pdfText(a.recipientName)} · {a.phone}</Text>
+              <Text>{pdfText([a.street, a.district, a.city].filter(Boolean).join(', '))}</Text>
+              {a.landmark && <Text>Repère : {pdfText(a.landmark)}</Text>}
+              {a.additionalInfo && <Text>{pdfText(a.additionalInfo)}</Text>}
+              <Text style={s.muted}>Zone : {pdfText(a.zoneName)}</Text>
+            </>
+          ) : (
+            <>
+              <Text style={s.bold}>Au comptoir</Text>
+              {n.seller.address && <Text>{pdfText(n.seller.address)}</Text>}
+            </>
+          )}
+          {n.driver && <Text>Livreur : {pdfText(n.driver)}</Text>}
+        </View>
+      </View>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={{ flex: 1.6 }}>Référence</Text><Text style={{ flex: 4.4 }}>Désignation</Text>
+          <Text style={{ flex: 1, textAlign: 'right' }}>Qté</Text><Text style={{ flex: 1.2, textAlign: 'center' }}>Reçu</Text>
+        </View>
+        {n.lines.map((l, i) => (
+          <View key={i} style={s.tr} wrap={false}>
+            <Text style={{ flex: 1.6, fontFamily: 'Courier' }}>{pdfText(l.sku)}</Text>
+            <Text style={{ flex: 4.4 }}>{pdfText(l.description)}</Text>
+            <Text style={[{ flex: 1, textAlign: 'right' }, s.bold]}>{l.quantity}</Text>
+            <View style={{ flex: 1.2, alignItems: 'center' }}><View style={{ width: 10, height: 10, borderWidth: 0.75, borderColor: C.steel500 }} /></View>
+          </View>
+        ))}
+      </View>
+      <View style={s.totals}>
+        <Row label="Nombre d’articles" value={String(n.lines.reduce((t, l) => t + l.quantity, 0))} />
+        <View style={s.grandTotal}><Text>{n.amountDue > 0n ? 'À encaisser' : 'Paiement'}</Text><Text>{n.amountDue > 0n ? fcfa(n.amountDue) : pdfText(n.paymentLabel)}</Text></View>
+      </View>
+      {n.customerNote && <Text style={s.note}>Note du client : {pdfText(n.customerNote)}</Text>}
+      {n.deliveredAt ? (
+        <Text style={[s.note, { color: C.navy }]}>
+          {delivery ? 'Livrée' : 'Remise'} le {dateTimeFmt.format(n.deliveredAt)}{n.proof === 'code' ? ' — code de remise vérifié.' : '.'}
+        </Text>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: 16, marginTop: 18 }} wrap={false}>
+        <View style={box}>
+          <Text style={s.partyLabel}>{delivery ? 'Livreur' : 'Remis par'}</Text>
+          <Text style={s.muted}>Nom, date et signature</Text>
+        </View>
+        <View style={box}>
+          <Text style={s.partyLabel}>Client — marchandise reçue conforme</Text>
+          <Text style={s.muted}>Nom, date et signature. Réserves éventuelles :</Text>
+        </View>
+      </View>
+      <Text style={s.note}>Vérifiez les pièces à la réception. Toute réserve (colis abîmé, article manquant) doit être notée ci-dessus. Les retours suivent les conditions générales de vente.</Text>
+    </Shell>,
+  );
+}
+
+/* ---------- Bon de réception fournisseur ---------- */
+
+export interface GoodsReceiptPdfData {
+  number: string; receivedAt: Date; receivedByName: string | null; buyer: SellerSnapshot;
+  purchaseOrderNumber: string; supplierName: string; notes: string | null;
+  lines: { sku: string; description: string; ordered: number; received: number; remaining: number; unitCost: bigint }[];
+}
+
+export function renderGoodsReceiptPdf(g: GoodsReceiptPdfData): Promise<Buffer> {
+  const total = g.lines.reduce((t, l) => t + BigInt(l.received) * l.unitCost, 0n);
+  return renderToBuffer(
+    <Shell title="Bon de réception" number={g.number} issuedAt={g.receivedAt} seller={g.buyer} issuedLabel="Reçu le"
+      footer={`${g.buyer.legalName} · Bon de réception ${g.number} · Bon de commande ${g.purchaseOrderNumber}`}>
+      <View style={s.parties}>
+        <View style={s.party}>
+          <Text style={s.partyLabel}>Fournisseur</Text>
+          <Text style={s.bold}>{pdfText(g.supplierName)}</Text>
+          <Text>Bon de commande {g.purchaseOrderNumber}</Text>
+        </View>
+        <View style={s.party}>
+          <Text style={s.partyLabel}>Réceptionné par</Text>
+          <Text style={s.bold}>{pdfText(g.buyer.legalName)}</Text>
+          {g.receivedByName && <Text>{pdfText(g.receivedByName)}</Text>}
+          <Text>{dateTimeFmt.format(g.receivedAt)}</Text>
+        </View>
+      </View>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={{ flex: 1.5 }}>Référence</Text><Text style={{ flex: 3.6 }}>Désignation</Text>
+          <Text style={{ flex: 1, textAlign: 'right' }}>Commandé</Text><Text style={{ flex: 1, textAlign: 'right' }}>Reçu</Text>
+          <Text style={{ flex: 1, textAlign: 'right' }}>Reste</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Valeur</Text>
+        </View>
+        {g.lines.map((l, i) => (
+          <View key={i} style={s.tr} wrap={false}>
+            <Text style={{ flex: 1.5, fontFamily: 'Courier' }}>{pdfText(l.sku)}</Text>
+            <Text style={{ flex: 3.6 }}>{pdfText(l.description)}</Text>
+            <Text style={{ flex: 1, textAlign: 'right' }}>{l.ordered}</Text>
+            <Text style={[{ flex: 1, textAlign: 'right' }, s.bold]}>{l.received}</Text>
+            <Text style={[{ flex: 1, textAlign: 'right' }, l.remaining > 0 ? { color: C.blue } : s.muted]}>{l.remaining}</Text>
+            <Text style={{ flex: 1.5, textAlign: 'right' }}>{fcfa(BigInt(l.received) * l.unitCost)}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={s.totals}>
+        <Row label="Unités reçues" value={String(g.lines.reduce((t, l) => t + l.received, 0))} />
+        <View style={s.grandTotal}><Text>Valeur entrée en stock</Text><Text>{fcfa(total)}</Text></View>
+      </View>
+      {g.notes && <Text style={s.note}>Remarque : {pdfText(g.notes)}</Text>}
+      <Text style={s.note}>Quantités comptées à l’arrivée et entrées en stock au coût d’achat du bon de commande. « Reste » : quantité encore attendue du fournisseur.</Text>
+      <View style={{ flexDirection: 'row', gap: 16, marginTop: 18 }} wrap={false}>
+        <View style={box}><Text style={s.partyLabel}>Livreur du fournisseur</Text><Text style={s.muted}>Nom, date et signature</Text></View>
+        <View style={box}><Text style={s.partyLabel}>Réception RSA</Text><Text style={s.muted}>Nom, date et signature</Text></View>
+      </View>
+    </Shell>,
+  );
+}

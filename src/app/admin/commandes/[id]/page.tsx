@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
-import { FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { creditableAmount, invoicesEnabled, listOrderDocuments } from '@/modules/billing';
 import { listStaffWithPermission } from '@/modules/identity';
 import { requireStaff } from '@/modules/identity/session';
@@ -14,7 +14,8 @@ import { RETURN_TONES } from '@/app/_shared/returns';
 import { createReturnAction } from '../../retours/actions';
 import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
 import { can } from '@/platform/rbac';
-import { Alert, Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Alert, Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { buttonClass } from '@/ui/button';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import {
   assignDriverAction, cancelOrderAction, checkPaymentAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
@@ -47,19 +48,34 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const invoiceable = manageInvoices && billingOn && !documents.invoice && order.status !== 'cancelled' && ['paid', 'partially_refunded'].includes(order.paymentStatus);
   const creditable = documents.invoice ? creditableAmount(documents.invoice.grandTotal, documents.invoice.credited) : 0n;
   const uncredited = documents.invoice && order.amountRefunded > documents.invoice.credited;
+  // Bon de livraison (ou de retrait) : dès que la commande est confirmée, à imprimer et faire signer à la remise.
+  const noteLabel = order.fulfillmentMethod === 'delivery' ? 'bon de livraison' : 'bon de retrait';
+  const hasNote = !['pending_payment', 'cancelled'].includes(order.status);
   const docLink = (kind: string, id: string, label: string) => (
     <a href={`/api/documents/${kind}/${id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 font-mono font-semibold"><FileText size={16} strokeWidth={1.75} aria-hidden="true" />{label}</a>
   );
 
   return (
     <>
+      <Breadcrumbs items={[{ label: 'Commandes', href: '/admin/commandes' }, { label: order.number }]} />
       <PageHeader title={<span className="font-mono">{order.number}</span>} subtitle={
         <span className="flex flex-wrap items-center gap-2">
           <Pill tone={ORDER_STATUS_TONES[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Pill>
           <Pill tone={PAYMENT_STATUS_TONES[order.paymentStatus]}>{PAYMENT_STATUS_LABELS[order.paymentStatus]}</Pill>
           <span>{FULFILLMENT_LABELS[order.fulfillmentMethod]} · {PAYMENT_METHOD_LABELS[order.paymentMethod]} · passée le {formatDateTime(order.placedAt)}</span>
         </span>
-      } />
+      }>
+        {hasNote && (
+          <>
+            <a href={`/api/documents/bon-de-livraison/${order.id}`} target="_blank" rel="noopener" className={buttonClass('outline', 'md')}>
+              <FileText size={18} strokeWidth={1.75} aria-hidden="true" />Imprimer le {noteLabel}
+            </a>
+            <a href={`/api/documents/bon-de-livraison/${order.id}?telecharger=1`} download className={buttonClass('secondary', 'md')}>
+              <Download size={18} strokeWidth={1.75} aria-hidden="true" />Télécharger (PDF)
+            </a>
+          </>
+        )}
+      </PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex flex-col gap-5">
           <Card title="Articles">

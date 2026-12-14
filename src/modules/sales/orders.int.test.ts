@@ -18,7 +18,7 @@ import { updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
 import {
   addToCart, assignDriver, cancelOrderAsCustomer, collectPayment, completeDelivery, completePickup, dispatchOrder, expireOrders, failDelivery,
-  findOrderForTracking, getOrderForCustomer, listMyDeliveries, markReadyForPickup, placeOrder, setCartCoupon, startPreparing, type CheckoutInput,
+  findOrderForTracking, getOrderForCustomer, listMyDeliveries, markReadyForPickup, placeOrder, renderOrderDeliveryNote, setCartCoupon, startPreparing, type CheckoutInput,
 } from './index';
 import { orders } from './infra/schema';
 
@@ -131,6 +131,11 @@ describe('livraison', () => {
     await assignDriver(root, order.id, driver.userId);
     expect((await listMyDeliveries(driver)).map((d) => d.number)).toContain(order.number);
     await dispatchOrder(driver, order.id);
+    // Bon de livraison : le livreur affecté l'imprime ; refusé à un livreur qui n'est pas affecté.
+    const note = await renderOrderDeliveryNote(driver, order.id);
+    expect(note?.filename).toBe(`BL-${order.number}.pdf`);
+    expect(note!.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(await renderOrderDeliveryNote({ ...driver, userId: uuidv7() }, order.id)).toBeNull();
     await failDelivery(driver, order.id, 'Client absent');
     expect((await getDb().select().from(orders).where(eq(orders.id, order.id)))[0]!.status).toBe('preparing');
     await dispatchOrder(driver, order.id);

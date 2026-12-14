@@ -2,9 +2,9 @@ import { documentOwner, renderDocument, type DocumentKind } from '@/modules/bill
 import { getOrCreateCustomerForUser } from '@/modules/customers';
 import { getActor, getSessionUser } from '@/modules/identity/session';
 import { canAccessInterventionDocuments } from '@/modules/interventions';
-import { renderPurchaseOrderPdf } from '@/modules/purchasing';
+import { renderGoodsReceiptPdf, renderPurchaseOrderPdf } from '@/modules/purchasing';
 import { renderQuoteRevision } from '@/modules/quotes';
-import { canAccessOrderDocuments } from '@/modules/sales';
+import { canAccessOrderDocuments, renderOrderDeliveryNote } from '@/modules/sales';
 import { can, type Permission } from '@/platform/rbac';
 
 const KINDS: Record<string, { kind: DocumentKind; staff: Permission[] }> = {
@@ -16,7 +16,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const notFound = () => new Response('Document introuvable.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 /**
- * PDF des reçus, factures, avoirs, devis et bons de commande fournisseurs, générés à la demande.
+ * PDF des reçus, factures, avoirs, devis, bons de commande et de réception fournisseurs, bons de livraison,
+ * générés à la demande.
  * Accès : personnel autorisé, client propriétaire de la commande, de l'intervention ou du devis, ou lien signé (`?t=`).
  * Toute autre demande reçoit 404, sans révéler si le document existe.
  */
@@ -24,6 +25,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
   const { kind: slug, id } = await params;
   if (slug === 'devis') return quote(request, id);
   if (slug === 'bon-de-commande') return purchaseOrder(request, id);
+  if (slug === 'bon-de-livraison') return deliveryNote(request, id);
+  if (slug === 'bon-de-reception') return goodsReceipt(request, id);
   const config = KINDS[slug];
   if (!config || !UUID.test(id)) return notFound();
   const owner = await documentOwner(config.kind, id);
@@ -61,6 +64,24 @@ async function purchaseOrder(request: Request, id: string) {
   const actor = await getActor();
   if (!actor.isStaff || !can(actor, 'purchasing.read', 'purchasing.manage')) return notFound();
   const doc = await renderPurchaseOrderPdf(actor, id);
+  return doc ? pdfResponse(doc, new URL(request.url).searchParams.has('telecharger')) : notFound();
+}
+
+/** Bon de réception fournisseur : personnel des achats. */
+async function goodsReceipt(request: Request, id: string) {
+  if (!UUID.test(id)) return notFound();
+  const actor = await getActor();
+  if (!actor.isStaff || !can(actor, 'purchasing.read', 'purchasing.manage')) return notFound();
+  const doc = await renderGoodsReceiptPdf(actor, id);
+  return doc ? pdfResponse(doc, new URL(request.url).searchParams.has('telecharger')) : notFound();
+}
+
+/** Bon de livraison ou de retrait d'une commande (`id` = commande) : personnel des commandes ou livreur affecté. */
+async function deliveryNote(request: Request, orderId: string) {
+  if (!UUID.test(orderId)) return notFound();
+  const actor = await getActor();
+  if (!actor.isStaff || !can(actor, 'orders.read', 'deliveries.assigned')) return notFound();
+  const doc = await renderOrderDeliveryNote(actor, orderId);
   return doc ? pdfResponse(doc, new URL(request.url).searchParams.has('telecharger')) : notFound();
 }
 

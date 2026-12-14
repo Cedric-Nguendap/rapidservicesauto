@@ -85,7 +85,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
               <ol className="flex flex-col gap-3">
                 {po.receipts.map((r) => (
                   <li key={r.id} className="rounded-sm bg-steel-100 p-3">
-                    <p className="flex flex-wrap justify-between gap-2"><span className="font-mono font-semibold">{r.number}</span><span className="text-sm text-steel-500">{formatDateTime(r.receivedAt)}{r.receivedByName ? ` · ${r.receivedByName}` : ''}</span></p>
+                    <p className="flex flex-wrap justify-between gap-2"><a href={`/api/documents/bon-de-reception/${r.id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 font-mono font-semibold"><FileText size={16} strokeWidth={1.75} aria-hidden="true" />{r.number}</a><span className="text-sm text-steel-500">{formatDateTime(r.receivedAt)}{r.receivedByName ? ` · ${r.receivedByName}` : ''}</span></p>
                     <ul className="mt-1 text-sm">{r.lines.map((l) => <li key={l.id}>{l.quantity} × {l.description}</li>)}</ul>
                     {r.notes && <p className="mt-1 text-sm text-steel-700">{r.notes}</p>}
                   </li>
