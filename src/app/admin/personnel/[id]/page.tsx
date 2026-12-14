@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { listRoles, listStaff } from '@/modules/identity';
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
-import { Card, Details, formatDateTime, PageHeader } from '@/ui/display';
+import { Breadcrumbs, Card, Details, formatDateTime, PageHeader } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton, SwitchField } from '@/ui/form';
 import { resendInvitationAction, resetTwoFactorAction, updateStaffAction } from '../actions';
 import { StaffFields } from '../staff-fields';
@@ -18,6 +18,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
   if (!member) notFound();
   return (
     <>
+      <Breadcrumbs items={[{ label: 'Personnel', href: '/admin/personnel' }, { label: member.name }]} />
       <PageHeader title={member.name} subtitle={member.email} />
       <div className="grid items-start gap-5 lg:grid-cols-[2fr_1fr]">
         <Card title="Accès">

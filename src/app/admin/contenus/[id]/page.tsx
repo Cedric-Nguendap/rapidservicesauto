@@ -4,7 +4,7 @@ import { CONTENT_STATUSES, getContentForEdit } from '@/modules/content';
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
-import { Card, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Card, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton } from '@/ui/form';
 import { restoreVersionAction } from '../actions';
 import { ContentForm } from '../content-form';
@@ -19,6 +19,7 @@ export default async function EditContentPage({ params }: { params: Promise<{ id
   const url = content.kind === 'page' ? `/${content.slug}` : `/conseils/${content.slug}`;
   return (
     <>
+      <Breadcrumbs items={[{ label: 'Contenus', href: '/admin/contenus' }, { label: content.title }]} />
       <PageHeader title={content.title} subtitle={<Pill tone={content.status === 'published' ? 'success' : 'warning'}>{CONTENT_STATUSES[content.status]}</Pill>}>
         {content.status === 'published' && <ButtonLink href={url} variant="neutral" size="sm" target="_blank">Voir sur le site</ButtonLink>}
       </PageHeader>

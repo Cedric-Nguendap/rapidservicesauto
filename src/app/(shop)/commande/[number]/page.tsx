@@ -10,6 +10,7 @@ import {
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Card, Details, fcfa, formatDateTime, Pill } from '@/ui/display';
+import { BackButton } from '@/ui/back-button';
 import { ActionButton } from '@/ui/form';
 import { cn } from '@/ui/cn';
 import { getCartOwner, getShopInfo } from '../../context';
@@ -62,6 +63,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           Un récapitulatif vous a été envoyé{order.contactEmail ? ' par e-mail et' : ''} par SMS. {customerId ? 'Retrouvez-la dans votre compte.' : 'Gardez ce lien : il vous permet de suivre votre commande.'}
         </Alert>
       )}
+      <BackButton href={customerId ? '/compte/commandes' : '/suivi'} label={customerId ? 'Mes commandes' : 'Retour'} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-steel-500">Commande du {formatDateTime(order.placedAt)}</p>

@@ -3,6 +3,7 @@ import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, CircleAlert, SearchX, type LucideIcon } from 'lucide-react';
 import { format, money } from '@/platform/money';
+import { BackButton } from './back-button';
 import { cn } from './cn';
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'dark';
@@ -150,8 +151,15 @@ export function Pagination({ page, pageCount, hrefFor }: { page: number; pageCou
   );
 }
 
-export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
+/**
+ * Fil d'Ariane, précédé d'un bouton « Retour » vers la page précédente (ou, à défaut, la page parente).
+ * `back={false}` le masque.
+ */
+export function Breadcrumbs({ items, back = true }: { items: { label: string; href?: string }[]; back?: boolean }) {
+  const parent = back ? items.filter((i) => i.href).at(-1) : undefined;
   return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {parent && <BackButton href={parent.href!} />}
     <nav aria-label="Fil d'Ariane" className="text-sm">
       <ol className="flex flex-wrap gap-x-2 gap-y-1">
         {items.map((item, i) => (
@@ -162,6 +170,7 @@ export function Breadcrumbs({ items }: { items: { label: string; href?: string }
         ))}
       </ol>
     </nav>
+    </div>
   );
 }
 

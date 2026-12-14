@@ -8,7 +8,7 @@ import { requireStaff } from '@/modules/identity/session';
 import { getRequest, REQUEST_STATUSES, REQUEST_TYPES } from '@/modules/requests';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
-import { Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionForm, SelectField, SubmitButton, TextArea } from '@/ui/form';
 import { noteRequestAction, replyRequestAction, updateRequestAction } from '../actions';
 import { STATUS_TONE } from '../labels';
@@ -22,6 +22,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   if (!request) notFound();
   return (
     <>
+      <Breadcrumbs items={[{ label: 'Demandes clients', href: '/admin/demandes' }, { label: request.number }]} />
       <PageHeader title={`Demande ${request.number}`} subtitle={<span className="flex items-center gap-2"><Pill tone={STATUS_TONE[request.status]}>{REQUEST_STATUSES[request.status]}</Pill>{REQUEST_TYPES[request.type]} · {formatDateTime(request.createdAt)}</span>}>
         {can(actor, 'quotes.manage') && (
           <ButtonLink href={`/admin/devis/nouveau?demande=${request.id}`} size="sm" variant={request.type === 'workshop_quote' ? 'primary' : 'outline'}>Établir un devis</ButtonLink>

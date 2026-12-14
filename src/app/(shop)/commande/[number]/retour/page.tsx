@@ -1,8 +1,8 @@
-import type { Metadata, Route } from 'next';
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getReturnableOrder } from '@/modules/sales';
 import { Alert, fcfa } from '@/ui/display';
+import { BackButton } from '@/ui/back-button';
 import { ActionForm, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { getCartOwner } from '../../../context';
 import { requestReturnAction } from '../../actions';
@@ -20,7 +20,7 @@ export default async function ReturnRequestPage({ params, searchParams }: { para
 
   return (
     <div className="container-rsa flex max-w-2xl flex-col gap-6 py-8 lg:py-12">
-      <p className="text-sm"><Link href={orderHref as Route}>← Commande {order.number}</Link></p>
+      <BackButton href={orderHref} label={`Commande ${order.number}`} />
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Demander un retour</h1>
       <p className="text-steel-700">Indiquez les articles et la quantité à retourner. Nous étudions votre demande et vous répondons par e-mail ou SMS avant que vous ne rapportiez les pièces au garage.</p>
       {!items.length ? (

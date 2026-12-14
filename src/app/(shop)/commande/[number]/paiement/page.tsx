@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { Smartphone } from 'lucide-react';
 import { activePaymentForOrder, failureLabel, lastOnlinePaymentForOrder, listOperators, maskMsisdn, predictOperator, toMsisdn } from '@/modules/payments';
 import { getOrderForCustomer } from '@/modules/sales';
 import { Alert, fcfa, formatDateTime } from '@/ui/display';
+import { BackButton } from '@/ui/back-button';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { getCartOwner } from '../../../context';
 import { PaymentWaiting } from '../../../_payment/waiting';
@@ -29,7 +29,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
 
   return (
     <div className="container-rsa flex max-w-2xl flex-col gap-6 py-8 lg:py-12">
-      <p className="text-sm"><Link href={orderHref}>← Commande {order.number}</Link></p>
+      <BackButton href={orderHref} label={`Commande ${order.number}`} />
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Paiement Mobile Money</h1>
       <div className="chamfer flex items-baseline justify-between gap-3 bg-blue-900 p-5 text-white">
         <span className="text-sm font-semibold tracking-wider uppercase">Montant à payer</span>

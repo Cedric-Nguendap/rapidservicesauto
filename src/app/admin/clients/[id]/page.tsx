@@ -9,7 +9,7 @@ import { requireStaff } from '@/modules/identity/session';
 import { listMakes } from '@/modules/vehicles';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
-import { Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { adjustLoyaltyAction, archiveCustomerAddressAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
 import { CustomerForm } from '../customer-form';
@@ -26,6 +26,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const hidden = { customerId: customer.id };
   return (
     <>
+      <Breadcrumbs items={[{ label: 'Clients', href: '/admin/clients' }, { label: customer.name }]} />
       <PageHeader title={customer.name} subtitle={
         <span className="flex flex-wrap items-center gap-2">
           {CUSTOMER_SOURCES[customer.source]}

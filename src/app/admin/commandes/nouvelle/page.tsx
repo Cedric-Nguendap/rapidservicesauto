@@ -3,7 +3,7 @@ import { requireStaff } from '@/modules/identity/session';
 import { onlinePaymentAvailable } from '@/modules/sales';
 import { getSetting } from '@/platform/settings';
 import { can } from '@/platform/rbac';
-import { PageHeader } from '@/ui/display';
+import { Breadcrumbs, PageHeader } from '@/ui/display';
 import { NewOrderForm } from './new-order-form';
 
 export const metadata: Metadata = { title: 'Nouvelle commande' };
@@ -13,6 +13,7 @@ export default async function NewOrderPage() {
   const methods = await getSetting('payment.methods');
   return (
     <>
+      <Breadcrumbs items={[{ label: 'Commandes', href: '/admin/commandes' }, { label: 'Nouvelle commande' }]} />
       <PageHeader title="Nouvelle commande" subtitle="Vente au comptoir ou commande prise par téléphone" />
       <NewOrderForm onlineAvailable={!!methods?.mobileMoneyOnline && (await onlinePaymentAvailable())} canCollect={can(actor, 'payments.collect')} />
     </>

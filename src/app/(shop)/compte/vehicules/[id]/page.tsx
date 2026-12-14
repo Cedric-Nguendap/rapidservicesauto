@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MaintenanceCard } from '@/app/_shared/maintenance';
 import { VehicleHistory } from '@/app/_shared/vehicle-history';
 import { listMaintenance, vehicleHistory } from '@/modules/interventions';
+import { BackButton } from '@/ui/back-button';
 import { requireCustomer } from '../../../context';
 
 export const metadata: Metadata = { title: 'Carnet d’entretien', robots: { index: false } };
@@ -17,7 +17,7 @@ export default async function MyVehicleHistoryPage({ params }: { params: Promise
   const { vehicle } = history;
   return (
     <>
-      <p className="text-sm"><Link href="/compte/vehicules">← Mes véhicules</Link></p>
+      <BackButton href="/compte/vehicules" label="Mes véhicules" />
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Carnet d’entretien</h1>
       <p className="text-steel-700">{[vehicle.nickname, vehicle.label, vehicle.registrationPlate].filter(Boolean).join(' · ')}</p>
       <MaintenanceCard rows={await listMaintenance(id, { open: true })} staff={false} />

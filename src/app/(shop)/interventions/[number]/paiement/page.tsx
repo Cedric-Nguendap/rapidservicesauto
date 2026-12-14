@@ -1,5 +1,4 @@
 import type { Metadata, Route } from 'next';
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Smartphone } from 'lucide-react';
 import { getOrCreateCustomerForUser } from '@/modules/customers';
@@ -8,6 +7,7 @@ import { getInterventionForCustomer } from '@/modules/interventions';
 import { activePaymentForInvoice, failureLabel, lastOnlinePaymentForInvoice, listOperators, maskMsisdn, predictOperator, toMsisdn } from '@/modules/payments';
 import { onlinePaymentAvailable } from '@/modules/sales';
 import { Alert, fcfa } from '@/ui/display';
+import { BackButton } from '@/ui/back-button';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { PaymentWaiting } from '../../../_payment/waiting';
 import { pollInterventionPaymentAction, startInterventionPaymentAction } from '../../actions';
@@ -31,7 +31,7 @@ export default async function InterventionPaymentPage({ params, searchParams }: 
 
   return (
     <div className="container-rsa flex max-w-2xl flex-col gap-6 py-8 lg:py-12">
-      <p className="text-sm"><Link href={trackingHref as Route}>← Suivi {i.number}</Link></p>
+      <BackButton href={trackingHref} label={`Suivi ${i.number}`} />
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Paiement Mobile Money</h1>
       <div className="chamfer flex items-baseline justify-between gap-3 bg-blue-900 p-5 text-white">
         <span className="text-sm font-semibold tracking-wider uppercase">Facture {i.invoice.number}</span>

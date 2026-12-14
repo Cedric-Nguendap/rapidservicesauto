@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { markInAppNavigation } from './back-button';
 
 /** En deçà, la navigation est assez rapide pour ne rien afficher (pas de clignotement). */
 const SHOW_AFTER_MS = 150;
@@ -61,6 +62,7 @@ function Bar() {
   useEffect(() => {
     if (shownFor.current === route) return;
     shownFor.current = route;
+    markInAppNavigation(); // « Retour » peut revenir en arrière sans quitter le site
     clearTimeout(timer.current);
     clearTimeout(giveUp.current);
     const finish = setTimeout(() => setState((s) => (s === 'loading' ? 'done' : 'idle')), 0);
