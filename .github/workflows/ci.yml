@@ -132,12 +132,14 @@ jobs:
 
   # Déploiement Docker Swarm sur le VPS, piloté d'ici par SSH (aucun script sur le serveur).
   # Environnement GitHub « production » : voir docs/deploiement-vps.md (secrets SSH_*, PRODUCTION_ENV,
-  # BACKUP_PASSPHRASE…). Inactif tant que la variable DEPLOY_ENABLED ne vaut pas « true ».
+  # BACKUP_PASSPHRASE…). Inactif tant que la variable DEPLOY_ENABLED ne vaut pas « true » : ce contrôle se
+  # fait dans la première étape, car la condition « if » d'un job est évaluée AVANT le chargement des
+  # variables de l'environnement (elle n'y verrait jamais DEPLOY_ENABLED).
   deploy:
     name: Déploiement production
     needs: publish
     if: >-
-      ${{ always() && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' &&
+      ${{ always() && github.event_name != 'pull_request' &&
           (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.version != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -150,8 +152,20 @@ jobs:
     env:
       VERSION: ${{ inputs.version || needs.publish.outputs.version }}
     steps:
+      - name: Déploiement activé ?
+        id: gate
+        env:
+          DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+        run: |
+          if [[ "$DEPLOY_ENABLED" == true ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Déploiement non activé : créer la variable DEPLOY_ENABLED=true dans l'environnement « production » (voir docs/deploiement-vps.md)."
+          fi
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
       - name: Accès SSH au Docker du serveur
+        if: steps.gate.outputs.enabled == 'true'
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
@@ -180,10 +194,12 @@ jobs:
       # Les identifiants Docker Hub sont transmis au serveur avec le déploiement (--with-registry-auth) :
       # aucun « docker login » à faire sur le VPS.
       - uses: docker/login-action@v3
+        if: steps.gate.outputs.enabled == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Déploiement de ${{ env.VERSION }}
+        if: steps.gate.outputs.enabled == 'true'
         id: deploy
         env:
           PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
@@ -200,6 +216,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           rm -f "$RUNNER_TEMP/production.env"
       - name: Vérification depuis Internet (Apache → application)
+        if: steps.gate.outputs.enabled == 'true'
         env:
           URL: ${{ steps.deploy.outputs.url }}
         run: |
