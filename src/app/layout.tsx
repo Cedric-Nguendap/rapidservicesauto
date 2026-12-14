@@ -17,6 +17,13 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+/**
+ * Toutes les pages sont rendues à la demande : elles lisent la base (catalogue, réglages, session).
+ * Sans cela, `next build` tente de les pré-rendre pendant la construction de l'image Docker, où ni la
+ * base ni la configuration (APP_URL, APP_SECRET, DATABASE_URL) n'existent : la construction échoue.
+ */
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: {
     default: 'Rapide Services Auto — Votre véhicule, notre priorité !',
