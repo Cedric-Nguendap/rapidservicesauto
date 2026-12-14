@@ -16,3 +16,7 @@ docs
 Rapide Auto Services Logo.png
 Cahier_des_charges_*.md
 docker-compose*.yml
+design_claude
+tests
+.deploy-history
+scripts

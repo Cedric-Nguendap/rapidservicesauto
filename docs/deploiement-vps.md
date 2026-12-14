@@ -28,8 +28,11 @@ Architecture déployée (voir `docs/01-proposition-architecture.md`, §1.3) :
     `rsa-backup` (création d'objets uniquement sur ce bucket).
   - Facultatif : buckets public et privé pour les fichiers envoyés, si Google Cloud Storage est activé
     dans **Paramètres › Intégrations** (sinon les fichiers restent sur le serveur, volume `app-data`).
-- L'image Docker : publiée dans un registre privé (GHCR, Artifact Registry), **ou** construite sur le
-  serveur à partir du code (`./scripts/deploy.sh --build`).
+- Un compte **Docker Hub** et un dépôt **privé** (ex. `compte/rapide-services-auto`) : il reçoit l'image de
+  l'application (`1.2.0`, `latest`) et celle des sauvegardes (`backup-1.2.0`), voir §3 bis. Deux jetons
+  d'accès (Docker Hub › Account settings › Personal access tokens) : « Read & Write » pour publier (poste de
+  développement ou CI), **« Read-only »** pour le serveur. À défaut de registre, l'image peut être construite
+  sur le serveur à partir du code (`./scripts/deploy.sh --build`).
 
 ## 2. Préparer le serveur (une seule fois)
 
@@ -76,13 +79,17 @@ En tant qu'utilisateur `deploy` :
 
 ```bash
 mkdir -p ~/rsa && cd ~/rsa
-# Récupérer le dépôt (indispensable pour construire l'image sur le serveur ; sinon seuls
-# docker-compose.prod.yml, docker/backup/, scripts/deploy.sh et .env.example sont utiles)
-git clone <url-du-dépôt> . # ou copier uniquement les fichiers ci-dessus
+# Avec Docker Hub, le code source n'est PAS nécessaire sur le serveur. Seuls ces fichiers le sont,
+# copiés depuis le poste de développement :
+#   scp docker-compose.prod.yml .env.example deploy@<vps>:rsa/
+#   scp -r scripts docker deploy@<vps>:rsa/          (deploy.sh, configuration Apache, sauvegarde)
+# Sans registre (construction sur le serveur) : git clone <url-du-dépôt> .
 
 cp .env.example .env
 chmod 600 .env
-nano .env   # compléter : APP_ENV=production, APP_URL=https://<domaine>, APP_SECRET, APP_IMAGE,
+nano .env   # compléter : APP_ENV=production, APP_URL=https://<domaine>, APP_SECRET,
+            # APP_IMAGE=docker.io/<compte>/rapide-services-auto:<version>,
+            # BACKUP_IMAGE=docker.io/<compte>/rapide-services-auto:backup-<version>,
             # APP_BIND=127.0.0.1, APP_PORT=3000, POSTGRES_* (mot de passe long, lettres et chiffres),
             # GCS_BACKUP_BUCKET. E-mails, SMS, paiement et stockage se règlent ensuite dans le
             # back-office (Paramètres › Intégrations) : rien d'autre n'est obligatoire ici.
@@ -95,11 +102,16 @@ mkdir -p secrets && chmod 700 secrets
 openssl rand -base64 48 > secrets/backup-passphrase
 chmod 600 secrets/*
 
-# Image depuis un registre : connexion (jeton en lecture seule) puis déploiement
-docker login ghcr.io && ./scripts/deploy.sh
+# Docker Hub : connexion une seule fois (le « mot de passe » demandé est le jeton en LECTURE SEULE),
+# puis déploiement
+docker login -u <compte>
+./scripts/deploy.sh
 # … ou sans registre : construction sur le serveur
 ./scripts/deploy.sh --build
 ```
+
+Le jeton reste dans `~/.docker/config.json` de l'utilisateur `deploy` ; il n'est jamais écrit dans `.env`
+(ce fichier est transmis aux conteneurs).
 
 Le script vérifie `.env`, lance les migrations, démarre les services puis attend que l'application réponde.
 L'application refuse de démarrer si la configuration est invalide ; le message liste les variables en cause :
@@ -141,15 +153,46 @@ est demandée au personnel si `STAFF_MFA_REQUIRED=true`), **retirer `ADMIN_PASSW
 La suite de la configuration se fait dans le back-office : voir le
 [guide d'administration](guide-administration.md).
 
+## 3 bis. Publier une version sur Docker Hub
+
+Une version publiée = deux images dans le même dépôt, construites pour `linux/amd64` (processeur des VPS
+courants) depuis un commit précis :
+
+| Étiquette | Contenu |
+|---|---|
+| `1.2.0` et `latest` | application : `web`, `worker` et migrations (`migrate`) |
+| `backup-1.2.0` et `backup-latest` | service de sauvegarde (`pg_dump`, chiffrement, envoi) |
+
+**Par la CI (recommandé).** Dans le dépôt GitHub : secrets `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN`
+(jeton « Read & Write »), variable `DOCKERHUB_REPOSITORY` (ex. `compte/rapide-services-auto`). Puis :
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+Le job « Publication Docker Hub » ne publie que si les tests (lint, types, unitaires, intégration) passent.
+
+**Depuis un poste de développement** (Docker avec buildx) :
+
+```bash
+docker login -u <compte>                                     # jeton « Read & Write »
+DOCKERHUB_REPOSITORY=compte/rapide-services-auto ./scripts/release.sh 1.2.0
+```
+
+Le script refuse de publier des modifications non commitées. Pour un VPS ARM (Ampere, Graviton) :
+`PLATFORMS=linux/arm64 ./scripts/release.sh 1.2.0`. Une version `1.2.0-rc.1` ne déplace pas `latest`.
+
 ## 4. Mettre à jour
 
 ```bash
 cd ~/rsa
-# Avec registre : indiquer la nouvelle version dans .env (APP_IMAGE=...:<nouvelle-version>), puis
-./scripts/deploy.sh
+# Avec Docker Hub : passer à la version publiée (met à jour APP_IMAGE et BACKUP_IMAGE dans .env)
+./scripts/deploy.sh --tag 1.2.0
 # Sans registre : récupérer le code puis reconstruire
 git pull && ./scripts/deploy.sh --build
 ```
+
+Chaque déploiement réussi est inscrit dans `.deploy-history` (date, version, image).
 
 Les migrations s'exécutent automatiquement avant le redémarrage de web et worker. Apache n'a pas
 à être rechargé.
@@ -159,9 +202,12 @@ Le worker termine les tâches en cours avant de s'arrêter (délai de grâce de 
 ## 5. Revenir à la version précédente
 
 ```bash
-# Remettre l'ancien tag dans APP_IMAGE, puis :
-docker compose -f docker-compose.prod.yml --env-file .env up -d
+./scripts/deploy.sh --rollback        # dernière version déployée avec succès, différente de l'actuelle
+./scripts/deploy.sh --tag 1.1.0       # ou une version précise
 ```
+
+`--rollback` fonctionne aussi après une mise à jour ratée (une version qui ne démarre pas n'est jamais
+inscrite dans l'historique).
 
 Les migrations sont conçues pour être **additives** (ajout de colonnes/tables, jamais de suppression
 dans la même version que le code qui cesse de les utiliser) : une version précédente du code reste

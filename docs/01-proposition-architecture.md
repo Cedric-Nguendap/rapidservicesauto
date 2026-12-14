@@ -143,7 +143,7 @@ Chaque point indique **la phase qu'il bloque** et, quand c'est possible, **ma re
 | Tests | **Vitest** (unitaires), **Testcontainers PostgreSQL** (intégration), **Playwright** (E2E), **MSW** (simulation HTTP des fournisseurs en test) | Exigé par §1 et §25. |
 | Qualité | ESLint (+ `eslint-plugin-boundaries`), Prettier, TypeScript strict, Husky + lint-staged | Frontières de modules vérifiées automatiquement. |
 | Paquets | **pnpm** | |
-| CI/CD | GitHub Actions : lint, types, tests → construction de l'image Docker → publication dans un registre privé (GHCR ou Artifact Registry GCP) → déploiement SSH (`docker compose pull && up -d`, migrations avant démarrage) | Retour arrière = redéployer le tag d'image précédent. |
+| CI/CD | GitHub Actions : lint, types, tests → construction des images (application, sauvegarde) → publication dans un dépôt privé **Docker Hub** sur étiquette `v*` (ou `scripts/release.sh`) → sur le VPS Linux, `scripts/deploy.sh --tag <version>` (`docker compose pull && up -d`, migrations avant démarrage) | Retour arrière : `scripts/deploy.sh --rollback` (historique des versions déployées). |
 
 ### 1.3 Infrastructure cible (VPS dédié + conteneurs — validée V1, v0.3)
 

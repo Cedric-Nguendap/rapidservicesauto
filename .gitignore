@@ -37,3 +37,6 @@ Thumbs.db
 
 # Données locales des pilotes fake
 .data/
+
+# Historique local des versions déployées (scripts/deploy.sh)
+.deploy-history
