@@ -1,8 +1,10 @@
-# PRODUCTION (et staging) sur le VPS.
+# PRODUCTION (et staging) sur le VPS, derrière le serveur Apache déjà en place.
 #
-#   docker compose -f docker-compose.prod.yml --env-file .env up -d
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d      (ou : ./scripts/deploy.sh)
 #
-# Seul Caddy est exposé (ports 80/443). PostgreSQL n'est accessible que sur le réseau interne.
+# Apache (hôte) termine HTTPS et relaie vers l'application : voir docker/apache/rsa.conf.
+# Seul le service web publie un port, et uniquement sur 127.0.0.1 (APP_BIND) : il n'est pas joignable
+# depuis Internet sans passer par Apache. PostgreSQL n'est accessible que sur le réseau interne.
 # Les secrets sont lus depuis le fichier .env du serveur (droits 600) et le dossier ./secrets.
 
 name: rsa-${APP_ENV:-production}
@@ -25,24 +27,6 @@ x-app: &app
       max-file: '5'
 
 services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - '80:80'
-      - '443:443'
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN est obligatoire}
-      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL est obligatoire}
-    volumes:
-      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      web:
-        condition: service_healthy
-    logging: *logging
-
   migrate:
     <<: *app
     command: ['node', 'dist/migrate.js']
@@ -55,6 +39,13 @@ services:
 
   web:
     <<: *app
+    # Image construite sur le serveur si aucun registre n'est utilisé : ./scripts/deploy.sh --build
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    # Port local relayé par Apache (ProxyPass http://127.0.0.1:3000/). Jamais 0.0.0.0 sans pare-feu.
+    ports:
+      - '${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000'
     environment:
       NODE_ENV: production
       SERVICE_NAME: web
@@ -132,5 +123,3 @@ services:
 volumes:
   postgres-data:
   app-data:
-  caddy-data:
-  caddy-config:

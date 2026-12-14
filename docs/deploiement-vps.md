@@ -1,15 +1,16 @@
 # Guide de déploiement — VPS dédié
 
 Ce guide décrit l'installation de RAPIDE SERVICES AUTO sur un serveur dédié (VPS) avec Docker Compose,
-puis les opérations courantes : mise à jour, retour arrière, sauvegarde et restauration.
+**derrière le serveur Apache déjà en place** (qui gère le domaine et HTTPS), puis les opérations courantes :
+mise à jour, retour arrière, sauvegarde et restauration.
 
 Architecture déployée (voir `docs/01-proposition-architecture.md`, §1.3) :
 
 | Service | Rôle |
 |---|---|
-| `caddy` | Reverse proxy et HTTPS automatique (seul service exposé, ports 80 et 443) |
+| Apache (hôte, hors Docker) | Domaine, certificat HTTPS, relais vers `web` sur 127.0.0.1:3000 (`docker/apache/rsa.conf`) |
 | `migrate` | Applique les migrations de la base puis s'arrête, avant chaque démarrage |
-| `web` | Application Next.js |
+| `web` | Application Next.js, publiée uniquement sur 127.0.0.1 (`APP_BIND`:`APP_PORT`) |
 | `worker` | Tâches de fond (notifications, expirations, vérifications de paiement) |
 | `postgres` | Base de données PostgreSQL 16, jamais exposée sur Internet |
 | `backup` | Sauvegarde quotidienne chiffrée vers Google Cloud Storage |
@@ -20,14 +21,15 @@ Architecture déployée (voir `docs/01-proposition-architecture.md`, §1.3) :
 
 - Un VPS Linux récent (Ubuntu 24.04 LTS ou Debian 12), 4 vCPU, 8 Go de RAM et 80 Go de SSD recommandés
   (minimum viable : 2 vCPU, 4 Go).
+- Apache 2.4 déjà installé sur le serveur, avec le certificat HTTPS du domaine (Let's Encrypt / certbot ou autre).
 - Un nom de domaine dont l'enregistrement DNS `A` (et `AAAA` si IPv6) pointe vers l'IP du VPS.
 - Un projet Google Cloud avec :
-  - un bucket **public** pour les images du catalogue ;
-  - un bucket **privé** pour les photos sensibles (véhicules, interventions, preuves de livraison) ;
-  - un bucket **sauvegardes** (privé, avec règle de cycle de vie, voir §6) ;
-  - deux comptes de service : `rsa-app` (lecture/écriture sur les buckets images) et `rsa-backup`
-    (création d'objets uniquement sur le bucket sauvegardes).
-- L'image Docker de l'application publiée dans un registre privé (GHCR ou Artifact Registry).
+  - un bucket **sauvegardes** (privé, avec règle de cycle de vie, voir §6) et un compte de service
+    `rsa-backup` (création d'objets uniquement sur ce bucket).
+  - Facultatif : buckets public et privé pour les fichiers envoyés, si Google Cloud Storage est activé
+    dans **Paramètres › Intégrations** (sinon les fichiers restent sur le serveur, volume `app-data`).
+- L'image Docker : publiée dans un registre privé (GHCR, Artifact Registry), **ou** construite sur le
+  serveur à partir du code (`./scripts/deploy.sh --build`).
 
 ## 2. Préparer le serveur (une seule fois)
 
@@ -51,7 +53,8 @@ sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd
 sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
 systemctl restart ssh
 
-# Pare-feu : SSH, HTTP, HTTPS uniquement
+# Pare-feu : SSH, HTTP, HTTPS uniquement (Apache). Le port 3000 de l'application n'est PAS ouvert :
+# il n'écoute que sur 127.0.0.1 et n'est joint que par Apache.
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow 22/tcp
@@ -64,8 +67,8 @@ curl -fsSL https://get.docker.com | sh
 usermod -aG docker deploy
 ```
 
-> Docker contourne `ufw` pour les ports publiés. Seul `caddy` publie des ports dans
-> `docker-compose.prod.yml` : ne jamais ajouter de `ports:` au service `postgres`.
+> Docker contourne `ufw` pour les ports publiés. Seul `web` publie un port, **sur 127.0.0.1 uniquement**
+> (`APP_BIND`) : ne jamais le passer à 0.0.0.0, ni ajouter de `ports:` au service `postgres`.
 
 ## 3. Installer l'application
 
@@ -73,38 +76,53 @@ En tant qu'utilisateur `deploy` :
 
 ```bash
 mkdir -p ~/rsa && cd ~/rsa
-# Récupérer depuis le dépôt : docker-compose.prod.yml, docker/Caddyfile, docker/backup/, .env.example
+# Récupérer le dépôt (indispensable pour construire l'image sur le serveur ; sinon seuls
+# docker-compose.prod.yml, docker/backup/, scripts/deploy.sh et .env.example sont utiles)
 git clone <url-du-dépôt> . # ou copier uniquement les fichiers ci-dessus
 
 cp .env.example .env
 chmod 600 .env
-nano .env   # compléter : APP_ENV=production, APP_URL, APP_DOMAIN, ACME_EMAIL, APP_IMAGE,
-            # POSTGRES_* (mot de passe long, lettres et chiffres), drivers réels (gcs, smtp, twilio, pawapay),
-            # GCS_*, SMTP_*, TWILIO_*, PAWAPAY_*, GCS_BACKUP_BUCKET
+nano .env   # compléter : APP_ENV=production, APP_URL=https://<domaine>, APP_SECRET, APP_IMAGE,
+            # APP_BIND=127.0.0.1, APP_PORT=3000, POSTGRES_* (mot de passe long, lettres et chiffres),
+            # GCS_BACKUP_BUCKET. E-mails, SMS, paiement et stockage se règlent ensuite dans le
+            # back-office (Paramètres › Intégrations) : rien d'autre n'est obligatoire ici.
 
 # Secrets fichiers
 mkdir -p secrets && chmod 700 secrets
 # Clés JSON des comptes de service (copiées depuis votre poste avec scp)
-#   secrets/gcs-app.json     → compte rsa-app
 #   secrets/gcs-backup.json  → compte rsa-backup
 # Phrase de chiffrement des sauvegardes (à conserver aussi dans un coffre-fort hors du serveur !)
 openssl rand -base64 48 > secrets/backup-passphrase
 chmod 600 secrets/*
 
-# Connexion au registre d'images (jeton en lecture seule)
-docker login ghcr.io
-
-# Premier démarrage
-docker compose -f docker-compose.prod.yml --env-file .env up -d
-docker compose -f docker-compose.prod.yml ps
+# Image depuis un registre : connexion (jeton en lecture seule) puis déploiement
+docker login ghcr.io && ./scripts/deploy.sh
+# … ou sans registre : construction sur le serveur
+./scripts/deploy.sh --build
 ```
 
-L'application refuse de démarrer si la configuration est invalide, notamment si un adaptateur
-`fake` est configuré avec `APP_ENV=production`. Le message d'erreur liste les variables en cause :
+Le script vérifie `.env`, lance les migrations, démarre les services puis attend que l'application réponde.
+L'application refuse de démarrer si la configuration est invalide ; le message liste les variables en cause :
 
 ```bash
 docker compose -f docker-compose.prod.yml logs web worker migrate
 ```
+
+### Brancher Apache
+
+```bash
+sudo cp docker/apache/rsa.conf /etc/apache2/sites-available/rsa.conf
+sudo nano /etc/apache2/sites-available/rsa.conf   # domaine et chemins du certificat
+sudo a2enmod proxy proxy_http headers ssl rewrite
+sudo a2ensite rsa && sudo apachectl configtest && sudo systemctl reload apache2
+```
+
+Points indispensables de cette configuration (déjà présents dans le fichier fourni) :
+- `ProxyPreserveHost On` : les formulaires (actions serveur) vérifient que l'origine correspond au domaine ;
+- `RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"` : l'IP réelle du client, utilisée pour limiter
+  les tentatives de connexion ; sans cette ligne, un attaquant pourrait choisir son IP ;
+- `/api/admin/alertes` relayé avec `flushpackets=on` et sans compression : alertes en direct du back-office ;
+- `LimitRequestBody` à 30 Mo : photos et fichiers d'import.
 
 Vérifier ensuite : `https://<domaine>/api/health` doit répondre `{"status":"ok", ...}`.
 Si `worker` est `down`, consulter `docker compose -f docker-compose.prod.yml logs worker`.
@@ -127,12 +145,14 @@ La suite de la configuration se fait dans le back-office : voir le
 
 ```bash
 cd ~/rsa
-# 1. Indiquer la nouvelle version dans .env : APP_IMAGE=...:<nouvelle-version>
-# 2. Télécharger puis redémarrer (migrate s'exécute automatiquement avant web et worker)
-docker compose -f docker-compose.prod.yml --env-file .env pull
-docker compose -f docker-compose.prod.yml --env-file .env up -d
-docker image prune -f
+# Avec registre : indiquer la nouvelle version dans .env (APP_IMAGE=...:<nouvelle-version>), puis
+./scripts/deploy.sh
+# Sans registre : récupérer le code puis reconstruire
+git pull && ./scripts/deploy.sh --build
 ```
+
+Les migrations s'exécutent automatiquement avant le redémarrage de web et worker. Apache n'a pas
+à être rechargé.
 
 Le worker termine les tâches en cours avant de s'arrêter (délai de grâce de 60 secondes).
 
@@ -193,7 +213,7 @@ de staging avant la première mise en production, et que le résultat soit consi
 ## 8. Environnement de staging
 
 Même procédure dans un dossier séparé (ex. `~/rsa-staging`) avec :
-- `APP_ENV=staging`, un sous-domaine dédié (`APP_DOMAIN=staging.exemple.ga`) ;
+- `APP_ENV=staging`, un sous-domaine dédié (`APP_URL=https://staging.exemple.ga`) ;
 - PawaPay **sandbox**, buckets et base **distincts** ;
-- des ports différents ne sont pas nécessaires si staging tourne sur un autre VPS. Sur le même VPS,
-  un seul Caddy doit servir les deux domaines : demander l'adaptation du Caddyfile.
+- sur le même VPS : un autre port local (`APP_PORT=3001`) et un second hôte virtuel Apache copié de
+  `docker/apache/rsa.conf` (ServerName du sous-domaine, ProxyPass vers 127.0.0.1:3001).

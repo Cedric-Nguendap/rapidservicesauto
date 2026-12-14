@@ -151,8 +151,9 @@ Chaque point indique **la phase qu'il bloque** et, quand c'est possible, **ma re
 flowchart LR
   B[Navigateur / mobile]
 
+  APACHE[Apache de l'hôte<br/>HTTPS, domaine, relais<br/>vers 127.0.0.1:3000]
+
   subgraph VPS["VPS dédié — Docker Compose"]
-    CADDY[Caddy<br/>HTTPS auto, reverse proxy,<br/>compression, limitation de débit]
     WEB[web : Next.js standalone<br/>pages, Server Actions, webhooks]
     WRK[worker : même image<br/>pg-boss, tâches planifiées]
     PG[(PostgreSQL 16<br/>volume persistant)]
@@ -171,7 +172,7 @@ flowchart LR
     SMTP[Serveur SMTP]
   end
 
-  B -- 443 --> CADDY --> WEB
+  B -- 443 --> APACHE --> WEB
   WEB --> PG
   WRK --> PG
   BKP --> PG
@@ -180,7 +181,7 @@ flowchart LR
   B -- envoi direct via URL signée --> GPUB & GPRIV
   B -- images publiques --> GPUB
   WEB -- initie dépôt --> PP
-  PP -- callback --> CADDY
+  PP -- callback --> APACHE
   WRK -- vérifie statut / remboursements --> PP
   WRK --> TW & SMTP
   B -. bouton WhatsApp wa.me .-> WA[(WhatsApp)]
@@ -190,8 +191,8 @@ flowchart LR
 
 | Service | Rôle | Exposé |
 |---|---|---|
-| `caddy` | Reverse proxy, certificats TLS automatiques pour `APP_DOMAIN`, en-têtes de sécurité, compression | 80 / 443 |
-| `web` | `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health` | Réseau interne |
+| Apache (hôte) | Déjà en place sur le serveur : domaine, certificat HTTPS, HSTS, relais (`docker/apache/rsa.conf`) | 80 / 443 |
+| `web` | `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health` | 127.0.0.1:3000 uniquement |
 | `worker` | Même image, commande `node worker.js` : jobs pg-boss et tâches planifiées | Non |
 | `migrate` | Exécute les migrations Drizzle puis s'arrête (lancé avant `web` à chaque déploiement) | Non |
 | `postgres` | PostgreSQL 16, volume nommé, mot de passe dans `.env` | **Non** (jamais exposé sur Internet) |
@@ -1071,10 +1072,10 @@ rapide-services-auto/
 │  └─ integration/                # Testcontainers : paiement, stock, webhooks
 ├─ docker/
 │  ├─ Dockerfile                  # multi-étapes : build Next.js standalone + worker, image finale node:alpine non-root
-│  ├─ Caddyfile                   # domaine lu depuis APP_DOMAIN, en-têtes de sécurité
+│  ├─ apache/rsa.conf             # hôte virtuel Apache (relais, IP réelle, HSTS, flux d'alertes)
 │  └─ backup.sh                   # pg_dump chiffré → bucket GCS de sauvegarde
 ├─ docker-compose.yml             # dev local : postgres, fake-gcs-server, mailpit
-├─ docker-compose.prod.yml        # caddy, web, worker, migrate, postgres, backup
+├─ docker-compose.prod.yml        # web, worker, migrate, postgres, backup (derrière Apache)
 ├─ .env.example                   # documenté, sans secret (APP_URL, APP_DOMAIN, DATABASE_URL, SMTP_*, TWILIO_*, PAWAPAY_*, GCS_*…)
 └─ .github/workflows/ci.yml
 ```
@@ -1278,7 +1279,7 @@ Merci de répondre par **OK** ou par votre alternative pour chaque ligne.
 
 | # | Décision | Ma recommandation |
 |---|---|---|
-| D1 | Hébergement | ✅ **v0.3 : VPS dédié, Docker Compose (Caddy, Next.js, worker, PostgreSQL)**, GCS pour les images et les sauvegardes |
+| D1 | Hébergement | ✅ **v0.3 : VPS dédié, Docker Compose (Next.js, worker, PostgreSQL) derrière Apache**, GCS pour les images et les sauvegardes |
 | D2 | Région | Pays du VPS à choisir après avis juridique sur le transfert des données |
 | D3 | ORM | Drizzle |
 | D4 | Authentification | Better Auth, MFA obligatoire pour le personnel |

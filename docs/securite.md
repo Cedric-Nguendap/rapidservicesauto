@@ -19,7 +19,8 @@ un envoi de fichier ou un prestataire externe.
 Connexion (8 essais / 15 min par identifiant, 30 par IP), réinitialisation de mot de passe, codes de
 vérification, commande (20 / h / IP), paiement (15 / h), suivi (10 / h), demandes de pièce et contact
 (5 / h), coupons, alertes de retour en stock, désabonnement.
-L'IP vient de `X-Real-IP`, **réécrit par Caddy** : un client ne peut pas la falsifier en production.
+L'IP vient de `X-Real-IP`, **réécrit par Apache** (`RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"`,
+`docker/apache/rsa.conf`) : un client ne peut pas la falsifier en production. Cette ligne est obligatoire.
 
 ## Paiements
 
@@ -38,7 +39,7 @@ et un montant différent de celui demandé bloque le paiement (`AMOUNT_MISMATCH`
 
 CSP (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`),
 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, sans `X-Powered-By`
-(`next.config.ts`). HSTS est posé par Caddy.
+(`next.config.ts`). HSTS est posé par Apache (`docker/apache/rsa.conf`).
 
 **Risque accepté** : `script-src 'unsafe-inline'`. Les nonces imposeraient un rendu dynamique de toutes
 les pages publiques. Compensé par le nettoyage systématique du HTML stocké.
@@ -55,8 +56,8 @@ les pages publiques. Compensé par le nettoyage systématique du HTML stocké.
 
 - **Worker de production** : `dist/worker.js` plantait au démarrage (sharp intégré au bundle).
   Les modules natifs sont désormais externes (`tsup.config.ts`) ; démarrage vérifié.
-- **Taille des envois** : Caddy limitait les requêtes à 5 Mo alors que les photos (10 Mo) passent par
-  les Server Actions ; limite portée à 30 Mo, alignée sur `serverActions.bodySizeLimit`.
+- **Taille des envois** : le proxy limitait les requêtes à 5 Mo alors que les photos (10 Mo) passent par
+  les Server Actions ; limite portée à 30 Mo (`LimitRequestBody` côté Apache), alignée sur `serverActions.bodySizeLimit`.
 
 ## Reste à faire avant la mise en production
 

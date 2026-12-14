@@ -13,7 +13,7 @@ Plateforme e-commerce de pièces automobiles et outil de gestion du garage.
 
 Next.js 16 (App Router) · TypeScript strict · PostgreSQL 16 · Drizzle ORM · pg-boss (tâches de fond) ·
 Zod · Tailwind CSS v4 · Google Cloud Storage (images) · PawaPay · Twilio · SMTP ·
-Docker Compose sur VPS (Caddy, web, worker, PostgreSQL, sauvegardes).
+Docker Compose sur VPS derrière Apache (web, worker, PostgreSQL, sauvegardes) : `scripts/deploy.sh`.
 
 ## Démarrer en local
 
@@ -62,7 +62,7 @@ src/
   platform/       Socle : config, base, audit, paramètres, tâches, argent, erreurs, journaux
   worker/         Point d'entrée du worker et traitements des tâches
 drizzle/          Migrations SQL versionnées
-docker/           Dockerfile, Caddyfile, conteneur de sauvegarde
+docker/           Dockerfile, hôte virtuel Apache, conteneur de sauvegarde
 tests/            Préparation des tests d'intégration, parcours E2E (tests/e2e)
 ```
 
