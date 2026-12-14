@@ -143,7 +143,7 @@ Chaque point indique **la phase qu'il bloque** et, quand c'est possible, **ma re
 | Tests | **Vitest** (unitaires), **Testcontainers PostgreSQL** (intégration), **Playwright** (E2E), **MSW** (simulation HTTP des fournisseurs en test) | Exigé par §1 et §25. |
 | Qualité | ESLint (+ `eslint-plugin-boundaries`), Prettier, TypeScript strict, Husky + lint-staged | Frontières de modules vérifiées automatiquement. |
 | Paquets | **pnpm** | |
-| CI/CD | GitHub Actions : lint, types, tests → construction des images (application, sauvegarde) → publication dans un dépôt privé **Docker Hub** à chaque envoi sur `main` (`sha-<commit>`) ou étiquette `v*` → déploiement automatique par SSH (clé limitée à `scripts/ci-deploy.sh`) puis `scripts/deploy.sh --tag <version>` (`docker compose pull && up -d`, migrations avant démarrage) | Retour arrière : `scripts/deploy.sh --rollback` (historique des versions déployées). |
+| CI/CD | GitHub Actions : lint, types, tests → images (application, sauvegarde) publiées dans un dépôt privé **Docker Hub** à chaque envoi sur `main` (`sha-<commit>`) ou étiquette `v*` → `docker stack deploy` sur le Swarm du VPS, piloté par SSH depuis la CI (`scripts/stack-deploy.sh`) ; aucun script sur le serveur | Mise à jour sans coupure (start-first) ; retour automatique de Swarm si la nouvelle version n'est pas saine ; retour manuel : relancer le workflow avec une version. |
 
 ### 1.3 Infrastructure cible (VPS dédié + conteneurs — validée V1, v0.3)
 
@@ -187,16 +187,15 @@ flowchart LR
   B -. bouton WhatsApp wa.me .-> WA[(WhatsApp)]
 ```
 
-**Conteneurs (`docker-compose.prod.yml`)**
+**Services Docker Swarm (`docker-stack.yml`)**
 
 | Service | Rôle | Exposé |
 |---|---|---|
-| Apache (hôte) | Déjà en place sur le serveur : domaine, certificat HTTPS, HSTS, relais (`docker/apache/rsa.conf`) | 80 / 443 |
-| `web` | `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health` | 127.0.0.1:3000 uniquement |
+| Apache (hôte, Virtualmin) | Déjà en place : domaine, certificat Let's Encrypt, HSTS, relais avec en-tête secret (`docker/apache/virtualmin-directives.conf`) | 80 / 443 |
+| `web` | Migrations (verrou en base) puis `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health/live` | Port 3000 de l'hôte ; refuse toute requête sans l'en-tête d'Apache |
 | `worker` | Même image, commande `node worker.js` : jobs pg-boss et tâches planifiées | Non |
-| `migrate` | Exécute les migrations Drizzle puis s'arrête (lancé avant `web` à chaque déploiement) | Non |
-| `postgres` | PostgreSQL 16, volume nommé, mot de passe dans `.env` | **Non** (jamais exposé sur Internet) |
-| `backup` | `pg_dump` quotidien chiffré envoyé dans un bucket GCS de sauvegarde, rotation des anciens dumps | Non |
+| `postgres` | PostgreSQL 16, volume nommé, réseau overlay interne | **Non** (jamais exposé sur Internet) |
+| `backup` | `pg_dump` quotidien chiffré, copies locales avec rotation et, si configuré, bucket GCS | Non |
 
 Tous les services : `restart: unless-stopped`, rotation des journaux Docker, limites mémoire.
 
@@ -1072,11 +1071,12 @@ rapide-services-auto/
 │  └─ integration/                # Testcontainers : paiement, stock, webhooks
 ├─ docker/
 │  ├─ Dockerfile                  # multi-étapes : build Next.js standalone + worker, image finale node:alpine non-root
-│  ├─ apache/rsa.conf             # hôte virtuel Apache (relais, IP réelle, HSTS, flux d'alertes)
+│  ├─ apache/virtualmin-directives.conf # directives Apache à coller dans Virtualmin (relais, IP réelle, en-tête secret)
 │  └─ backup.sh                   # pg_dump chiffré → bucket GCS de sauvegarde
 ├─ docker-compose.yml             # dev local : postgres, fake-gcs-server, mailpit
-├─ docker-compose.prod.yml        # web, worker, migrate, postgres, backup (derrière Apache)
-├─ .env.example                   # documenté, sans secret (APP_URL, APP_DOMAIN, DATABASE_URL, SMTP_*, TWILIO_*, PAWAPAY_*, GCS_*…)
+├─ docker-stack.yml               # pile Swarm de production : web, worker, postgres, backup
+├─ scripts/stack-deploy.sh        # déploiement à distance (exécuté par GitHub Actions)
+├─ .env.example                   # documenté, sans secret (APP_URL, PROXY_SHARED_SECRET, DATABASE_URL, SMTP_*, TWILIO_*, PAWAPAY_*, GCS_*…)
 └─ .github/workflows/ci.yml
 ```
 

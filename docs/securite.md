@@ -20,7 +20,9 @@ Connexion (8 essais / 15 min par identifiant, 30 par IP), réinitialisation de m
 vérification, commande (20 / h / IP), paiement (15 / h), suivi (10 / h), demandes de pièce et contact
 (5 / h), coupons, alertes de retour en stock, désabonnement.
 L'IP vient de `X-Real-IP`, **réécrit par Apache** (`RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"`,
-`docker/apache/rsa.conf`) : un client ne peut pas la falsifier en production. Cette ligne est obligatoire.
+`docker/apache/virtualmin-directives.conf`) : un client ne peut pas la falsifier en production. Cette ligne est obligatoire. Comme Docker Swarm
+publie le port de l'application en contournant le pare-feu, Apache ajoute aussi un en-tête secret
+(`X-RSA-Proxy`, `PROXY_SHARED_SECRET`) : toute requête directe au port 3000 est refusée (`src/proxy.ts`).
 
 ## Paiements
 
@@ -39,7 +41,7 @@ et un montant différent de celui demandé bloque le paiement (`AMOUNT_MISMATCH`
 
 CSP (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`),
 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, sans `X-Powered-By`
-(`next.config.ts`). HSTS est posé par Apache (`docker/apache/rsa.conf`).
+(`next.config.ts`). HSTS est posé par Apache (`docker/apache/virtualmin-directives.conf`).
 
 **Risque accepté** : `script-src 'unsafe-inline'`. Les nonces imposeraient un rendu dynamique de toutes
 les pages publiques. Compensé par le nettoyage systématique du HTML stocké.

@@ -1,17 +1,25 @@
 name: CI / CD
 
 # Intégration continue sur chaque demande de fusion ; déploiement continu sur chaque envoi :
-#   push sur main      → tests → images « sha-<commit> » sur Docker Hub → déploiement sur le VPS
-#   étiquette v1.2.0   → tests → images « 1.2.0 » et « latest »         → déploiement sur le VPS
-# Configuration (secrets, variables, serveur) : docs/deploiement-vps.md, §9.
+#   push sur main      → tests → images « sha-<commit> » sur Docker Hub → déploiement Swarm sur le VPS
+#   étiquette v1.2.0   → tests → images « 1.2.0 » et « latest »         → déploiement Swarm sur le VPS
+#   Run workflow + version → redéploie une version déjà publiée (retour arrière), sans reconstruire
+# Tout se fait d'ici : le serveur n'exécute aucun script (Docker piloté par SSH). Configuration :
+# docs/deploiement-vps.md.
 
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
-  # Relancer un déploiement à la main (Actions › CI / CD › Run workflow), par ex. après un échec réseau.
+  # Actions › CI / CD › Run workflow : sans version, publie et déploie main ; avec une version
+  # (ex. sha-1a2b3c4 ou 1.2.0, voir Docker Hub), la redéploie telle quelle.
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version déjà publiée à redéployer (vide : construire et déployer main)'
+        required: false
+        default: ''
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -68,7 +76,7 @@ jobs:
   publish:
     name: Publication Docker Hub
     # Inactif tant que Docker Hub n'est pas configuré (variable DOCKERHUB_REPOSITORY).
-    if: ${{ github.event_name != 'pull_request' && vars.DOCKERHUB_REPOSITORY != '' }}
+    if: ${{ github.event_name != 'pull_request' && vars.DOCKERHUB_REPOSITORY != '' && !inputs.version }}
     runs-on: ubuntu-latest
     needs: quality
     timeout-minutes: 30
@@ -122,54 +130,81 @@ jobs:
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
 
-  # Déploiement sur le VPS par SSH. La clé n'a qu'un droit : lancer scripts/ci-deploy.sh (commande
-  # forcée dans authorized_keys). Les fichiers de déploiement du commit sont envoyés avec la demande,
-  # puis scripts/deploy.sh télécharge la version, migre, redémarre et vérifie la santé ; en cas
-  # d'échec, le serveur revient seul à la version précédente et ce job échoue.
-  # Environnement GitHub « production » : secrets SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS,
-  # variables SSH_PORT (facultative, 22), APP_URL (adresse publique, pour la vérification finale).
+  # Déploiement Docker Swarm sur le VPS, piloté d'ici par SSH (aucun script sur le serveur).
+  # Environnement GitHub « production » : voir docs/deploiement-vps.md (secrets SSH_*, PRODUCTION_ENV,
+  # BACKUP_PASSPHRASE…). Inactif tant que la variable DEPLOY_ENABLED ne vaut pas « true ».
   deploy:
     name: Déploiement production
-    # Inactif tant que la variable DEPLOY_ENABLED ne vaut pas « true » (serveur prêt, voir §9 du guide).
-    if: ${{ github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
     needs: publish
-    timeout-minutes: 20
+    if: >-
+      ${{ always() && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' &&
+          (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.version != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: production
-      url: ${{ vars.APP_URL }}
+      url: ${{ steps.deploy.outputs.url }}
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version || needs.publish.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Clé SSH et empreinte du serveur
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-        run: |
-          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]] || { echo "::error::Secrets SSH_PRIVATE_KEY et SSH_KNOWN_HOSTS requis"; exit 1; }
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          # Empreinte épinglée : pas de confiance aveugle à la première connexion.
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Déploiement de ${{ needs.publish.outputs.version }}
+      - name: Accès SSH au Docker du serveur
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PORT: ${{ vars.SSH_PORT || '22' }}
-          VERSION: ${{ needs.publish.outputs.version }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
-          tar -czf - docker-compose.prod.yml scripts/deploy.sh scripts/ci-deploy.sh docker/apache docker/backup \
-            | ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 \
-                "$SSH_USER@$SSH_HOST" "deploy $VERSION"
-      - name: Vérification publique
+          for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            [[ -n "${!v}" ]] || { echo "::error::Secret $v manquant (environnement production)"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          # Empreinte épinglée : jamais de confiance aveugle à la première connexion.
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host rsa-vps
+            HostName $SSH_HOST
+            User $SSH_USER
+            Port $SSH_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+          echo "DOCKER_HOST=ssh://rsa-vps" >> "$GITHUB_ENV"
+      # Les identifiants Docker Hub sont transmis au serveur avec le déploiement (--with-registry-auth) :
+      # aucun « docker login » à faire sur le VPS.
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Déploiement de ${{ env.VERSION }}
+        id: deploy
         env:
-          APP_URL: ${{ vars.APP_URL }}
+          PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          GCS_BACKUP_CREDENTIALS: ${{ secrets.GCS_BACKUP_CREDENTIALS }}
+          STACK_NAME: ${{ vars.STACK_NAME || 'rsa' }}
+          REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
         run: |
-          [[ -n "$APP_URL" ]] || { echo "Variable APP_URL absente : vérification ignorée"; exit 0; }
+          [[ -n "$PRODUCTION_ENV" ]] || { echo "::error::Secret PRODUCTION_ENV manquant"; exit 1; }
+          umask 077
+          printf '%s\n' "$PRODUCTION_ENV" > "$RUNNER_TEMP/production.env"
+          RSA_ENV_FILE="$RUNNER_TEMP/production.env" ./scripts/stack-deploy.sh "docker.io/$REPOSITORY" "$VERSION"
+          url="$(sed -n -E 's/^APP_URL="?([^"]*)"?$/\1/p' "$RUNNER_TEMP/production.env" | tail -n 1)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          rm -f "$RUNNER_TEMP/production.env"
+      - name: Vérification depuis Internet (Apache → application)
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
           for i in $(seq 1 12); do
-            if curl -fsS --max-time 10 "$APP_URL/api/health"; then echo; exit 0; fi
+            if curl -fsS --max-time 10 "$URL/api/health"; then echo; exit 0; fi
             sleep 5
           done
-          echo "::error::$APP_URL/api/health ne répond pas depuis Internet (Apache, DNS ou pare-feu ?)"; exit 1
+          echo "::error::$URL/api/health ne répond pas : vérifier Virtualmin (directives Apache, certificat) et le DNS"; exit 1

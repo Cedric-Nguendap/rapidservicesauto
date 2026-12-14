@@ -1,346 +1,193 @@
-# Guide de déploiement — VPS dédié
+# Guide de déploiement — VPS Linux (Virtualmin + Docker Swarm)
 
-Ce guide décrit l'installation de RAPIDE SERVICES AUTO sur un serveur dédié (VPS) avec Docker Compose,
-**derrière le serveur Apache déjà en place** (qui gère le domaine et HTTPS), puis les opérations courantes :
-mise à jour, retour arrière, sauvegarde et restauration.
+**Principe : on ne lance rien sur le serveur.** Chaque `git push` sur `main` fait tout depuis GitHub :
+tests → images sur Docker Hub → déploiement sur le Docker Swarm du VPS (piloté par SSH) → vérification
+depuis Internet. Virtualmin garde la main sur le domaine, le certificat HTTPS et Apache.
 
-Architecture déployée (voir `docs/01-proposition-architecture.md`, §1.3) :
+```
+Navigateur ──HTTPS──▶ Apache (Virtualmin) ──http://127.0.0.1:3000──▶ Swarm : web ─┬─ postgres (réseau interne)
+                                                                       worker ──────┤
+                                                                       backup ──────┘
+GitHub Actions ──SSH (docker)──▶ docker stack deploy        Docker Hub ──▶ images
+```
 
-| Service | Rôle |
+| Service Swarm | Rôle |
 |---|---|
-| Apache (hôte, hors Docker) | Domaine, certificat HTTPS, relais vers `web` sur 127.0.0.1:3000 (`docker/apache/rsa.conf`) |
-| `migrate` | Applique les migrations de la base puis s'arrête, avant chaque démarrage |
-| `web` | Application Next.js, publiée uniquement sur 127.0.0.1 (`APP_BIND`:`APP_PORT`) |
-| `worker` | Tâches de fond (notifications, expirations, vérifications de paiement) |
-| `postgres` | Base de données PostgreSQL 16, jamais exposée sur Internet |
-| `backup` | Sauvegarde quotidienne chiffrée vers Google Cloud Storage |
+| `rsa_web` | Application ; applique les migrations à chaque démarrage, puis sert le site sur le port 3000 |
+| `rsa_worker` | Tâches de fond (notifications, expirations, vérifications de paiement) |
+| `rsa_postgres` | Base PostgreSQL 16, jamais exposée |
+| `rsa_backup` | Sauvegarde chiffrée quotidienne (copies sur le serveur + Google Cloud facultatif) |
+
+Mises à jour **sans coupure** : la nouvelle version démarre avant l'arrêt de l'ancienne ; si elle n'est pas
+en bonne santé, **Swarm revient seul à la précédente** et GitHub signale l'échec.
 
 ---
 
-## 1. Prérequis
+## 1. Ce qu'il faut (une seule fois, ~30 minutes)
 
-- Un VPS Linux récent (Ubuntu 24.04 LTS ou Debian 12), 4 vCPU, 8 Go de RAM et 80 Go de SSD recommandés
-  (minimum viable : 2 vCPU, 4 Go).
-- Apache 2.4 déjà installé sur le serveur, avec le certificat HTTPS du domaine (Let's Encrypt / certbot ou autre).
-- Un nom de domaine dont l'enregistrement DNS `A` (et `AAAA` si IPv6) pointe vers l'IP du VPS.
-- Un projet Google Cloud avec :
-  - un bucket **sauvegardes** (privé, avec règle de cycle de vie, voir §6) et un compte de service
-    `rsa-backup` (création d'objets uniquement sur ce bucket).
-  - Facultatif : buckets public et privé pour les fichiers envoyés, si Google Cloud Storage est activé
-    dans **Paramètres › Intégrations** (sinon les fichiers restent sur le serveur, volume `app-data`).
-- Un compte **Docker Hub** et un dépôt **privé** (ex. `compte/rapide-services-auto`) : il reçoit l'image de
-  l'application (`1.2.0`, `latest`) et celle des sauvegardes (`backup-1.2.0`), voir §3 bis. Deux jetons
-  d'accès (Docker Hub › Account settings › Personal access tokens) : « Read & Write » pour publier (poste de
-  développement ou CI), **« Read-only »** pour le serveur. À défaut de registre, l'image peut être construite
-  sur le serveur à partir du code (`./scripts/deploy.sh --build`).
+### 1.1 Sur le serveur
 
-## 2. Préparer le serveur (une seule fois)
-
-Connecté en `root` la première fois :
+Docker et Docker Swarm sont déjà en place. Connecté en root (ou sudo) :
 
 ```bash
-# Mises à jour et outils
-apt update && apt upgrade -y
-apt install -y ufw fail2ban unattended-upgrades ca-certificates curl
-
-# Mises à jour de sécurité automatiques
-dpkg-reconfigure -plow unattended-upgrades
-
-# Utilisateur de déploiement (sans mot de passe, clé SSH uniquement)
+# Utilisateur dédié au déploiement, autorisé à piloter Docker et RIEN d'autre (pas de terminal).
 adduser --disabled-password --gecos "" deploy
-mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/
-chown -R deploy:deploy /home/deploy/.ssh && chmod 700 /home/deploy/.ssh
-
-# SSH : clés uniquement, pas de connexion root
-sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
-sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
-systemctl restart ssh
-
-# Pare-feu : SSH, HTTP, HTTPS uniquement (Apache). Le port 3000 de l'application n'est PAS ouvert :
-# il n'écoute que sur 127.0.0.1 et n'est joint que par Apache.
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow 22/tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw enable
-
-# Docker (dépôt officiel)
-curl -fsSL https://get.docker.com | sh
 usermod -aG docker deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
 ```
 
-> Docker contourne `ufw` pour les ports publiés. Seul `web` publie un port, **sur 127.0.0.1 uniquement**
-> (`APP_BIND`) : ne jamais le passer à 0.0.0.0, ni ajouter de `ports:` au service `postgres`.
-
-## 3. Installer l'application
-
-En tant qu'utilisateur `deploy` :
+Sur **votre poste**, créer la clé de GitHub Actions et récupérer l'empreinte du serveur :
 
 ```bash
-mkdir -p ~/rsa && cd ~/rsa
-# Avec Docker Hub, le code source n'est PAS nécessaire sur le serveur. Seuls ces fichiers le sont,
-# copiés depuis le poste de développement :
-#   scp docker-compose.prod.yml .env.example deploy@<vps>:rsa/
-#   scp -r scripts docker deploy@<vps>:rsa/          (deploy.sh, configuration Apache, sauvegarde)
-# Sans registre (construction sur le serveur) : git clone <url-du-dépôt> .
-
-cp .env.example .env
-chmod 600 .env
-nano .env   # compléter : APP_ENV=production, APP_URL=https://<domaine>, APP_SECRET,
-            # APP_IMAGE=docker.io/<compte>/rapide-services-auto:<version>,
-            # BACKUP_IMAGE=docker.io/<compte>/rapide-services-auto:backup-<version>,
-            # APP_BIND=127.0.0.1, APP_PORT=3000, POSTGRES_* (mot de passe long, lettres et chiffres),
-            # GCS_BACKUP_BUCKET. E-mails, SMS, paiement et stockage se règlent ensuite dans le
-            # back-office (Paramètres › Intégrations) : rien d'autre n'est obligatoire ici.
-
-# Secrets fichiers
-mkdir -p secrets && chmod 700 secrets
-# Clés JSON des comptes de service (copiées depuis votre poste avec scp)
-#   secrets/gcs-backup.json  → compte rsa-backup
-# Phrase de chiffrement des sauvegardes (à conserver aussi dans un coffre-fort hors du serveur !)
-openssl rand -base64 48 > secrets/backup-passphrase
-chmod 600 secrets/*
-
-# Docker Hub : connexion une seule fois (le « mot de passe » demandé est le jeton en LECTURE SEULE),
-# puis déploiement
-docker login -u <compte>
-./scripts/deploy.sh
-# … ou sans registre : construction sur le serveur
-./scripts/deploy.sh --build
+ssh-keygen -t ed25519 -N "" -C github-actions-rsa -f rsa-ci     # rsa-ci (privée) + rsa-ci.pub (publique)
+ssh-keyscan -p 22 <ip-du-vps> > known_hosts.txt                 # empreinte, pour GitHub
 ```
 
-Le jeton reste dans `~/.docker/config.json` de l'utilisateur `deploy` ; il n'est jamais écrit dans `.env`
-(ce fichier est transmis aux conteneurs).
-
-Le script vérifie `.env`, lance les migrations, démarre les services puis attend que l'application réponde.
-L'application refuse de démarrer si la configuration est invalide ; le message liste les variables en cause :
+Retour sur le serveur (root), en collant le contenu de `rsa-ci.pub` à la place de `<CLÉ PUBLIQUE>` :
 
 ```bash
-docker compose -f docker-compose.prod.yml logs web worker migrate
+echo 'command="docker system dial-stdio",no-pty,no-port-forwarding,no-X11-forwarding,no-agent-forwarding <CLÉ PUBLIQUE>' \
+  > /home/deploy/.ssh/authorized_keys
+chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+docker info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}'   # doit afficher : active true
 ```
 
-### Brancher Apache
+La clé ne peut que parler à Docker (`docker system dial-stdio`). Attention : piloter Docker équivaut à être
+administrateur du serveur ; la clé privée ne doit exister que dans GitHub (supprimer `rsa-ci` de votre poste
+une fois copiée). Si SSH n'écoute pas sur le port 22, l'indiquer partout ci-dessous.
 
-```bash
-sudo cp docker/apache/rsa.conf /etc/apache2/sites-available/rsa.conf
-sudo nano /etc/apache2/sites-available/rsa.conf   # domaine et chemins du certificat
-sudo a2enmod proxy proxy_http headers ssl rewrite
-sudo a2ensite rsa && sudo apachectl configtest && sudo systemctl reload apache2
-```
+### 1.2 Dans Virtualmin
 
-Points indispensables de cette configuration (déjà présents dans le fichier fourni) :
-- `ProxyPreserveHost On` : les formulaires (actions serveur) vérifient que l'origine correspond au domaine ;
-- `RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"` : l'IP réelle du client, utilisée pour limiter
-  les tentatives de connexion ; sans cette ligne, un attaquant pourrait choisir son IP ;
-- `/api/admin/alertes` relayé avec `flushpackets=on` et sans compression : alertes en direct du back-office ;
-- `LimitRequestBody` à 30 Mo : photos et fichiers d'import.
+1. Créer le serveur virtuel du domaine (ex. `www.exemple.ga`) s'il n'existe pas, puis **SSL Certificate ›
+   Let's Encrypt** pour obtenir le certificat, et activer la **redirection HTTP → HTTPS**
+   (Web Configuration › Website Options › *Redirect all requests to SSL site* : Yes).
+2. **Web Configuration › Configure Website for SSL › Edit Directives** : coller à la fin, avant
+   `</VirtualHost>`, le contenu de [`docker/apache/virtualmin-directives.conf`](../docker/apache/virtualmin-directives.conf),
+   en remplaçant `REMPLACER_PAR_PROXY_SHARED_SECRET` par la valeur choisie au §1.4. Enregistrer.
+3. Modules Apache (s'ils ne sont pas déjà actifs) : `a2enmod proxy proxy_http headers && systemctl reload apache2`.
 
-Vérifier ensuite : `https://<domaine>/api/health` doit répondre `{"status":"ok", ...}`.
-Si `worker` est `down`, consulter `docker compose -f docker-compose.prod.yml logs worker`.
+Le port 3000 ne doit pas être ouvert dans le pare-feu ; même s'il l'était (Docker publie les ports en
+contournant le pare-feu), l'application refuse toute requête qui ne porte pas l'en-tête secret d'Apache.
 
-### Premier administrateur
+### 1.3 Docker Hub
 
-Renseigner `ADMIN_EMAIL`, `ADMIN_NAME` et `ADMIN_PASSWORD` (12 caractères minimum, unique) dans `.env`, puis :
+Créer un dépôt **privé** `rapide-services-auto` et un jeton d'accès « Read & Write »
+(Account settings › Personal access tokens). Le serveur n'a pas besoin de `docker login` : les droits
+sont transmis à chaque déploiement.
 
-```bash
-docker compose -f docker-compose.prod.yml run --rm migrate node dist/create-admin.js
-```
+### 1.4 Dans GitHub (Settings du dépôt)
 
-Le compte est créé, ou promu super administrateur s'il existe déjà ; un mot de passe existant n'est
-jamais modifié. Relancer la commande est sans effet. Une fois connecté (la double authentification
-est demandée au personnel si `STAFF_MFA_REQUIRED=true`), **retirer `ADMIN_PASSWORD` du fichier `.env`**.
-La suite de la configuration se fait dans le back-office : voir le
-[guide d'administration](guide-administration.md).
-
-## 3 bis. Publier une version sur Docker Hub
-
-Une version publiée = deux images dans le même dépôt, construites pour `linux/amd64` (processeur des VPS
-courants) depuis un commit précis :
-
-| Étiquette | Contenu |
-|---|---|
-| `1.2.0` et `latest` | application : `web`, `worker` et migrations (`migrate`) |
-| `backup-1.2.0` et `backup-latest` | service de sauvegarde (`pg_dump`, chiffrement, envoi) |
-
-**Par la CI (recommandé).** Dans le dépôt GitHub : secrets `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN`
-(jeton « Read & Write »), variable `DOCKERHUB_REPOSITORY` (ex. `compte/rapide-services-auto`). Puis :
-
-```bash
-git tag v1.2.0 && git push origin v1.2.0
-```
-
-Le job « Publication Docker Hub » ne publie que si les tests (lint, types, unitaires, intégration) passent.
-
-**Depuis un poste de développement** (Docker avec buildx) :
-
-```bash
-docker login -u <compte>                                     # jeton « Read & Write »
-DOCKERHUB_REPOSITORY=compte/rapide-services-auto ./scripts/release.sh 1.2.0
-```
-
-Le script refuse de publier des modifications non commitées. Pour un VPS ARM (Ampere, Graviton) :
-`PLATFORMS=linux/arm64 ./scripts/release.sh 1.2.0`. Une version `1.2.0-rc.1` ne déplace pas `latest`.
-
-## 4. Mettre à jour
-
-```bash
-cd ~/rsa
-# Avec Docker Hub : passer à la version publiée (met à jour APP_IMAGE et BACKUP_IMAGE dans .env)
-./scripts/deploy.sh --tag 1.2.0
-# Sans registre : récupérer le code puis reconstruire
-git pull && ./scripts/deploy.sh --build
-```
-
-Chaque déploiement réussi est inscrit dans `.deploy-history` (date, version, image).
-
-Les migrations s'exécutent automatiquement avant le redémarrage de web et worker. Apache n'a pas
-à être rechargé.
-
-Le worker termine les tâches en cours avant de s'arrêter (délai de grâce de 60 secondes).
-
-## 5. Revenir à la version précédente
-
-```bash
-./scripts/deploy.sh --rollback        # dernière version déployée avec succès, différente de l'actuelle
-./scripts/deploy.sh --tag 1.1.0       # ou une version précise
-```
-
-`--rollback` fonctionne aussi après une mise à jour ratée (une version qui ne démarre pas n'est jamais
-inscrite dans l'historique).
-
-Les migrations sont conçues pour être **additives** (ajout de colonnes/tables, jamais de suppression
-dans la même version que le code qui cesse de les utiliser) : une version précédente du code reste
-compatible avec le schéma plus récent. Une migration destructive fait l'objet d'une procédure
-spécifique documentée dans sa note de version.
-
-## 6. Sauvegardes
-
-- Le service `backup` exécute `pg_dump` selon `BACKUP_CRON` (par défaut 2 h 30, heure de `TZ`),
-  chiffre le fichier (GPG AES-256) et l'envoie dans `gs://<GCS_BACKUP_BUCKET>/<APP_ENV>/`.
-- Durée de conservation : **règle de cycle de vie sur le bucket** (ex. suppression après 35 jours).
-  La durée légale de conservation des données commerciales reste à valider (voir architecture §0).
-- Lancer une sauvegarde immédiate :
-
-  ```bash
-  docker compose -f docker-compose.prod.yml exec backup /usr/local/bin/backup.sh
-  ```
-
-- La **phrase de chiffrement** (`secrets/backup-passphrase`) doit être conservée hors du serveur :
-  sans elle, les sauvegardes sont illisibles.
-
-## 7. Restaurer une sauvegarde (procédure à tester avant la mise en production)
-
-```bash
-cd ~/rsa
-# 1. Télécharger la sauvegarde voulue (depuis un poste disposant d'un accès en lecture au bucket)
-gcloud storage cp gs://<bucket>/production/rsa-<horodatage>.dump.gpg .
-
-# 2. Déchiffrer
-gpg --batch --decrypt --passphrase-file secrets/backup-passphrase \
-    --output restore.dump rsa-<horodatage>.dump.gpg
-
-# 3. Arrêter l'application (la base reste active)
-docker compose -f docker-compose.prod.yml stop web worker
-
-# 4. Restaurer dans la base (remplace les objets existants)
-set -a; . ./.env; set +a   # charge POSTGRES_USER et POSTGRES_DB dans le shell
-docker compose -f docker-compose.prod.yml exec -T postgres \
-  pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB" < restore.dump
-
-# 5. Redémarrer et vérifier /api/health
-docker compose -f docker-compose.prod.yml up -d
-rm restore.dump rsa-<horodatage>.dump.gpg
-```
-
-Le critère d'acceptation §25 impose que cette procédure soit **réellement exécutée** sur l'environnement
-de staging avant la première mise en production, et que le résultat soit consigné.
-
-## 8. Environnement de staging
-
-Même procédure dans un dossier séparé (ex. `~/rsa-staging`) avec :
-- `APP_ENV=staging`, un sous-domaine dédié (`APP_URL=https://staging.exemple.ga`) ;
-- PawaPay **sandbox**, buckets et base **distincts** ;
-- sur le même VPS : un autre port local (`APP_PORT=3001`) et un second hôte virtuel Apache copié de
-  `docker/apache/rsa.conf` (ServerName du sous-domaine, ProxyPass vers 127.0.0.1:3001).
-
-## 9. Déploiement continu (CD) : chaque envoi déploie
-
-Fonctionnement (`.github/workflows/ci.yml`) :
-
-| Événement | Étapes |
-|---|---|
-| Demande de fusion | lint, types, tests unitaires et d'intégration, construction de l'image (sans publication) |
-| `git push` sur `main` | tests → images `sha-<commit>` sur Docker Hub → déploiement sur le VPS → vérification publique |
-| Étiquette `v1.2.0` | tests → images `1.2.0` et `latest` → déploiement → vérification publique |
-| Bouton « Run workflow » (Actions) | relance publication et déploiement de `main` |
-
-Rien n'est publié ni déployé si un test échoue. Deux envois rapprochés se déploient l'un après l'autre,
-jamais en parallèle ni interrompus. Si la nouvelle version ne démarre pas, le serveur revient seul à la
-précédente et le job échoue (alerte GitHub par e-mail).
-
-### 9.1 Sur le serveur (une seule fois, utilisateur `deploy`)
-
-Prérequis : §2 et §3 faits, `./scripts/deploy.sh` a déjà fonctionné une fois à la main, Apache branché.
-
-```bash
-# 1. Clé SSH dédiée à la CI (sur votre poste, PAS sur le serveur) — sans phrase de passe
-ssh-keygen -t ed25519 -N "" -C github-actions-rsa -f rsa-ci
-#    → rsa-ci (privée, pour GitHub) et rsa-ci.pub (publique, pour le serveur)
-
-# 2. Sur le serveur : autoriser cette clé UNIQUEMENT à lancer le script de déploiement
-cd ~/rsa && chmod +x scripts/ci-deploy.sh scripts/deploy.sh
-echo "command=\"$HOME/rsa/scripts/ci-deploy.sh\",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty $(cat rsa-ci.pub)" >> ~/.ssh/authorized_keys
-chmod 600 ~/.ssh/authorized_keys        # (copier rsa-ci.pub sur le serveur avant, puis le supprimer)
-
-# 3. Docker Hub en lecture seule (si ce n'est pas déjà fait au §3)
-docker login -u <compte>
-
-# 4. Outils utilisés par les scripts (présents par défaut sur Ubuntu/Debian)
-command -v flock tar curl
-
-# 5. Empreinte du serveur, à copier dans le secret SSH_KNOWN_HOSTS (depuis votre poste)
-ssh-keyscan -p 22 <ip-ou-domaine-du-vps>
-#    Vérifier qu'elle correspond à celle du serveur : ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-```
-
-La clé de la CI ne peut ni ouvrir de terminal, ni lancer d'autre commande que `deploy <version>`, ni lire
-`.env` ou `secrets/`. Le fichier `.env` reste géré **à la main sur le serveur** : une nouvelle variable
-obligatoire doit y être ajoutée avant l'envoi du code qui l'exige (sinon le déploiement échoue et revient
-à la version précédente). Pour désactiver le retour arrière automatique : `CI_AUTO_ROLLBACK=false` dans `.env`.
-
-### 9.2 Dans GitHub (Settings du dépôt)
-
-**Secrets and variables › Actions › Repository** :
+**Secrets and variables › Actions** (niveau dépôt) :
 
 | Type | Nom | Valeur |
 |---|---|---|
 | Secret | `DOCKERHUB_USERNAME` | compte Docker Hub |
-| Secret | `DOCKERHUB_TOKEN` | jeton Docker Hub « Read & Write » |
+| Secret | `DOCKERHUB_TOKEN` | jeton « Read & Write » |
 | Variable | `DOCKERHUB_REPOSITORY` | `compte/rapide-services-auto` |
 
-**Environments › New environment « production »** :
+**Environments › New environment `production`** :
 
 | Type | Nom | Valeur |
 |---|---|---|
 | Secret | `SSH_HOST` | IP ou nom du VPS |
 | Secret | `SSH_USER` | `deploy` |
-| Secret | `SSH_PRIVATE_KEY` | contenu complet de `rsa-ci` (clé privée) |
-| Secret | `SSH_KNOWN_HOSTS` | sortie de `ssh-keyscan` (§9.1, étape 5) |
-| Variable | `SSH_PORT` | port SSH, si différent de 22 |
-| Variable | `APP_URL` | `https://<domaine>` (vérification finale depuis Internet) |
-| Variable | `DEPLOY_ENABLED` | `true` — **en dernier**, une fois tout le reste prêt |
+| Secret | `SSH_PRIVATE_KEY` | contenu complet de `rsa-ci` |
+| Secret | `SSH_KNOWN_HOSTS` | contenu de `known_hosts.txt` |
+| Secret | `PRODUCTION_ENV` | la configuration de production (modèle ci-dessous) |
+| Secret | `BACKUP_PASSPHRASE` | `openssl rand -base64 48` — **à conserver aussi dans un coffre-fort** |
+| Secret | `GCS_BACKUP_CREDENTIALS` | facultatif : clé JSON du compte de service des sauvegardes |
+| Variable | `SSH_PORT` | seulement si différent de 22 |
+| Variable | `DEPLOY_ENABLED` | `true` — **à mettre en dernier** |
 
-Recommandé dans l'environnement « production » : *Deployment branches and tags* limité à `main` et `v*` ;
-facultatif : *Required reviewers* pour valider chaque déploiement d'un clic. Dans *Branches*, protéger
-`main` (demande de fusion et CI verte obligatoires) : seul du code testé et relu arrive alors en production.
+Modèle de `PRODUCTION_ENV` (chaque valeur se génère avec la commande indiquée) :
 
-Tant que `DOCKERHUB_REPOSITORY` est vide, rien n'est publié ; tant que `DEPLOY_ENABLED` n'est pas `true`,
-rien n'est déployé : la CI reste verte pendant la mise en place.
+```dotenv
+APP_ENV=production
+APP_URL=https://www.exemple.ga
+APP_SECRET=                 # openssl rand -base64 48   (ne plus jamais le changer ensuite)
+PROXY_SHARED_SECRET=        # openssl rand -hex 32      (le même que dans Virtualmin)
+STAFF_MFA_REQUIRED=true
+LOG_LEVEL=info
+APP_PORT=3000
+POSTGRES_USER=rsa
+POSTGRES_PASSWORD=          # openssl rand -hex 24
+POSTGRES_DB=rsa
+TZ=Africa/Libreville
+BACKUP_CRON=30 2 * * *
+BACKUP_KEEP_DAYS=14
+GCS_BACKUP_BUCKET=          # facultatif (copie hors serveur)
+# Premier déploiement uniquement : crée le super administrateur, puis RETIRER ADMIN_PASSWORD.
+ADMIN_EMAIL=admin@exemple.ga
+ADMIN_NAME=Administrateur
+ADMIN_PASSWORD=             # 12 caractères minimum
+```
 
-### 9.3 Premier essai
+E-mails, SMS, paiement Mobile Money et stockage des images se configurent ensuite dans le back-office
+(Paramètres › Intégrations), pas ici. Les autres variables possibles sont décrites dans `.env.example`.
 
-1. Pousser un commit sur `main` (ou Actions › CI / CD › Run workflow).
-2. Suivre le job « Déploiement production » : `Fichiers de déploiement mis à jour`, `Version sha-… en ligne`.
-3. Sur le serveur : `cat ~/rsa/.deploy-history` liste les versions déployées ;
-   `./scripts/deploy.sh --rollback` reste disponible à la main.
+Recommandé : limiter l'environnement `production` aux branches `main` et étiquettes `v*`
+(*Deployment branches and tags*) et protéger `main` (demande de fusion et CI verte obligatoires).
+
+## 2. Premier déploiement
+
+1. Vérifier que tout le §1 est fait, puis mettre `DEPLOY_ENABLED` à `true`.
+2. Actions › **CI / CD** › **Run workflow** (ou pousser un commit sur `main`).
+3. Le job « Déploiement production » affiche `Version sha-… en ligne` puis la réponse de
+   `https://<domaine>/api/health`.
+4. Se connecter avec `ADMIN_EMAIL` / `ADMIN_PASSWORD`, puis **retirer `ADMIN_PASSWORD`** du secret
+   `PRODUCTION_ENV` (le compte existe ; relancer est sans effet sur un mot de passe existant).
+5. Suite de la configuration dans le back-office : [guide d'administration](guide-administration.md).
+
+## 3. Au quotidien
+
+| Je veux… | Je fais… |
+|---|---|
+| Mettre en production | `git push` sur `main` (version `sha-<commit>`), ou `git tag v1.2.0 && git push origin v1.2.0` |
+| Revenir à une version | Actions › CI / CD › Run workflow › *version* : `sha-1a2b3c4` ou `1.2.0` (liste : Docker Hub › Tags) |
+| Changer un réglage de `PRODUCTION_ENV` | modifier le secret, puis Run workflow (sans version) |
+| Voir l'état | sur le serveur : `docker stack services rsa` ; journaux : `docker service logs -f rsa_web` |
+
+Rien n'est publié ni déployé si un test échoue. Deux envois rapprochés se déploient l'un après l'autre.
+Une nouvelle variable obligatoire doit être ajoutée à `PRODUCTION_ENV` **avant** d'envoyer le code qui
+l'exige (sinon la nouvelle version ne démarre pas et Swarm garde l'ancienne).
+
+Les migrations sont **additives** (jamais de suppression de colonne dans la version qui cesse de
+l'utiliser) : une version précédente reste compatible avec la base, le retour arrière est donc sûr.
+
+## 4. Sauvegardes
+
+- Chaque nuit (`BACKUP_CRON`, heure de `TZ`) : base + fichiers envoyés, chiffrés (GPG AES-256) avec
+  `BACKUP_PASSPHRASE`, conservés `BACKUP_KEEP_DAYS` jours dans le volume `rsa_backups` du serveur et,
+  si `GCS_BACKUP_BUCKET` est renseigné, copiés sur Google Cloud Storage (fortement recommandé : une
+  sauvegarde uniquement sur le serveur disparaît avec lui). Durée de conservation sur le bucket : règle
+  de cycle de vie (ex. 35 jours).
+- Sauvegarde immédiate, sur le serveur :
+  `docker exec $(docker ps -q -f name=rsa_backup) /usr/local/bin/backup.sh`
+- Copies locales : `docker run --rm -v rsa_backups:/b alpine ls -lh /b`
+- **Sans `BACKUP_PASSPHRASE`, les sauvegardes sont illisibles** : la garder hors de GitHub aussi.
+
+## 5. Restaurer une sauvegarde (à tester avant la mise en production)
+
+Sur le serveur, en root :
+
+```bash
+# 1. Récupérer la sauvegarde (copie locale, ou : gcloud storage cp gs://<bucket>/production/<fichier> .)
+docker run --rm -v rsa_backups:/b -v "$PWD":/out alpine cp /b/<fichier>.dump.gpg /out/
+# 2. Déchiffrer (la phrase est demandée)
+gpg --decrypt --output restore.dump <fichier>.dump.gpg
+# 3. Arrêter l'application, restaurer, redémarrer
+docker service scale rsa_web=0 rsa_worker=0
+docker exec -i $(docker ps -q -f name=rsa_postgres) pg_restore --clean --if-exists --no-owner -U rsa -d rsa < restore.dump
+docker service scale rsa_web=1 rsa_worker=1
+rm restore.dump <fichier>.dump.gpg
+```
+
+Le critère d'acceptation §25 impose d'exécuter réellement cette procédure sur un environnement de
+staging avant la première mise en production, et d'en consigner le résultat.
+
+## 6. Environnement de staging (facultatif)
+
+La pile accepte un autre nom (`STACK_NAME=rsa-staging`) : bases, volumes et secrets séparés, sur le même
+serveur. Il suffit d'ajouter dans `.github/workflows/ci.yml` une copie du job `deploy` liée à un environnement
+GitHub `staging` (mêmes secrets avec d'autres valeurs : `APP_URL` du sous-domaine, `APP_PORT=3001`, PawaPay
+sandbox) et un second serveur virtuel Virtualmin dont les directives pointent vers `127.0.0.1:3001`.
