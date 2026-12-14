@@ -1,5 +1,7 @@
 /**
- * Données de DÉMONSTRATION, clairement fictives (marques « Exemple », SKU « DEMO- »).
+ * Données de DÉMONSTRATION, clairement fictives (marques « Exemple », SKU « DEMO- », noms « (démo) »).
+ * Référentiel (catalogue, véhicules, contenus, zones, atelier) puis activité (demo-activity.ts) : clients,
+ * commandes, achats, rendez-vous, devis, interventions, avis, promotions, personnel.
  * Refusé en production. Idempotent : relancer ne crée pas de doublon.
  * Usage : pnpm seed:demo
  */
@@ -19,6 +21,7 @@ import { uuidv7 } from '@/platform/ids';
 import { createLogger } from '@/platform/logger';
 import { systemActor } from '@/platform/rbac';
 import { stopProducer } from '@/platform/jobs';
+import { seedActivity } from './demo-activity';
 
 const log = createLogger({ service: 'seed' });
 const actor = systemActor('seed-demo');
@@ -103,6 +106,7 @@ async function main() {
   await seedContent();
   await seedDeliveryZones();
   await seedGarage();
+  await seedActivity(actor, log);
   log.info('Données de démonstration prêtes');
 }
 

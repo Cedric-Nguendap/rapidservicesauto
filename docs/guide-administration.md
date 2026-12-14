@@ -306,5 +306,21 @@ des bons (vide = sans expiration).
 
 ## 10. Données de démonstration
 
-`pnpm seed:demo` crée un catalogue fictif (marques « Exemple », SKU `DEMO-`). Il est refusé en production.
+`pnpm seed:demo` remplit toutes les rubriques avec des données fictives (marques « Exemple », SKU `DEMO-`,
+noms suivis de « (démo) », e-mails en `@exemple.test` qui ne peuvent joindre personne). Il est refusé en production
+et peut être relancé sans créer de doublon.
+
+| Rubrique | Contenu de démonstration |
+|---|---|
+| Catalogue | 8 rayons et sous-catégories, 12 produits (promotions, ruptures, article sur commande), 6 marques de pièces dont une masquée, référentiel Toyota, Hyundai, Nissan, Mitsubishi, Suzuki |
+| Clients | 5 clients (particuliers et une société) avec adresse et véhicule |
+| Commandes | ventes comptoir terminées, commande à traiter, prête au retrait, retirée, en livraison, livrée et encaissée, annulée |
+| Achats | 2 fournisseurs ; bons reçu en partie, envoyé, brouillon |
+| Atelier | prestations, horaires, postes, 2 rendez-vous, devis envoyé, devis accepté devenu intervention en réparation, véhicule en diagnostic |
+| Personnel | un livreur et un mécanicien (mot de passe : variable `SEED_DEMO_PASSWORD`, sinon « Mot de passe oublié ») |
+| Marketing | promotion −10 % filtration, codes `DEMO10` et `DEMOLIVRAISON`, bannière, avis publié et avis à modérer |
+| Contenus | conseils, page « Livraison et retours », FAQ, 2 zones de livraison |
+
+La livraison et les paiements hors ligne sont activés seulement s'ils n'ont jamais été réglés. Pour repartir
+d'une base propre avant la mise en production, utilisez une base neuve : ne lancez jamais ce script sur la base réelle.
 Le bandeau « Démonstration · données fictives » de la boutique s'affiche tant que `APP_ENV` n'est pas `production`.
