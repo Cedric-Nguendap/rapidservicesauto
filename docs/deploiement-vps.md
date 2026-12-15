@@ -25,36 +25,49 @@ en bonne santé, **Swarm revient seul à la précédente** et GitHub signale l'�
 
 ## 1. Ce qu'il faut (une seule fois, ~30 minutes)
 
-### 1.1 Sur le serveur
+### 1.1 Accès SSH de GitHub au serveur (root)
 
-Docker et Docker Swarm sont déjà en place. Connecté en root (ou sudo) :
+GitHub se connecte en **root** avec une clé dédiée, limitée à Docker : elle ne peut ni ouvrir de terminal,
+ni lancer d'autre commande que `docker system dial-stdio`.
+
+**a. Générer la clé — sur votre poste** (PowerShell, Git Bash, Linux ou macOS) :
 
 ```bash
-# Utilisateur dédié au déploiement, autorisé à piloter Docker et RIEN d'autre (pas de terminal).
-adduser --disabled-password --gecos "" deploy
-usermod -aG docker deploy
-install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+ssh-keygen -t ed25519 -N "" -C github-actions-rsa -f rsa-ci
 ```
 
-Sur **votre poste**, créer la clé de GitHub Actions et récupérer l'empreinte du serveur :
+Deux fichiers sont créés : `rsa-ci` (clé **privée**, pour GitHub) et `rsa-ci.pub` (clé **publique**, pour le
+serveur). `-N ""` : sans phrase de passe (obligatoire, GitHub ne peut pas la saisir).
+
+**b. Autoriser la clé — sur le serveur, connecté en root** (console Virtualmin › *Terminal*, ou SSH).
+Remplacer `<CONTENU DE rsa-ci.pub>` par la ligne complète du fichier (`ssh-ed25519 AAAA… github-actions-rsa`) :
 
 ```bash
-ssh-keygen -t ed25519 -N "" -C github-actions-rsa -f rsa-ci     # rsa-ci (privée) + rsa-ci.pub (publique)
-ssh-keyscan -p 22 <ip-du-vps> > known_hosts.txt                 # empreinte, pour GitHub
-```
-
-Retour sur le serveur (root), en collant le contenu de `rsa-ci.pub` à la place de `<CLÉ PUBLIQUE>` :
-
-```bash
-echo 'command="docker system dial-stdio",no-pty,no-port-forwarding,no-X11-forwarding,no-agent-forwarding <CLÉ PUBLIQUE>' \
-  > /home/deploy/.ssh/authorized_keys
-chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+mkdir -p /root/.ssh && chmod 700 /root/.ssh
+echo 'command="docker system dial-stdio",no-pty,no-port-forwarding,no-X11-forwarding,no-agent-forwarding <CONTENU DE rsa-ci.pub>' >> /root/.ssh/authorized_keys
+chmod 600 /root/.ssh/authorized_keys
+# Connexion root par clé autorisée ? (doit afficher yes, prohibit-password ou without-password)
+sshd -T | grep -i '^permitrootlogin'
 docker info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}'   # doit afficher : active true
 ```
 
-La clé ne peut que parler à Docker (`docker system dial-stdio`). Attention : piloter Docker équivaut à être
-administrateur du serveur ; la clé privée ne doit exister que dans GitHub (supprimer `rsa-ci` de votre poste
-une fois copiée). Si SSH n'écoute pas sur le port 22, l'indiquer partout ci-dessous.
+Si `permitrootlogin` affiche `no` : dans `/etc/ssh/sshd_config`, mettre `PermitRootLogin prohibit-password`
+(clé seulement, jamais de mot de passe root par SSH), puis `systemctl reload ssh` (ou `sshd`). Vérifier aussi
+qu'aucune ligne `AllowUsers` / `AllowGroups` n'exclut root.
+
+**c. Tester depuis votre poste** (avant de remplir GitHub) :
+
+```bash
+ssh -i rsa-ci root@<ip-du-vps> docker info --format '{{.Swarm.LocalNodeState}}'   # → active
+ssh-keyscan -p 22 <ip-du-vps> > known_hosts.txt                                      # empreinte pour GitHub
+```
+
+Le test doit afficher `active` sans demander de mot de passe ; sinon, revoir l'étape b. Ensuite, dans
+GitHub : `SSH_PRIVATE_KEY` = contenu **complet** de `rsa-ci` (lignes `-----BEGIN…` et `-----END…`
+comprises), `SSH_KNOWN_HOSTS` = contenu de `known_hosts.txt`. Puis **supprimer `rsa-ci` de votre poste** :
+une clé qui pilote Docker en root vaut un accès administrateur au serveur.
+
+Si SSH n'écoute pas sur le port 22, l'indiquer partout (`ssh -p`, `ssh-keyscan -p`, variable `SSH_PORT`).
 
 ### 1.2 Dans Virtualmin
 
@@ -90,7 +103,7 @@ sont transmis à chaque déploiement.
 | Type | Nom | Valeur |
 |---|---|---|
 | Secret | `SSH_HOST` | IP ou nom du VPS |
-| Secret | `SSH_USER` | `deploy` |
+| Secret | `SSH_USER` | facultatif : `root` par défaut |
 | Secret | `SSH_PRIVATE_KEY` | contenu complet de `rsa-ci` |
 | Secret | `SSH_KNOWN_HOSTS` | contenu de `known_hosts.txt` |
 | Secret | `PRODUCTION_ENV` | la configuration de production (modèle ci-dessous) |

@@ -168,16 +168,22 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
+          # Utilisateur SSH : root par défaut (secret SSH_USER pour en choisir un autre).
+          SSH_USER: ${{ secrets.SSH_USER || 'root' }}
           SSH_PORT: ${{ vars.SSH_PORT || '22' }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
-          for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+          for v in SSH_HOST SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
             [[ -n "${!v}" ]] || { echo "::error::Secret $v manquant (environnement production)"; exit 1; }
           done
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          # Clé illisible (collée incomplète, avec une phrase de passe…) : le dire clairement plutôt qu'un refus SSH.
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null \
+            || { echo "::error::SSH_PRIVATE_KEY invalide : coller TOUT le fichier de la clé privée, lignes BEGIN et END comprises, sans phrase de passe"; exit 1; }
+          echo "Clé utilisée (à retrouver dans authorized_keys du serveur) : $(ssh-keygen -l -f ~/.ssh/deploy_key)"
+          echo "Connexion : $SSH_USER@$SSH_HOST:$SSH_PORT"
           # Empreinte épinglée : jamais de confiance aveugle à la première connexion.
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<EOF

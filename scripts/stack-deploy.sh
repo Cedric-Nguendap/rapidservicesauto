@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Déploie la pile Docker Swarm sur le VPS, À DISTANCE : exécuté par GitHub Actions (ou depuis un poste),
-# jamais sur le serveur. Le Docker du serveur est piloté par SSH (DOCKER_HOST=ssh://deploy@vps).
+# jamais sur le serveur. Le Docker du serveur est piloté par SSH (DOCKER_HOST=ssh://root@vps).
 #
-#   DOCKER_HOST=ssh://deploy@vps RSA_ENV_FILE=production.env BACKUP_PASSPHRASE=… \
+#   DOCKER_HOST=ssh://root@vps RSA_ENV_FILE=production.env BACKUP_PASSPHRASE=… \
 #     ./scripts/stack-deploy.sh docker.io/compte/rapide-services-auto 1.2.0
 #
 # Variables :
@@ -19,7 +19,7 @@ fail() { printf '\n\033[1;31m✖ %s\033[0m\n' "$*" >&2; exit 1; }
 
 IMAGE="${1:-}"; VERSION="${2:-}"
 [[ -n "$IMAGE" && "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ ]] || fail "Usage : stack-deploy.sh <docker.io/compte/depot> <version>"
-[[ -n "${DOCKER_HOST:-}" ]] || fail "DOCKER_HOST manquant (ex. ssh://deploy@vps)."
+[[ -n "${DOCKER_HOST:-}" ]] || fail "DOCKER_HOST manquant (ex. ssh://root@vps)."
 [[ -f "${RSA_ENV_FILE:-}" ]] || fail "RSA_ENV_FILE : fichier de configuration introuvable."
 BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-}"
 [[ ${#BACKUP_PASSPHRASE} -ge 32 ]] || fail "BACKUP_PASSPHRASE manquante ou trop courte (32 caractères minimum)."
@@ -56,7 +56,11 @@ export BACKUP_PASSPHRASE_FILE="$work/backup-passphrase" BACKUP_PASSPHRASE_VERSIO
 export GCS_BACKUP_FILE="$work/gcs-backup.json" GCS_BACKUP_VERSION="$(digest "$work/gcs-backup.json")"
 
 say "Serveur Docker ${DOCKER_HOST#ssh://}"
-swarm="$(docker info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}')" || fail "Docker du serveur injoignable par SSH."
+swarm="$(docker info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}')" || fail "Docker du serveur injoignable par SSH.
+  « Permission denied » : la clé publique n'est pas dans ~/.ssh/authorized_keys de l'utilisateur SSH
+  (root par défaut), ou les droits sont trop ouverts (chmod 700 ~/.ssh ; chmod 600 ~/.ssh/authorized_keys).
+  « Host key verification failed » : SSH_KNOWN_HOSTS ne correspond pas au serveur (refaire ssh-keyscan).
+  Voir docs/deploiement-vps.md, §1.1."
 [[ "$swarm" == "active true" ]] || fail "Le serveur n'est pas un manager Docker Swarm actif (docker swarm init)."
 
 say "Déploiement de ${APP_IMAGE} (pile ${STACK_NAME})"
