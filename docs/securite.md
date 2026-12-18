@@ -19,9 +19,9 @@ un envoi de fichier ou un prestataire externe.
 Connexion (8 essais / 15 min par identifiant, 30 par IP), réinitialisation de mot de passe, codes de
 vérification, commande (20 / h / IP), paiement (15 / h), suivi (10 / h), demandes de pièce et contact
 (5 / h), coupons, alertes de retour en stock, désabonnement.
-L'IP vient de `X-Real-IP`, **réécrit par Apache** (`RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"`,
-`docker/apache/virtualmin-directives.conf`) : un client ne peut pas la falsifier en production. Cette ligne est obligatoire. Comme Docker Swarm
-publie le port de l'application en contournant le pare-feu, Apache ajoute aussi un en-tête secret
+L'IP vient de `X-Real-IP`, **réécrit par le reverse proxy** (`proxy_set_header X-Real-IP $remote_addr`,
+`docker/proxy/nginx-proxy-manager.conf`) : un client ne peut pas la falsifier en production. Cette ligne est obligatoire. Comme Docker Swarm
+publie le port de l'application en contournant le pare-feu, le proxy ajoute aussi un en-tête secret
 (`X-RSA-Proxy`, `PROXY_SHARED_SECRET`) : toute requête directe au port 3000 est refusée (`src/proxy.ts`).
 
 ## Paiements
@@ -41,7 +41,7 @@ et un montant différent de celui demandé bloque le paiement (`AMOUNT_MISMATCH`
 
 CSP (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`),
 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, sans `X-Powered-By`
-(`next.config.ts`). HSTS est posé par Apache (`docker/apache/virtualmin-directives.conf`).
+(`next.config.ts`). HSTS est posé par le reverse proxy (option *HSTS* de Nginx Proxy Manager).
 
 **Risque accepté** : `script-src 'unsafe-inline'`. Les nonces imposeraient un rendu dynamique de toutes
 les pages publiques. Compensé par le nettoyage systématique du HTML stocké.
@@ -59,7 +59,7 @@ les pages publiques. Compensé par le nettoyage systématique du HTML stocké.
 - **Worker de production** : `dist/worker.js` plantait au démarrage (sharp intégré au bundle).
   Les modules natifs sont désormais externes (`tsup.config.ts`) ; démarrage vérifié.
 - **Taille des envois** : le proxy limitait les requêtes à 5 Mo alors que les photos (10 Mo) passent par
-  les Server Actions ; limite portée à 30 Mo (`LimitRequestBody` côté Apache), alignée sur `serverActions.bodySizeLimit`.
+  les Server Actions ; limite portée à 30 Mo (`client_max_body_size` côté proxy), alignée sur `serverActions.bodySizeLimit`.
 
 ## Reste à faire avant la mise en production
 

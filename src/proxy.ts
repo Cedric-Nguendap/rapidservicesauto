@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * Refuse toute requête qui n'est pas passée par Apache. Sous Docker Swarm, le port publié de l'application
+ * Refuse toute requête qui n'est pas passée par le reverse proxy. Sous Docker Swarm, le port publié de l'application
  * est joignable depuis Internet (le pare-feu de l'hôte est contourné) : sans ce contrôle, on pourrait
  * contourner HTTPS et choisir son adresse IP (en-tête X-Real-IP), donc les limitations de tentatives.
- * Apache ajoute l'en-tête `X-RSA-Proxy` (docker/apache/virtualmin-directives.conf).
+ * Le proxy (Nginx Proxy Manager) ajoute l'en-tête `X-RSA-Proxy` (docker/proxy/nginx-proxy-manager.conf).
  * Sans PROXY_SHARED_SECRET (développement, tests), rien n'est contrôlé.
  */
 export function proxy(request: NextRequest) {

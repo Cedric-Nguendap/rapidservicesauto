@@ -221,7 +221,7 @@ jobs:
           url="$(sed -n -E 's/^APP_URL="?([^"]*)"?$/\1/p' "$RUNNER_TEMP/production.env" | tail -n 1)"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           rm -f "$RUNNER_TEMP/production.env"
-      - name: Vérification depuis Internet (Apache → application)
+      - name: Vérification depuis Internet (proxy → application)
         if: steps.gate.outputs.enabled == 'true'
         env:
           URL: ${{ steps.deploy.outputs.url }}
@@ -230,4 +230,4 @@ jobs:
             if curl -fsS --max-time 10 "$URL/api/health"; then echo; exit 0; fi
             sleep 5
           done
-          echo "::error::$URL/api/health ne répond pas : vérifier Virtualmin (directives Apache, certificat) et le DNS"; exit 1
+          echo "::error::$URL/api/health ne répond pas : vérifier le Proxy Host de Nginx Proxy Manager (onglet Advanced, certificat) et le DNS"; exit 1

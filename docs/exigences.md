@@ -17,7 +17,7 @@ Références : § du cahier des charges, lot du plan de développement (architec
 | SOC-08 | Journaux structurés, données sensibles masquées | §22 | testé | `platform/logger/logger.test.ts` |
 | SOC-09 | En-têtes de sécurité (CSP, nosniff, frame-ancestors, HSTS) | §21 | testé | `tests/e2e/public.spec.ts`, `docs/securite.md` (risque accepté : `unsafe-inline`) |
 | SOC-10 | Conteneurisation : image unique, utilisateur non root | V1 | en cours | `docker/Dockerfile` |
-| SOC-11 | Déploiement VPS derrière Apache (HTTPS), base non exposée, sauvegardes chiffrées | V1, §21 | en cours | `docker-stack.yml`, `.github/workflows/ci.yml`, `docs/deploiement-vps.md` |
+| SOC-11 | Déploiement VPS derrière Nginx Proxy Manager (HTTPS), base non exposée, sauvegardes chiffrées | V1, §21 | en cours | `docker-stack.yml`, `.github/workflows/ci.yml`, `docs/deploiement-vps.md` |
 | SOC-12 | Procédure de restauration testée | §25 | à faire | À exécuter sur staging avant production |
 | SOC-13 | Environnements séparés dev / staging / production | §21 | en cours | `.env.example`, guide de déploiement |
 | SOC-14 | Intégration continue : lint, types, tests, image | §1 | en cours | `.github/workflows/ci.yml` (à vérifier au premier push) |

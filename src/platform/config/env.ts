@@ -33,7 +33,7 @@ export const envSchema = z
     /** Secret applicatif (sessions, liens signés, codes de retrait). 32 caractères minimum. */
     APP_SECRET: z.string().min(32),
     /**
-     * Secret partagé avec Apache (en-tête X-RSA-Proxy) : toute requête qui n'est pas passée par Apache est
+     * Secret partagé avec le reverse proxy (en-tête X-RSA-Proxy) : toute requête qui n'est pas passée par lui est
      * refusée (src/proxy.ts). Indispensable sous Docker Swarm, où le port publié est joignable depuis Internet.
      */
     PROXY_SHARED_SECRET: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),

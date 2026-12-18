@@ -1,11 +1,11 @@
-# Guide de déploiement — VPS Linux (Virtualmin + Docker Swarm)
+# Guide de déploiement — VPS Linux (Docker Swarm + Nginx Proxy Manager)
 
 **Principe : on ne lance rien sur le serveur.** Chaque `git push` sur `main` fait tout depuis GitHub :
 tests → images sur Docker Hub → déploiement sur le Docker Swarm du VPS (piloté par SSH) → vérification
-depuis Internet. Virtualmin garde la main sur le domaine, le certificat HTTPS et Apache.
+depuis Internet. Nginx Proxy Manager (NPM) garde la main sur le domaine et le certificat HTTPS.
 
 ```
-Navigateur ──HTTPS──▶ Apache (Virtualmin) ──http://127.0.0.1:3000──▶ Swarm : web ─┬─ postgres (réseau interne)
+Navigateur ──HTTPS──▶ Nginx Proxy Manager ──http://<serveur>:3000──▶ Swarm : web ─┬─ postgres (réseau interne)
                                                                        worker ──────┤
                                                                        backup ──────┘
 GitHub Actions ──SSH (docker)──▶ docker stack deploy        Docker Hub ──▶ images
@@ -39,7 +39,7 @@ ssh-keygen -t ed25519 -N "" -C github-actions-rsa -f rsa-ci
 Deux fichiers sont créés : `rsa-ci` (clé **privée**, pour GitHub) et `rsa-ci.pub` (clé **publique**, pour le
 serveur). `-N ""` : sans phrase de passe (obligatoire, GitHub ne peut pas la saisir).
 
-**b. Autoriser la clé — sur le serveur, connecté en root** (console Virtualmin › *Terminal*, ou SSH).
+**b. Autoriser la clé — sur le serveur, connecté en root** (SSH ou console de l'hébergeur).
 Remplacer `<CONTENU DE rsa-ci.pub>` par la ligne complète du fichier (`ssh-ed25519 AAAA… github-actions-rsa`) :
 
 ```bash
@@ -69,18 +69,35 @@ une clé qui pilote Docker en root vaut un accès administrateur au serveur.
 
 Si SSH n'écoute pas sur le port 22, l'indiquer partout (`ssh -p`, `ssh-keyscan -p`, variable `SSH_PORT`).
 
-### 1.2 Dans Virtualmin
+### 1.2 Dans Nginx Proxy Manager
 
-1. Créer le serveur virtuel du domaine (ex. `www.exemple.ga`) s'il n'existe pas, puis **SSL Certificate ›
-   Let's Encrypt** pour obtenir le certificat, et activer la **redirection HTTP → HTTPS**
-   (Web Configuration › Website Options › *Redirect all requests to SSL site* : Yes).
-2. **Web Configuration › Configure Website for SSL › Edit Directives** : coller à la fin, avant
-   `</VirtualHost>`, le contenu de [`docker/apache/virtualmin-directives.conf`](../docker/apache/virtualmin-directives.conf),
-   en remplaçant `REMPLACER_PAR_PROXY_SHARED_SECRET` par la valeur choisie au §1.4. Enregistrer.
-3. Modules Apache (s'ils ne sont pas déjà actifs) : `a2enmod proxy proxy_http headers && systemctl reload apache2`.
+Le proxy fait plus que relayer : il chiffre (HTTPS), transmet le domaine d'origine (sans quoi les
+formulaires échouent) et l'IP réelle du client (limitation des tentatives de connexion), ajoute un en-tête
+secret qui prouve que la requête passe par lui, et laisse passer sans tampon les alertes en direct du
+back-office. Tout cela est dans [`docker/proxy/nginx-proxy-manager.conf`](../docker/proxy/nginx-proxy-manager.conf).
+
+**Hosts › Proxy Hosts › Add Proxy Host** :
+
+| Onglet | Réglage |
+|---|---|
+| Details | *Domain Names* : votre domaine · *Scheme* : `http` · *Forward Hostname/IP* : adresse du serveur (voir ci-dessous) · *Forward Port* : `3000` · cocher *Block Common Exploits* |
+| SSL | *Request a new SSL Certificate* · cocher *Force SSL*, *HTTP/2 Support*, *HSTS Enabled* |
+| Advanced | coller **tout** le fichier [`docker/proxy/nginx-proxy-manager.conf`](../docker/proxy/nginx-proxy-manager.conf) en remplaçant `ADRESSE_DU_SERVEUR` et `SECRET_DU_PROXY` |
+
+- `ADRESSE_DU_SERVEUR` : si NPM tourne dans Docker sur le même serveur (cas habituel), l'**IP du serveur**
+  (privée ou publique) — **pas** `127.0.0.1`, qui désignerait le conteneur NPM lui-même. Si NPM est installé
+  directement sur le serveur : `127.0.0.1`.
+- `SECRET_DU_PROXY` : exactement la valeur de `PROXY_SHARED_SECRET` (§1.4).
+
+Le bloc *Advanced* doit être collé même si l'onglet *Details* est rempli : c'est lui qui ajoute les en-têtes
+(avec nginx, un en-tête déclaré hors du bloc `location` n'y est pas transmis). Sans lui, le site répond
+**« Accès direct refusé. »**.
+
+Vérification sur le serveur (doit commencer par `<!DOCTYPE html>`) :
+`curl -s -H "X-RSA-Proxy: <PROXY_SHARED_SECRET>" http://127.0.0.1:3000/ | head -c 200`
 
 Le port 3000 ne doit pas être ouvert dans le pare-feu ; même s'il l'était (Docker publie les ports en
-contournant le pare-feu), l'application refuse toute requête qui ne porte pas l'en-tête secret d'Apache.
+contournant le pare-feu), l'application refuse toute requête qui ne porte pas l'en-tête secret du proxy.
 
 ### 1.3 Docker Hub
 
@@ -118,7 +135,7 @@ Modèle de `PRODUCTION_ENV` (chaque valeur se génère avec la commande indiqué
 APP_ENV=production
 APP_URL=https://www.exemple.ga
 APP_SECRET=                 # openssl rand -base64 48   (ne plus jamais le changer ensuite)
-PROXY_SHARED_SECRET=        # openssl rand -hex 32      (le même que dans Virtualmin)
+PROXY_SHARED_SECRET=        # openssl rand -hex 32      (le même que dans NPM)
 STAFF_MFA_REQUIRED=true
 LOG_LEVEL=info
 APP_PORT=3000
@@ -203,4 +220,4 @@ staging avant la première mise en production, et d'en consigner le résultat.
 La pile accepte un autre nom (`STACK_NAME=rsa-staging`) : bases, volumes et secrets séparés, sur le même
 serveur. Il suffit d'ajouter dans `.github/workflows/ci.yml` une copie du job `deploy` liée à un environnement
 GitHub `staging` (mêmes secrets avec d'autres valeurs : `APP_URL` du sous-domaine, `APP_PORT=3001`, PawaPay
-sandbox) et un second serveur virtuel Virtualmin dont les directives pointent vers `127.0.0.1:3001`.
+sandbox) et un second Proxy Host NPM pointant vers le port `3001`.

@@ -13,7 +13,7 @@ Plateforme e-commerce de pièces automobiles et outil de gestion du garage.
 
 Next.js 16 (App Router) · TypeScript strict · PostgreSQL 16 · Drizzle ORM · pg-boss (tâches de fond) ·
 Zod · Tailwind CSS v4 · Google Cloud Storage (images) · PawaPay · Twilio · SMTP ·
-Docker Swarm sur VPS Linux derrière Apache/Virtualmin (web, worker, PostgreSQL, sauvegardes). Chaque `git push` sur `main` teste, publie les images sur Docker Hub et déploie (GitHub Actions, rien à lancer sur le serveur).
+Docker Swarm sur VPS Linux derrière Nginx Proxy Manager (web, worker, PostgreSQL, sauvegardes). Chaque `git push` sur `main` teste, publie les images sur Docker Hub et déploie (GitHub Actions, rien à lancer sur le serveur).
 
 ## Démarrer en local
 
@@ -62,7 +62,7 @@ src/
   platform/       Socle : config, base, audit, paramètres, tâches, argent, erreurs, journaux
   worker/         Point d'entrée du worker et traitements des tâches
 drizzle/          Migrations SQL versionnées
-docker/           Dockerfile, hôte virtuel Apache, conteneur de sauvegarde
+docker/           Dockerfile, configuration du reverse proxy, conteneur de sauvegarde
 tests/            Préparation des tests d'intégration, parcours E2E (tests/e2e)
 ```
 

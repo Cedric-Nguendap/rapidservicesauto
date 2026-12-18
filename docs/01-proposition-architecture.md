@@ -151,7 +151,7 @@ Chaque point indique **la phase qu'il bloque** et, quand c'est possible, **ma re
 flowchart LR
   B[Navigateur / mobile]
 
-  APACHE[Apache de l'hôte<br/>HTTPS, domaine, relais<br/>vers 127.0.0.1:3000]
+  APACHE[Nginx Proxy Manager<br/>HTTPS, domaine, relais<br/>vers le port 3000]
 
   subgraph VPS["VPS dédié — Docker Compose"]
     WEB[web : Next.js standalone<br/>pages, Server Actions, webhooks]
@@ -191,8 +191,8 @@ flowchart LR
 
 | Service | Rôle | Exposé |
 |---|---|---|
-| Apache (hôte, Virtualmin) | Déjà en place : domaine, certificat Let's Encrypt, HSTS, relais avec en-tête secret (`docker/apache/virtualmin-directives.conf`) | 80 / 443 |
-| `web` | Migrations (verrou en base) puis `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health/live` | Port 3000 de l'hôte ; refuse toute requête sans l'en-tête d'Apache |
+| Nginx Proxy Manager | Déjà en place : domaine, certificat Let's Encrypt, HSTS, relais avec en-tête secret (`docker/proxy/nginx-proxy-manager.conf`) | 80 / 443 |
+| `web` | Migrations (verrou en base) puis `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health/live` | Port 3000 de l'hôte ; refuse toute requête sans l'en-tête secret du proxy |
 | `worker` | Même image, commande `node worker.js` : jobs pg-boss et tâches planifiées | Non |
 | `postgres` | PostgreSQL 16, volume nommé, réseau overlay interne | **Non** (jamais exposé sur Internet) |
 | `backup` | `pg_dump` quotidien chiffré, copies locales avec rotation et, si configuré, bucket GCS | Non |
@@ -1071,7 +1071,7 @@ rapide-services-auto/
 │  └─ integration/                # Testcontainers : paiement, stock, webhooks
 ├─ docker/
 │  ├─ Dockerfile                  # multi-étapes : build Next.js standalone + worker, image finale node:alpine non-root
-│  ├─ apache/virtualmin-directives.conf # directives Apache à coller dans Virtualmin (relais, IP réelle, en-tête secret)
+│  ├─ proxy/nginx-proxy-manager.conf # bloc « Advanced » du Proxy Host NPM (relais, IP réelle, en-tête secret)
 │  └─ backup.sh                   # pg_dump chiffré → bucket GCS de sauvegarde
 ├─ docker-compose.yml             # dev local : postgres, fake-gcs-server, mailpit
 ├─ docker-stack.yml               # pile Swarm de production : web, worker, postgres, backup
@@ -1279,7 +1279,7 @@ Merci de répondre par **OK** ou par votre alternative pour chaque ligne.
 
 | # | Décision | Ma recommandation |
 |---|---|---|
-| D1 | Hébergement | ✅ **v0.3 : VPS dédié, Docker Compose (Next.js, worker, PostgreSQL) derrière Apache**, GCS pour les images et les sauvegardes |
+| D1 | Hébergement | ✅ **v0.3 : VPS dédié, Docker Compose (Next.js, worker, PostgreSQL) derrière Apache** (v0.4 : Docker Swarm derrière Nginx Proxy Manager), GCS pour les images et les sauvegardes |
 | D2 | Région | Pays du VPS à choisir après avis juridique sur le transfert des données |
 | D3 | ORM | Drizzle |
 | D4 | Authentification | Better Auth, MFA obligatoire pour le personnel |

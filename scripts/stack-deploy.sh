@@ -38,9 +38,9 @@ done < "$RSA_ENV_FILE"
 
 # Contrôles avant de toucher au serveur : mieux vaut un refus clair qu'une application qui ne démarre pas.
 APP_SECRET="${APP_SECRET:-}"; PROXY_SHARED_SECRET="${PROXY_SHARED_SECRET:-}"
-[[ "${APP_URL:-}" == https://* ]] || fail "APP_URL doit être l'adresse publique en https (celle de Virtualmin)."
+[[ "${APP_URL:-}" == https://* ]] || fail "APP_URL doit être l'adresse publique en https (celle du Proxy Host)."
 [[ ${#APP_SECRET} -ge 32 ]] || fail "APP_SECRET : 32 caractères minimum."
-[[ ${#PROXY_SHARED_SECRET} -ge 32 ]] || fail "PROXY_SHARED_SECRET : 32 caractères minimum (le même que dans Apache)."
+[[ ${#PROXY_SHARED_SECRET} -ge 32 ]] || fail "PROXY_SHARED_SECRET : 32 caractères minimum (le même que dans Nginx Proxy Manager)."
 [[ "${POSTGRES_PASSWORD:-}" =~ ^[A-Za-z0-9]{24,}$ ]] || fail "POSTGRES_PASSWORD : 24 lettres ou chiffres minimum."
 [[ -n "${POSTGRES_USER:-}" && -n "${POSTGRES_DB:-}" ]] || fail "POSTGRES_USER et POSTGRES_DB sont obligatoires."
 export APP_IMAGE="${IMAGE}:${VERSION}" BACKUP_IMAGE="${IMAGE}:backup-${VERSION}"

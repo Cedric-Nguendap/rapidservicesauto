@@ -2,8 +2,8 @@
 # Rien n'est installé à la main sur le serveur : la CI se connecte au Docker du VPS par SSH et lance
 #   docker stack deploy --with-registry-auth -c docker-stack.yml rsa
 #
-# Apache (géré par Virtualmin) termine HTTPS et relaie vers le port APP_PORT de l'hôte
-# (docker/apache/virtualmin-directives.conf). Les requêtes qui ne viennent pas d'Apache sont refusées par
+# Le reverse proxy (Nginx Proxy Manager) termine HTTPS et relaie vers le port APP_PORT de l'hôte
+# (docker/proxy/nginx-proxy-manager.conf). Les requêtes qui ne viennent pas du proxy sont refusées par
 # l'application (en-tête secret X-RSA-Proxy). PostgreSQL n'est joignable que sur le réseau interne.
 #
 # Variables : contenu du secret GitHub PRODUCTION_ENV (voir .env.example), lu par la CI.

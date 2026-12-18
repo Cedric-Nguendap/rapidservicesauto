@@ -5,14 +5,14 @@ import { config, proxy } from './proxy';
 const SECRET = 'a'.repeat(40);
 const call = (headers: Record<string, string> = {}) => proxy(new NextRequest('http://127.0.0.1:3000/boutique', { headers }));
 
-describe('accès réservé à Apache', () => {
+describe('accès réservé au reverse proxy', () => {
   afterEach(() => { delete process.env.PROXY_SHARED_SECRET; });
 
   it('laisse tout passer sans secret configuré (développement)', () => {
     expect(call().status).toBe(200);
   });
 
-  it('refuse un accès direct et un mauvais secret, accepte Apache', () => {
+  it('refuse un accès direct et un mauvais secret, accepte le proxy', () => {
     process.env.PROXY_SHARED_SECRET = SECRET;
     expect(call().status).toBe(403);
     expect(call({ 'x-rsa-proxy': 'b'.repeat(40) }).status).toBe(403);
