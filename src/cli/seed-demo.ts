@@ -2,8 +2,11 @@
  * Données de DÉMONSTRATION, clairement fictives (marques « Exemple », SKU « DEMO- », noms « (démo) »).
  * Référentiel (catalogue, véhicules, contenus, zones, atelier) puis activité (demo-activity.ts) : clients,
  * commandes, achats, rendez-vous, devis, interventions, avis, promotions, personnel.
- * Refusé en production. Idempotent : relancer ne crée pas de doublon.
- * Usage : pnpm seed:demo
+ * Idempotent : relancer ne crée pas de doublon.
+ * Usage : pnpm seed:demo [--referentiel]
+ * Dans l'image Docker : node dist/seed-demo.js [--referentiel] [--force]
+ *   --referentiel  référentiel seul : ni clients, ni commandes, ni achats, ni devis, ni personnel fictifs.
+ *   --force        obligatoire en production (APP_ENV=production) : confirme l'ajout de données fictives.
  */
 import { eq } from 'drizzle-orm';
 import { saveCategory, getCategoryTree, saveProduct, type ProductInput } from '@/modules/catalog';
@@ -63,8 +66,13 @@ const PRODUCTS: { name: string; cat: string; sku: string; price: number; sale?: 
   { name: 'Tapis de sol caoutchouc (jeu de 4)', cat: 'Accessoires', sku: 'DEMO-AC-0004', price: 19_000, stock: 5, threshold: 2, universal: true },
 ];
 
+const args = new Set(process.argv.slice(2));
+const referenceOnly = args.has('--referentiel');
+
 async function main() {
-  if (getEnv().APP_ENV === 'production') throw new Error('Données de démonstration interdites en production');
+  if (getEnv().APP_ENV === 'production' && !args.has('--force')) {
+    throw new Error('En production, ajoutez --force pour confirmer l’ajout de données fictives (et --referentiel pour ne charger que le référentiel)');
+  }
   await ensureDefaultRoles();
 
   const existing = new Set((await getCategoryTree({ includeInactive: true })).flatMap((c) => [c.name, ...c.children.map((x) => x.name)]));
@@ -106,6 +114,10 @@ async function main() {
   await seedContent();
   await seedDeliveryZones();
   await seedGarage();
+  if (referenceOnly) {
+    log.info('Référentiel de démonstration prêt (activité fictive non chargée)');
+    return;
+  }
   await seedActivity(actor, log);
   log.info('Données de démonstration prêtes');
 }

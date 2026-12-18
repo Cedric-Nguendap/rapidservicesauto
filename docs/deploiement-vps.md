@@ -168,6 +168,19 @@ Recommandé : limiter l'environnement `production` aux branches `main` et étiqu
    `PRODUCTION_ENV` (le compte existe ; relancer est sans effet sur un mot de passe existant).
 5. Suite de la configuration dans le back-office : [guide d'administration](guide-administration.md).
 
+**Données de démonstration (facultatif).** La production démarre vide : catégories, marques et modèles de
+véhicules, produits, prestations et zones de livraison sont saisis dans le back-office. Pour partir d'un
+exemple (données **fictives**, marquées « démo » / `DEMO-`, à remplacer ou supprimer ensuite), sur le serveur :
+
+```bash
+# Référentiel seul : catégories, véhicules, produits et stock, contenus, FAQ, zones, atelier, horaires
+docker exec -it $(docker ps -q -f name=rsa_web | head -1) node dist/seed-demo.js --force --referentiel
+# Tout, y compris clients, commandes, achats, devis et personnel fictifs (à éviter en production réelle)
+docker exec -it $(docker ps -q -f name=rsa_web | head -1) node dist/seed-demo.js --force
+```
+
+Relancer ne crée pas de doublon.
+
 ## 3. Au quotidien
 
 | Je veux… | Je fais… |
