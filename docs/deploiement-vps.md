@@ -5,7 +5,7 @@ tests → images sur Docker Hub → déploiement sur le Docker Swarm du VPS (pil
 depuis Internet. Nginx Proxy Manager (NPM) garde la main sur le domaine et le certificat HTTPS.
 
 ```
-Navigateur ──HTTPS──▶ Nginx Proxy Manager ──http://<serveur>:3000──▶ Swarm : web ─┬─ postgres (réseau interne)
+Navigateur ──HTTPS──▶ Nginx Proxy Manager ──http://<serveur>:4210──▶ Swarm : web ─┬─ postgres (réseau interne)
                                                                        worker ──────┤
                                                                        backup ──────┘
 GitHub Actions ──SSH (docker)──▶ docker stack deploy        Docker Hub ──▶ images
@@ -13,7 +13,7 @@ GitHub Actions ──SSH (docker)──▶ docker stack deploy        Docker Hub
 
 | Service Swarm | Rôle |
 |---|---|
-| `rsa_web` | Application ; applique les migrations à chaque démarrage, puis sert le site sur le port 3000 |
+| `rsa_web` | Application ; applique les migrations à chaque démarrage, puis sert le site sur le port 4210 de l'hôte |
 | `rsa_worker` | Tâches de fond (notifications, expirations, vérifications de paiement) |
 | `rsa_postgres` | Base PostgreSQL 16, jamais exposée |
 | `rsa_backup` | Sauvegarde chiffrée quotidienne (copies sur le serveur + Google Cloud facultatif) |
@@ -80,7 +80,7 @@ back-office. Tout cela est dans [`docker/proxy/nginx-proxy-manager.conf`](../doc
 
 | Onglet | Réglage |
 |---|---|
-| Details | *Domain Names* : votre domaine · *Scheme* : `http` · *Forward Hostname/IP* : adresse du serveur (voir ci-dessous) · *Forward Port* : `3000` · cocher *Block Common Exploits* |
+| Details | *Domain Names* : votre domaine · *Scheme* : `http` · *Forward Hostname/IP* : adresse du serveur (voir ci-dessous) · *Forward Port* : `4210` · cocher *Block Common Exploits* |
 | SSL | *Request a new SSL Certificate* · cocher *Force SSL*, *HTTP/2 Support*, *HSTS Enabled* |
 | Advanced | coller **tout** le fichier [`docker/proxy/nginx-proxy-manager.conf`](../docker/proxy/nginx-proxy-manager.conf) en remplaçant `ADRESSE_DU_SERVEUR` et `SECRET_DU_PROXY` |
 
@@ -94,9 +94,9 @@ Le bloc *Advanced* doit être collé même si l'onglet *Details* est rempli : c'
 **« Accès direct refusé. »**.
 
 Vérification sur le serveur (doit commencer par `<!DOCTYPE html>`) :
-`curl -s -H "X-RSA-Proxy: <PROXY_SHARED_SECRET>" http://127.0.0.1:3000/ | head -c 200`
+`curl -s -H "X-RSA-Proxy: <PROXY_SHARED_SECRET>" http://127.0.0.1:4210/ | head -c 200`
 
-Le port 3000 ne doit pas être ouvert dans le pare-feu ; même s'il l'était (Docker publie les ports en
+Le port 4210 ne doit pas être ouvert dans le pare-feu ; même s'il l'était (Docker publie les ports en
 contournant le pare-feu), l'application refuse toute requête qui ne porte pas l'en-tête secret du proxy.
 
 ### 1.3 Docker Hub
@@ -138,7 +138,7 @@ APP_SECRET=                 # openssl rand -base64 48   (ne plus jamais le chang
 PROXY_SHARED_SECRET=        # openssl rand -hex 32      (le même que dans NPM)
 STAFF_MFA_REQUIRED=true
 LOG_LEVEL=info
-APP_PORT=3000
+APP_PORT=4210
 POSTGRES_USER=rsa
 POSTGRES_PASSWORD=          # openssl rand -hex 24
 POSTGRES_DB=rsa
@@ -219,5 +219,5 @@ staging avant la première mise en production, et d'en consigner le résultat.
 
 La pile accepte un autre nom (`STACK_NAME=rsa-staging`) : bases, volumes et secrets séparés, sur le même
 serveur. Il suffit d'ajouter dans `.github/workflows/ci.yml` une copie du job `deploy` liée à un environnement
-GitHub `staging` (mêmes secrets avec d'autres valeurs : `APP_URL` du sous-domaine, `APP_PORT=3001`, PawaPay
+GitHub `staging` (mêmes secrets avec d'autres valeurs : `APP_URL` du sous-domaine, `APP_PORT=4211`, PawaPay
 sandbox) et un second Proxy Host NPM pointant vers le port `3001`.

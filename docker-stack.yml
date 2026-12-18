@@ -42,7 +42,7 @@ services:
       - app-data:/app/data
     ports:
       - target: 3000
-        published: ${APP_PORT:-3000}
+        published: ${APP_PORT:-4210}
         protocol: tcp
         mode: ingress
     networks: [internal]

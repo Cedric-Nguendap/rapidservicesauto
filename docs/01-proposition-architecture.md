@@ -151,7 +151,7 @@ Chaque point indique **la phase qu'il bloque** et, quand c'est possible, **ma re
 flowchart LR
   B[Navigateur / mobile]
 
-  APACHE[Nginx Proxy Manager<br/>HTTPS, domaine, relais<br/>vers le port 3000]
+  APACHE[Nginx Proxy Manager<br/>HTTPS, domaine, relais<br/>vers le port 4210]
 
   subgraph VPS["VPS dédié — Docker Compose"]
     WEB[web : Next.js standalone<br/>pages, Server Actions, webhooks]
@@ -192,7 +192,7 @@ flowchart LR
 | Service | Rôle | Exposé |
 |---|---|---|
 | Nginx Proxy Manager | Déjà en place : domaine, certificat Let's Encrypt, HSTS, relais avec en-tête secret (`docker/proxy/nginx-proxy-manager.conf`) | 80 / 443 |
-| `web` | Migrations (verrou en base) puis `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health/live` | Port 3000 de l'hôte ; refuse toute requête sans l'en-tête secret du proxy |
+| `web` | Migrations (verrou en base) puis `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health/live` | Port 4210 de l'hôte (3000 dans le conteneur) ; refuse toute requête sans l'en-tête secret du proxy |
 | `worker` | Même image, commande `node worker.js` : jobs pg-boss et tâches planifiées | Non |
 | `postgres` | PostgreSQL 16, volume nommé, réseau overlay interne | **Non** (jamais exposé sur Internet) |
 | `backup` | `pg_dump` quotidien chiffré, copies locales avec rotation et, si configuré, bucket GCS | Non |

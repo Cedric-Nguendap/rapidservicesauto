@@ -22,7 +22,7 @@ vérification, commande (20 / h / IP), paiement (15 / h), suivi (10 / h), demand
 L'IP vient de `X-Real-IP`, **réécrit par le reverse proxy** (`proxy_set_header X-Real-IP $remote_addr`,
 `docker/proxy/nginx-proxy-manager.conf`) : un client ne peut pas la falsifier en production. Cette ligne est obligatoire. Comme Docker Swarm
 publie le port de l'application en contournant le pare-feu, le proxy ajoute aussi un en-tête secret
-(`X-RSA-Proxy`, `PROXY_SHARED_SECRET`) : toute requête directe au port 3000 est refusée (`src/proxy.ts`).
+(`X-RSA-Proxy`, `PROXY_SHARED_SECRET`) : toute requête directe au port publié (4210) est refusée (`src/proxy.ts`).
 
 ## Paiements
 
