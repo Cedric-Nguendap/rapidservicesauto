@@ -16,7 +16,7 @@ interface Props {
 }
 
 const TEST_TARGET: Partial<Record<string, { label: string; placeholder: string; type: string }>> = {
-  email: { label: 'Adresse qui recevra l’e-mail de test', placeholder: 'vous@exemple.ga', type: 'email' },
+  email: { label: 'Adresse qui recevra l’e-mail de test', placeholder: 'vous@rapideservicesauto.com', type: 'email' },
   sms: { label: 'Numéro qui recevra le SMS de test', placeholder: '+241XXXXXXXX', type: 'tel' },
 };
 

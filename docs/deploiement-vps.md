@@ -80,7 +80,7 @@ back-office. Tout cela est dans [`docker/proxy/nginx-proxy-manager.conf`](../doc
 
 | Onglet | Réglage |
 |---|---|
-| Details | *Domain Names* : votre domaine · *Scheme* : `http` · *Forward Hostname/IP* : adresse du serveur (voir ci-dessous) · *Forward Port* : `4210` · cocher *Block Common Exploits* |
+| Details | *Domain Names* : `rapideservicesauto.com` · *Scheme* : `http` · *Forward Hostname/IP* : adresse du serveur (voir ci-dessous) · *Forward Port* : `4210` · cocher *Block Common Exploits* |
 | SSL | *Request a new SSL Certificate* · cocher *Force SSL*, *HTTP/2 Support*, *HSTS Enabled* |
 | Advanced | coller **tout** le fichier [`docker/proxy/nginx-proxy-manager.conf`](../docker/proxy/nginx-proxy-manager.conf) en remplaçant `ADRESSE_DU_SERVEUR` et `SECRET_DU_PROXY` |
 
@@ -133,7 +133,7 @@ Modèle de `PRODUCTION_ENV` (chaque valeur se génère avec la commande indiqué
 
 ```dotenv
 APP_ENV=production
-APP_URL=https://www.exemple.ga
+APP_URL=https://rapideservicesauto.com
 APP_SECRET=                 # openssl rand -base64 48   (ne plus jamais le changer ensuite)
 PROXY_SHARED_SECRET=        # openssl rand -hex 32      (le même que dans NPM)
 # Double authentification au départ ; ensuite : back-office, Paramètres > Sécurité
@@ -148,7 +148,7 @@ BACKUP_CRON=30 2 * * *
 BACKUP_KEEP_DAYS=14
 GCS_BACKUP_BUCKET=          # facultatif (copie hors serveur)
 # Premier déploiement uniquement : crée le super administrateur, puis RETIRER ADMIN_PASSWORD.
-ADMIN_EMAIL=admin@exemple.ga
+ADMIN_EMAIL=admin@rapideservicesauto.com
 ADMIN_NAME=Administrateur
 ADMIN_PASSWORD=             # 12 caractères minimum
 ```
@@ -159,12 +159,29 @@ E-mails, SMS, paiement Mobile Money et stockage des images se configurent ensuit
 Recommandé : limiter l'environnement `production` aux branches `main` et étiquettes `v*`
 (*Deployment branches and tags*) et protéger `main` (demande de fusion et CI verte obligatoires).
 
+### 1.5 Changer de nom de domaine
+
+Le domaine n'est écrit nulle part dans le code : tout vient de `APP_URL` (liens des e-mails et SMS, connexion,
+adresse de rappel PawaPay). Domaine actuel : `rapideservicesauto.com`.
+
+1. **Avant** : chaque poste envoie ses saisies hors ligne (elles restent attachées à l'ancienne adresse).
+2. **DNS** : enregistrement `A` du domaine vers l'IP du serveur ; un second pour `www` si on veut l'utiliser.
+3. **NPM** : dans le Proxy Host existant, remplacer *Domain Names*, puis demander un nouveau certificat
+   (onglet SSL). Pour l'ancien domaine et pour `www` : **Redirection Hosts**, code 301, schéma `https`, vers
+   `rapideservicesauto.com`, *Preserve Path* coché (les liens déjà envoyés aux clients continuent de fonctionner).
+4. **GitHub** : environnement `production`, secret `PRODUCTION_ENV`, mettre `APP_URL=https://rapideservicesauto.com`
+   (un secret ne se relit pas : coller le fichier complet, sans changer `APP_SECRET` ni les mots de passe),
+   puis relancer **CI / CD**.
+5. **Services externes** : adresses de rappel chez PawaPay (affichées dans Paramètres › Intégrations), domaine
+   d'envoi des e-mails chez le fournisseur SMTP (SPF, DKIM).
+6. **Postes** : se reconnecter, réinstaller l'application, réactiver les alertes et le mode hors ligne.
+
 ## 2. Premier déploiement
 
 1. Vérifier que tout le §1 est fait, puis mettre `DEPLOY_ENABLED` à `true`.
 2. Actions › **CI / CD** › **Run workflow** (ou pousser un commit sur `main`).
 3. Le job « Déploiement production » affiche `Version sha-… en ligne` puis la réponse de
-   `https://<domaine>/api/health`.
+   `https://rapideservicesauto.com/api/health`.
 4. Se connecter avec `ADMIN_EMAIL` / `ADMIN_PASSWORD`, puis **retirer `ADMIN_PASSWORD`** du secret
    `PRODUCTION_ENV` (le compte existe ; relancer est sans effet sur un mot de passe existant).
 5. Suite de la configuration dans le back-office : [guide d'administration](guide-administration.md).
@@ -234,4 +251,4 @@ staging avant la première mise en production, et d'en consigner le résultat.
 La pile accepte un autre nom (`STACK_NAME=rsa-staging`) : bases, volumes et secrets séparés, sur le même
 serveur. Il suffit d'ajouter dans `.github/workflows/ci.yml` une copie du job `deploy` liée à un environnement
 GitHub `staging` (mêmes secrets avec d'autres valeurs : `APP_URL` du sous-domaine, `APP_PORT=4211`, PawaPay
-sandbox) et un second Proxy Host NPM pointant vers le port `3001`.
+sandbox) et un second Proxy Host NPM pointant vers le port `4211`.

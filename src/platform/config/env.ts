@@ -26,7 +26,7 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     APP_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
-    /** URL publique complète, ex. https://www.exemple.ga — utilisée pour les liens e-mail/SMS et les callbacks. */
+    /** URL publique complète, ex. https://rapideservicesauto.com — utilisée pour les liens e-mail/SMS et les callbacks. */
     APP_URL: z.url({ protocol: /^https?$/ }),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 

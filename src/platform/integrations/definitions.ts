@@ -75,7 +75,7 @@ export const INTEGRATIONS: Record<IntegrationCode, IntegrationDefinition> = {
           { name: 'secure', label: 'Connexion chiffrée dès l’ouverture (port 465)', type: 'switch' },
           { name: 'user', label: 'Identifiant', type: 'text' },
           { name: 'password', label: 'Mot de passe', type: 'secret', hint: 'Laisser vide pour conserver le mot de passe enregistré.' },
-          { name: 'from', label: 'Expéditeur', type: 'text', required: true, placeholder: 'Rapide Services Auto <contact@exemple.ga>' },
+          { name: 'from', label: 'Expéditeur', type: 'text', required: true, placeholder: 'Rapide Services Auto <contact@rapideservicesauto.com>' },
         ],
       },
     ],
