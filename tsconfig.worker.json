@@ -1,0 +1,8 @@
+{
+  // Worker en développement : `server-only` est neutralisé ici plutôt que par la condition « react-server »,
+  // qui remplace React par sa version serveur et empêche de générer les PDF joints aux messages.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"], "server-only": ["./src/platform/server-only-noop.ts"] }
+  }
+}
