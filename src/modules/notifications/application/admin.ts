@@ -82,6 +82,8 @@ export async function listNotifications(
         skipReason: notifications.skipReason,
         createdAt: notifications.createdAt,
         sentAt: notifications.sentAt,
+        deliveredAt: notifications.deliveredAt,
+        readAt: notifications.readAt,
         lastError: sql<string | null>`(select a.error from ${notificationAttempts} a where a.notification_id = "notifications"."id" and not a.ok order by a.id desc limit 1)`,
       })
       .from(notifications)
@@ -99,7 +101,8 @@ export async function retryNotification(actor: Actor, id: string) {
   await getDb().transaction(async (tx) => {
     const [row] = await tx
       .update(notifications)
-      .set({ status: 'queued' })
+      // Nouvel envoi : avec la même clé, le fournisseur renverrait l'ancien résultat.
+      .set({ status: 'queued', providerState: null, deliveredAt: null, readAt: null })
       .where(and(eq(notifications.id, id), eq(notifications.status, 'failed')))
       .returning({ id: notifications.id });
     if (!row) throw new AppError('CONFLICT', 'Cette notification ne peut pas être relancée.');

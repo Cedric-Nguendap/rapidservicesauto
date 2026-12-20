@@ -10,7 +10,7 @@ import { notifications } from '../infra/schema';
  */
 export async function listCustomerNotifications(customerId: string, limit = 20) {
   const rows = await getDb()
-    .select({ id: notifications.id, eventCode: notifications.eventCode, channel: notifications.channel, recipient: notifications.recipient, status: notifications.status, createdAt: notifications.createdAt, sentAt: notifications.sentAt })
+    .select({ id: notifications.id, eventCode: notifications.eventCode, channel: notifications.channel, recipient: notifications.recipient, status: notifications.status, createdAt: notifications.createdAt, sentAt: notifications.sentAt, deliveredAt: notifications.deliveredAt })
     .from(notifications)
     .where(and(eq(notifications.customerId, customerId), ne(notifications.category, 'security')))
     .orderBy(desc(notifications.createdAt))

@@ -82,7 +82,7 @@ export const customerVehicles = pgTable(
   ],
 );
 
-export const consentPurpose = pgEnum('consent_purpose', ['terms', 'privacy', 'marketing_email', 'marketing_sms']);
+export const consentPurpose = pgEnum('consent_purpose', ['terms', 'privacy', 'marketing_email', 'marketing_sms', 'marketing_whatsapp']);
 
 /** Historique des consentements, en ajout seul. L'état courant est la dernière ligne par finalité. */
 export const consentRecords = pgTable(

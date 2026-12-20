@@ -77,7 +77,7 @@ export async function applyInvoicePayment(tx: Transaction, payment: Payment): Pr
   if (!payment.invoiceId) return;
   const invoice = await lockInvoice(tx, payment.invoiceId);
   const payer = invoice.billTo.companyName ?? invoice.billTo.name;
-  await issueReceipt(tx, {
+  const receiptId = await issueReceipt(tx, {
     paymentId: payment.id, paymentReference: payment.reference, orderId: null, orderNumber: null, invoiceNumber: invoice.number, customerId: invoice.customerId,
     payerName: payer, amount: payment.amount, methodLabel: `Mobile Money${payment.providerChannel ? ` (${payment.providerChannel})` : ''}`, providerReference: payment.providerTransactionId,
   });
@@ -87,6 +87,7 @@ export async function applyInvoicePayment(tx: Transaction, payment: Payment): Pr
   });
   await notify(tx, {
     event: 'payment.succeeded', to: { email: invoice.billTo.email, phone: invoice.billTo.phone, customerId: invoice.customerId }, dedupeKey: `payment:${payment.id}:succeeded`,
+    attachment: { kind: 'receipt', id: receiptId },
     data: { name: payer, number: invoice.number, amount: format(money(payment.amount)), url: urlOf(payment) },
   });
 }

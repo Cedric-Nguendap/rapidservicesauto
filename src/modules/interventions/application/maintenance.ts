@@ -67,19 +67,20 @@ export async function sendMaintenanceReminders(now = new Date()): Promise<number
 
   let sent = 0;
   for (const { reminder, name, email, phone, anonymizedAt } of due) {
-    const [emailOk, smsOk] = anonymizedAt ? [false, false] : await Promise.all([
+    const [emailOk, smsOk, whatsappOk] = anonymizedAt ? [false, false, false] : await Promise.all([
       isDeliverable(email) ? hasConsent(reminder.customerId, 'marketing_email') : false,
       phone ? hasConsent(reminder.customerId, 'marketing_sms') : false,
+      phone ? hasConsent(reminder.customerId, 'marketing_whatsapp') : false,
     ]);
     const vehicle = (await listCustomerVehicles(reminder.customerId)).find((v) => v.id === reminder.customerVehicleId);
     await db.transaction(async (tx) => {
       // Réclamation conditionnelle : deux exécutions simultanées n'envoient jamais deux rappels.
       const [claimed] = await tx.update(maintenanceReminders).set({ status: 'reminded', remindedAt: now, updatedAt: now })
         .where(and(eq(maintenanceReminders.id, reminder.id), eq(maintenanceReminders.status, 'planned'))).returning({ id: maintenanceReminders.id });
-      if (!claimed || (!emailOk && !smsOk)) return;
+      if (!claimed || (!emailOk && !smsOk && !whatsappOk)) return;
       await notify(tx, {
         event: 'marketing.maintenance_due', dedupeKey: `maintenance:${reminder.id}`,
-        channels: [...(emailOk ? ['email' as const] : []), ...(smsOk ? ['sms' as const] : [])],
+        channels: [...(emailOk ? ['email' as const] : []), ...(smsOk ? ['sms' as const] : []), ...(whatsappOk ? ['whatsapp' as const] : [])],
         to: { email, phone, customerId: reminder.customerId },
         data: {
           name: name.split(' ')[0] ?? name, vehicle: vehicle?.nickname ?? vehicle?.label ?? 'véhicule', task: reminderTask(reminder.task, reminder.dueMileage),

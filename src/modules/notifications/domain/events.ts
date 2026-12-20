@@ -1,9 +1,11 @@
 /**
  * Catalogue des événements notifiés (§17.3) et textes par défaut.
  * L'administrateur peut modifier chaque texte ou couper un canal ; ces valeurs servent de repli.
+ * Les textes WhatsApp, approuvés par Meta, sont dans whatsapp.ts.
  * Variables : {{nom}} — remplacées à l'envoi, échappées dans la version HTML.
  */
-export type Channel = 'email' | 'sms';
+export type Channel = 'email' | 'sms' | 'whatsapp';
+export const CHANNEL_LABELS: Record<Channel, string> = { email: 'E-mail', sms: 'SMS', whatsapp: 'WhatsApp' };
 export type Category = 'transactional' | 'security' | 'marketing';
 
 export interface EventDefinition {

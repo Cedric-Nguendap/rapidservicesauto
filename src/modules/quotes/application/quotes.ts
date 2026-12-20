@@ -195,6 +195,7 @@ export async function sendQuote(actor: Actor, id: string): Promise<void> {
     });
     await notify(tx, {
       event: 'quote.sent', to: { email: q.contactEmail, phone: q.contactPhone, customerId: q.customerId }, dedupeKey: `quote:${rev.id}:sent`,
+      attachment: { kind: 'quote', id: rev.id },
       data: { name: q.contactName, number: q.number, total: format(money(rev.grandTotal)), validUntil: formatValidUntil(rev.validUntil), url: quoteUrl(q) },
     });
   });

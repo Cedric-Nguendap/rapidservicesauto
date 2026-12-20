@@ -119,11 +119,28 @@ export const jobDefinitions = {
   }),
   'notifications.send': define({
     payload: z.object({ notificationId: z.uuid() }).strict(),
-    description: 'Envoie un e-mail ou un SMS.',
+    description: 'Envoie un e-mail, un SMS ou un message WhatsApp.',
     retryLimit: 5,
     retryDelaySeconds: 30,
     retryBackoff: true,
     expireInSeconds: 120,
+  }),
+  'whatsapp.submit_templates': define({
+    payload: z.object({}).strict(),
+    description: 'Soumet à Meta, par NufiSend, les modèles WhatsApp en attente de soumission.',
+    retryLimit: 5,
+    retryDelaySeconds: 60,
+    retryBackoff: true,
+    expireInSeconds: 900,
+  }),
+  'whatsapp.refresh_templates': define({
+    payload: z.object({ force: z.boolean().optional() }).strict(),
+    description: 'Relit le statut des modèles WhatsApp en cours d’examen (annonce de NufiSend perdue).',
+    retryLimit: 3,
+    retryDelaySeconds: 60,
+    retryBackoff: true,
+    expireInSeconds: 120,
+    cron: '*/15 * * * *',
   }),
 } as const satisfies Record<string, JobDefinition>;
 

@@ -5,7 +5,7 @@ import { getDb, type Executor } from '@/platform/db/client';
 import { checkToken, deriveToken } from '@/platform/security/derive';
 import { consentRecords, customers } from '../infra/schema';
 
-export type ConsentPurpose = 'terms' | 'privacy' | 'marketing_email' | 'marketing_sms';
+export type ConsentPurpose = 'terms' | 'privacy' | 'marketing_email' | 'marketing_sms' | 'marketing_whatsapp';
 
 export async function recordConsents(executor: Executor, customerId: string, consents: Partial<Record<ConsentPurpose, boolean>>, source: string) {
   const rows = (Object.entries(consents) as [ConsentPurpose, boolean][]).map(([purpose, granted]) => ({ customerId, purpose, granted, source }));
@@ -48,22 +48,27 @@ export async function emailAudiencePage(afterId: string | null, limit: number): 
 
 /* ---------- Préférences de communication et désabonnement ---------- */
 
-export type MarketingChannel = 'email' | 'sms';
-const purposeOf = (channel: MarketingChannel): ConsentPurpose => (channel === 'email' ? 'marketing_email' : 'marketing_sms');
+export const MARKETING_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
+export type MarketingChannel = (typeof MARKETING_CHANNELS)[number];
+const purposeOf = (channel: MarketingChannel) => `marketing_${channel}` as const;
+
+/** Dernier choix enregistré du client pour les messages commerciaux de ce canal. */
+export const hasMarketingConsent = (customerId: string, channel: MarketingChannel) => hasConsent(customerId, purposeOf(channel));
 
 export async function getMarketingPreferences(customerId: string, executor: Executor = getDb()) {
   // Successif : l'exécuteur peut être une transaction (une seule connexion).
   const email = await hasConsent(customerId, 'marketing_email', executor);
   const sms = await hasConsent(customerId, 'marketing_sms', executor);
-  return { email, sms };
+  const whatsapp = await hasConsent(customerId, 'marketing_whatsapp', executor);
+  return { email, sms, whatsapp };
 }
 
 /** N'ajoute au registre que les choix qui changent : l'historique reste lisible. */
-export async function setMarketingPreferences(customerId: string, wanted: Record<MarketingChannel, boolean>, source: string) {
+export async function setMarketingPreferences(customerId: string, wanted: Partial<Record<MarketingChannel, boolean>>, source: string) {
   await getDb().transaction(async (tx) => {
     const current = await getMarketingPreferences(customerId, tx);
     const changes: Partial<Record<ConsentPurpose, boolean>> = {};
-    for (const channel of ['email', 'sms'] as const) if (current[channel] !== wanted[channel]) changes[purposeOf(channel)] = wanted[channel];
+    for (const channel of MARKETING_CHANNELS) if (wanted[channel] !== undefined && current[channel] !== wanted[channel]) changes[purposeOf(channel)] = wanted[channel];
     await recordConsents(tx, customerId, changes, source);
   });
 }

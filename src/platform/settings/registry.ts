@@ -238,6 +238,22 @@ export const settingsRegistry = {
     group: 'notifications',
     default: true,
   }),
+  'notifications.whatsapp_enabled': define({
+    input: 'switch',
+    schema: z.boolean(),
+    label: 'Envoi des messages WhatsApp',
+    description: 'Utilise les modèles approuvés de Notifications › WhatsApp. Sans modèle approuvé, le SMS est envoyé.',
+    group: 'notifications',
+    default: false,
+  }),
+  'notifications.whatsapp_keep_sms': define({
+    input: 'switch',
+    schema: z.boolean(),
+    label: 'Envoyer aussi le SMS avec WhatsApp',
+    description: 'Désactivé : le SMS ne part que si WhatsApp échoue.',
+    group: 'notifications',
+    default: false,
+  }),
   // Réglé dans Paramètres › Sécurité ; sans choix enregistré, STAFF_MFA_REQUIRED s'applique.
   'security.two_factor_enabled': define({
     input: 'switch',

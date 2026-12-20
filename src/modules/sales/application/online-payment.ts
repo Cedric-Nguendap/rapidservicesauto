@@ -128,7 +128,7 @@ async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<v
     amountPaid, paymentStatus: paid ? 'paid' : 'unpaid', ...(paid ? { paidAt: new Date(), reservedUntil: null } : {}),
   }).where(eq(orders.id, order.id));
   order.paymentStatus = paid ? 'paid' : 'unpaid';
-  await issueReceipt(tx, {
+  const receiptId = await issueReceipt(tx, {
     paymentId: payment.id, paymentReference: payment.reference, orderId: order.id, orderNumber: order.number, customerId: order.customerId,
     payerName: order.contactName, amount: payment.amount, methodLabel: `Mobile Money${payment.providerChannel ? ` (${payment.providerChannel})` : ''}`, providerReference: payment.providerTransactionId,
   });
@@ -140,6 +140,7 @@ async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<v
   }
   await notify(tx, {
     event: 'payment.succeeded', to: { email: order.contactEmail, phone: order.contactPhone, customerId: order.customerId }, dedupeKey: `payment:${payment.id}:succeeded`,
+    attachment: { kind: 'receipt', id: receiptId },
     data: { name: order.contactName, number: order.number, amount: formatAmount(payment.amount), url: orderUrl(order.number, order.id) },
   });
 }

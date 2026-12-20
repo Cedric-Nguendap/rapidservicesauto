@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import {
-  getMarketingPreferences, hasConsent, isValidUnsubscribe, saveCustomer, setMarketingPreferences, unsubscribe, unsubscribeUrl,
+  getMarketingPreferences, hasMarketingConsent, isValidUnsubscribe, saveCustomer, setMarketingPreferences, unsubscribe, unsubscribeUrl,
 } from '@/modules/customers';
 import { getDb } from '@/platform/db/client';
 import { systemActor } from '@/platform/rbac';
@@ -9,7 +9,7 @@ import { listCustomerNotifications, notifyNow, registerConsentCheck, sendNotific
 import { notifications } from './infra/schema';
 
 const root = systemActor('test');
-registerConsentCheck((customerId, channel) => hasConsent(customerId, channel === 'email' ? 'marketing_email' : 'marketing_sms'));
+registerConsentCheck(hasMarketingConsent);
 
 const newCustomer = (name: string) =>
   saveCustomer(root, { id: null, type: 'individual', name, companyName: null, taxId: null, tradeRegister: null, email: `${name.toLowerCase()}@exemple.test`, phone: null, internalNotes: null, source: 'web' });
@@ -31,7 +31,7 @@ describe('préférences de communication', () => {
     expect(await sendNewsletter(id, `nl-${id}-1`)).toEqual({ status: 'skipped', skipReason: 'consentement marketing absent' });
 
     await setMarketingPreferences(id, { email: true, sms: false }, 'test');
-    expect(await getMarketingPreferences(id)).toEqual({ email: true, sms: false });
+    expect(await getMarketingPreferences(id)).toEqual({ email: true, sms: false, whatsapp: false });
     expect((await sendNewsletter(id, `nl-${id}-2`)).status).toBe('sent');
 
     const messages = await listCustomerNotifications(id);
@@ -48,7 +48,7 @@ describe('préférences de communication', () => {
     expect(isValidUnsubscribe(id, 'sms', token)).toBe(false);
     expect(await unsubscribe(id, 'email', 'faux-jeton')).toBe(false);
     expect(await unsubscribe(id, 'email', token)).toBe(true);
-    expect(await getMarketingPreferences(id)).toEqual({ email: false, sms: true });
+    expect(await getMarketingPreferences(id)).toEqual({ email: false, sms: true, whatsapp: false });
     expect(await unsubscribe(id, 'email', token)).toBe(true); // idempotent
   });
 });

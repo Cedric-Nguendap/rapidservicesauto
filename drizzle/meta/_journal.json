@@ -197,6 +197,13 @@
       "when": 1797737210911,
       "tag": "0027_alert_recipients",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797764232964,
+      "tag": "0028_whatsapp",
+      "breakpoints": true
     }
   ]
 }

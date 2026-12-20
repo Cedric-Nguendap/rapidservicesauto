@@ -111,6 +111,7 @@ export async function issueInvoice(tx: Transaction, actor: Actor, input: Invoice
   if (input.notifyTo) {
     await notify(tx, {
       event: 'invoice.issued', to: { email: input.notifyTo.email, phone: input.notifyTo.phone, customerId: input.customerId }, dedupeKey: `invoice:${invoice!.id}`,
+      attachment: { kind: 'invoice', id: invoice!.id },
       data: { name: input.billTo.companyName ?? input.billTo.name, number, total: format(money(input.grandTotal)), url: input.notifyTo.url },
     });
   }

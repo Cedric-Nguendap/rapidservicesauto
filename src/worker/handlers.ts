@@ -1,10 +1,13 @@
-import { hasConsent } from '@/modules/customers';
+import { renderDocument } from '@/modules/billing';
+import { hasMarketingConsent } from '@/modules/customers';
 import { deliverNewsletter } from '@/modules/engagement';
 import { sendAppointmentReminders } from '@/modules/garage';
 import { notifyBackInStock } from '@/modules/inventory';
 import { sendMaintenanceReminders } from '@/modules/interventions';
-import { registerConsentCheck, sendNotification } from '@/modules/notifications';
-import { expireQuotes } from '@/modules/quotes';
+import {
+  refreshWhatsAppTemplates, registerAttachmentRenderer, registerConsentCheck, sendNotification, submitWhatsAppTemplates,
+} from '@/modules/notifications';
+import { expireQuotes, renderQuoteRevision } from '@/modules/quotes';
 import { checkDuePayments, expireOrders, reconcilePayments, sendCartReminders } from '@/modules/sales';
 import { purgeAlerts } from '@/platform/alerts';
 import { systemActor } from '@/platform/rbac';
@@ -13,7 +16,10 @@ import { purgeRateLimits } from '@/platform/http/rate-limit';
 import type { JobName, JobPayload } from '@/platform/jobs/definitions';
 
 // Un message marketing ne part que si le client y a consenti sur ce canal (dernier choix enregistré).
-registerConsentCheck((customerId, channel) => hasConsent(customerId, channel === 'email' ? 'marketing_email' : 'marketing_sms'));
+registerConsentCheck(hasMarketingConsent);
+// Documents joints aux messages WhatsApp, générés au moment de l'envoi à partir des données figées.
+registerAttachmentRenderer(({ kind, id }) =>
+  (kind === 'quote' ? renderQuoteRevision(id, { staff: true, customerId: null, token: null }) : renderDocument(kind, id)));
 
 export type JobHandler<N extends JobName> = (payload: JobPayload<N>, meta: { jobId: string }) => Promise<void>;
 
@@ -31,6 +37,8 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'inventory.back_in_stock': ({ variantId }) => notifyBackInStock(variantId),
   'notifications.send': ({ notificationId }) => sendNotification(notificationId),
+  'whatsapp.submit_templates': () => submitWhatsAppTemplates(),
+  'whatsapp.refresh_templates': ({ force }) => refreshWhatsAppTemplates({ force }),
   'payments.check_pending': async () => {
     await checkDuePayments();
   },

@@ -11,7 +11,7 @@ import { archiveAddress, listAddresses, saveAddress, type AddressInput } from '.
 import { archiveCustomerVehicle, listCustomerVehicles, saveCustomerVehicle, type CustomerVehicleInput } from './vehicles';
 
 export const CUSTOMER_SOURCES = { web: 'Site', counter: 'Comptoir', phone: 'Téléphone', import: 'Import' } as const;
-export const CONSENT_LABELS = { terms: 'Conditions de vente', privacy: 'Confidentialité', marketing_email: 'Offres par e-mail', marketing_sms: 'Offres par SMS' } as const;
+export const CONSENT_LABELS = { terms: 'Conditions de vente', privacy: 'Confidentialité', marketing_email: 'Offres par e-mail', marketing_sms: 'Offres par SMS', marketing_whatsapp: 'Offres par WhatsApp' } as const;
 
 export interface CustomerInput {
   id: string | null; type: 'individual' | 'business'; name: string; companyName: string | null; taxId: string | null; tradeRegister: string | null;

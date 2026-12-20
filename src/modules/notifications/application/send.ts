@@ -7,6 +7,7 @@ import { logger } from '@/platform/logger';
 import { EVENTS, isEventCode, type Channel, type EventDefinition } from '../domain/events';
 import { emailHtml, renderTemplate } from '../domain/render';
 import { notificationAttempts, notifications, notificationTemplates } from '../infra/schema';
+import { deliverWhatsApp } from './whatsapp-send';
 
 /** Vérification du consentement marketing, fournie par le module customers au démarrage du worker. */
 type ConsentCheck = (customerId: string, channel: Channel) => Promise<boolean>;
@@ -35,6 +36,8 @@ export async function sendNotification(notificationId: string): Promise<void> {
       .where(eq(notifications.id, row.id));
     return;
   }
+
+  if (row.channel === 'whatsapp') return deliverWhatsApp(row);
 
   const definition: EventDefinition = EVENTS[row.eventCode];
   const [override] = await db

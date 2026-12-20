@@ -4,4 +4,9 @@ export {
   listTemplates, saveTemplate, listNotifications, retryNotification, countFailedNotifications, type NotificationFilter,
 } from './application/admin';
 export { listCustomerNotifications } from './application/customer';
-export { EVENTS, isEventCode, type Channel, type EventCode } from './domain/events';
+export { registerAttachmentRenderer } from './application/whatsapp-send';
+export {
+  bindWhatsAppTemplate, editWhatsAppTemplate, getWhatsAppOverview, refreshWhatsAppTemplates, setWhatsAppEvent, submitWhatsAppTemplates, syncWhatsAppTemplates,
+} from './application/whatsapp-templates';
+export { handleWhatsAppWebhook } from './application/whatsapp-webhook';
+export { CHANNEL_LABELS, EVENTS, isEventCode, type Channel, type EventCode } from './domain/events';
