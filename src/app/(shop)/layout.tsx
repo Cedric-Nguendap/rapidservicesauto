@@ -7,6 +7,7 @@ import { listFaq, listFooterPages } from '@/modules/content';
 import { getSessionUser } from '@/modules/identity/session';
 import { countItems } from '@/modules/sales';
 import { Logo } from '@/ui/logo';
+import { DeveloperCredit } from '@/ui/credit';
 import { NavigationProgress } from '@/ui/navigation-progress';
 import { Toaster } from '@/ui/toast';
 import { getCartOwner, getShopInfo, getVehicle, type ShopInfo } from './context';
@@ -34,7 +35,10 @@ function Footer({ info, pages }: { info: ShopInfo; pages: [string, string][] }) 
         {column('Informations', [...pages, ['/demande-piece', 'Pièce introuvable'], ['/contact', 'Contact']])}
       </div>
       <div className="border-t border-white/10">
-        <p className="container-rsa py-4 text-xs text-blue-200">© Rapide Services Auto · Gabon · Prix en francs CFA (XAF)</p>
+        <div className="container-rsa flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
+          <p className="text-xs text-blue-200">© Rapide Services Auto · Gabon · Prix en francs CFA (XAF)</p>
+          <DeveloperCredit />
+        </div>
       </div>
     </footer>
   );

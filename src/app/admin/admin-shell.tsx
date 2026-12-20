@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { LayoutDashboard, MailWarning, Menu, Plus, Search, X } from 'lucide-react';
 import { buttonClass } from '@/ui/button';
 import { cn } from '@/ui/cn';
+import { DeveloperCredit } from '@/ui/credit';
 import { Emblem, Wordmark } from '@/ui/logo';
 
 export interface ShellItem {
@@ -83,6 +84,7 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
             </div>
           ))}
         </nav>
+        <DeveloperCredit className="mt-auto px-5 pt-8" />
       </aside>
 
       <div className="flex min-w-0 flex-col">
