@@ -10,7 +10,7 @@ import { notify } from '@/modules/notifications';
 import { convertAcceptedQuote, quoteStatus } from '@/modules/quotes';
 import { quotes } from '@/modules/quotes/infra/schema';
 import { recordAudit } from '@/platform/audit';
-import { getDb, type Transaction } from '@/platform/db/client';
+import { getDb, type Executor, type Transaction } from '@/platform/db/client';
 import { contains, pgErrorCode } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
@@ -145,8 +145,8 @@ export async function linkQuote(actor: Actor, id: string, quoteId: string): Prom
  * Change de phase. Le mécanicien avance son propre travail ; le responsable décide du reste.
  * `note` sert de motif (annulation, dérogation à l'accord du devis ou à la facture avant restitution).
  */
-export async function changePhase(actor: Actor, id: string, to: Phase, note: string | null): Promise<void> {
-  await getDb().transaction(async (tx) => {
+export async function changePhase(actor: Actor, id: string, to: Phase, note: string | null, executor: Executor = getDb()): Promise<void> {
+  await executor.transaction(async (tx) => {
     const i = await lockIntervention(tx, actor, id);
     const manager = isManager(actor);
     if (!canMove(i.phase, to)) throw new AppError('PRECONDITION_FAILED', `Passage impossible de « ${PHASES[i.phase]} » à « ${PHASES[to]} ».`);
@@ -261,8 +261,8 @@ export async function addTask(actor: Actor, id: string, description: string, ser
   });
 }
 
-export async function setTaskStatus(actor: Actor, taskId: string, status: TaskStatus): Promise<void> {
-  await getDb().transaction(async (tx) => {
+export async function setTaskStatus(actor: Actor, taskId: string, status: TaskStatus, executor: Executor = getDb()): Promise<void> {
+  await executor.transaction(async (tx) => {
     const [task] = await tx.select().from(interventionTasks).where(eq(interventionTasks.id, taskId));
     if (!task) throw new AppError('NOT_FOUND', 'Tâche introuvable.');
     assertOpen(await lockIntervention(tx, actor, task.interventionId));
@@ -300,8 +300,8 @@ export async function stopTimer(actor: Actor, id: string, note: string | null = 
   });
 }
 
-export async function addInterventionNote(actor: Actor, id: string, body: string, visibility: 'internal' | 'customer'): Promise<void> {
-  await getDb().transaction(async (tx) => {
+export async function addInterventionNote(actor: Actor, id: string, body: string, visibility: 'internal' | 'customer', executor: Executor = getDb()): Promise<void> {
+  await executor.transaction(async (tx) => {
     await lockIntervention(tx, actor, id);
     await tx.insert(interventionNotes).values({ interventionId: id, authorId: actor.userId, body, visibility });
   });

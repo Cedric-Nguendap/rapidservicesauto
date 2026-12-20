@@ -5,7 +5,7 @@ import { users } from '@/modules/identity/infra/schema';
 import { notify } from '@/modules/notifications';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
-import { getDb } from '@/platform/db/client';
+import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { uuidv7 } from '@/platform/ids';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
@@ -77,9 +77,10 @@ export async function listMovements(actor: Actor, { variantId, type, page = 1, p
 export async function adjustStock(
   actor: Actor,
   input: { variantId: string; quantity: number; type: 'initial' | 'adjustment' | 'supplier_return'; reason: string; unitCost: bigint | null; requestId: string },
+  executor: Executor = getDb(),
 ) {
   requirePermission(actor, 'stock.manage');
-  await getDb().transaction(async (tx) => {
+  await executor.transaction(async (tx) => {
     const applied = await applyMovement(tx, { ...input, performedBy: actor.userId, idempotencyKey: `manual:${input.requestId}` });
     if (applied) await recordAudit(tx, { actor: toAuditActor(actor), action: 'stock.adjusted', entityType: 'product_variant', entityId: input.variantId, after: { quantity: input.quantity, type: input.type }, reason: input.reason });
   });

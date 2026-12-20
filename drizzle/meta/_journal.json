@@ -183,6 +183,13 @@
       "when": 1797186020539,
       "tag": "0025_integration_configs",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797735438910,
+      "tag": "0026_offline_operations",
+      "breakpoints": true
     }
   ]
 }

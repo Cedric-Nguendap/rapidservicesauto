@@ -5,10 +5,10 @@ import { createWebCustomer, getBillingIdentity } from '@/modules/customers';
 import type { ManualMethod } from '@/modules/payments';
 import { priceLines } from '@/modules/pricing';
 import { variantOffers } from '@/modules/pricing/infra/schema';
-import { getDb } from '@/platform/db/client';
+import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { requirePermission, type Actor } from '@/platform/rbac';
-import { insertOrder } from './checkout';
+import { formatAmount, insertOrder } from './checkout';
 import { complete, lockOrder, markPaid, transition } from './orders';
 
 const likeTerm = (q: string) => `%${q.replace(/[%_\\]/g, '\\$&')}%`;
@@ -47,13 +47,18 @@ export interface BackofficeOrderInput {
   /** Vente au comptoir : la marchandise est remise immédiatement (stock sorti, commande terminée). */
   handOver: boolean;
   note: string | null;
+  /**
+   * Vente déjà conclue hors ligne : prix unitaires annoncés au client. S'ils diffèrent des prix actuels, la vente est
+   * refusée, sauf avec `accept` (décision d'un responsable des paiements).
+   */
+  agreed?: { prices: Map<string, bigint>; accept: boolean };
 }
 
 /**
  * Commande saisie par le personnel (comptoir ou téléphone), toujours en retrait au garage.
  * Mêmes règles que la boutique : prix relus, stock réservé tout ou rien, numérotation, audit.
  */
-export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderInput): Promise<{ id: string; number: string }> {
+export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderInput, executor: Executor = getDb()): Promise<{ id: string; number: string }> {
   requirePermission(actor, 'orders.manage');
   if (input.collect || input.handOver) requirePermission(actor, 'payments.collect');
   if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Ajoutez au moins un article.');
@@ -62,7 +67,7 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
   const merged = new Map<string, number>();
   for (const l of input.lines) merged.set(l.variantId, (merged.get(l.variantId) ?? 0) + l.quantity);
 
-  return getDb().transaction(async (tx) => {
+  return executor.transaction(async (tx) => {
     const identity = input.customerId ? await getBillingIdentity(tx, input.customerId) : null;
     if (input.customerId && !identity) throw new AppError('NOT_FOUND', 'Client introuvable.');
     const contactName = input.contactName ?? identity?.name ?? null;
@@ -71,10 +76,23 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
       throw new AppError('VALIDATION_FAILED', 'Nom et téléphone du client obligatoires.', { fieldErrors: { contactPhone: 'Téléphone obligatoire' } });
     }
 
-    const lines = await priceLines([...merged].map(([variantId, quantity]) => ({ variantId, quantity })), tx);
+    let lines = await priceLines([...merged].map(([variantId, quantity]) => ({ variantId, quantity })), tx);
     const problem = lines.find((l) => l.issue);
     if (lines.length !== merged.size || problem) throw new AppError('CONFLICT', problem ? `${problem.name} : ${problem.issue === 'insufficient' ? `stock insuffisant (${problem.available} disponible(s))` : 'n’est plus en vente'}.` : 'Un article n’est plus en vente.');
     if (input.handOver && lines.some((l) => l.availability !== 'stock')) throw new AppError('CONFLICT', 'Un article sur commande ne peut pas être remis sur place.');
+
+    if (input.agreed) {
+      const { prices, accept } = input.agreed;
+      const changed = lines.find((l) => prices.get(l.variantId) !== l.unitPrice);
+      if (changed && !accept) {
+        throw new AppError('CONFLICT', `${changed.name} : vendu ${formatAmount(prices.get(changed.variantId) ?? 0n)}, le prix actuel est ${formatAmount(changed.unitPrice)}.`);
+      }
+      if (changed) requirePermission(actor, 'payments.manage');
+      lines = lines.map((l) => {
+        const unitPrice = prices.get(l.variantId) ?? l.unitPrice;
+        return { ...l, unitPrice, listPrice: unitPrice > l.listPrice ? unitPrice : l.listPrice, lineTotal: unitPrice * BigInt(l.quantity) };
+      });
+    }
 
     const customerId = input.customerId ?? await createWebCustomer(tx, { name: contactName, phone: contactPhone, email: input.contactEmail });
     const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0n);

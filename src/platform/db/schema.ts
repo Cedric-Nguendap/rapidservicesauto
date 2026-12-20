@@ -29,3 +29,4 @@ export * from '@/modules/garage/infra/schema';
 export * from '@/modules/quotes/infra/schema';
 export * from '@/modules/interventions/infra/schema';
 export * from '@/modules/purchasing/infra/schema';
+export * from '@/modules/offline/infra/schema';
