@@ -90,7 +90,7 @@ export async function requestReturn(by: { access: ReturnAccess } | { actor: Acto
     await notifyCustomer(tx, request!, order, 'requested');
     if ('access' in by) {
       await raiseAlert(tx, {
-        kind: 'return', permission: 'orders.read', url: `/admin/retours/${request!.id}`,
+        kind: 'return', permission: 'orders.manage', url: `/admin/retours/${request!.id}`,
         title: `Retour demandé ${number}`, body: `Commande ${order.number} · ${order.contactName}`,
       });
     }

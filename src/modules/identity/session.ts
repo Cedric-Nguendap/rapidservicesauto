@@ -53,6 +53,11 @@ export const getActor = cache(async (): Promise<Actor> => {
   return { type: 'user', userId: user.id, name: user.name, isStaff: user.isStaff, permissions };
 });
 
+/** Droits actuels d'un auteur déjà identifié, pour les connexions qui restent ouvertes (hors du cache de la requête). */
+export async function refreshActor(user: SessionUser, actor: Actor): Promise<Actor> {
+  return { ...actor, permissions: (await mfaMissing(user)) ? new Set() : (await getUserPermissions(user.id)).permissions };
+}
+
 /** Client ou personnel connecté, sinon redirection vers la connexion. */
 export async function requireUser(returnTo: string): Promise<SessionUser> {
   const user = await getSessionUser();

@@ -76,7 +76,8 @@ describe('tableau de bord', () => {
     expect(d.weeks).toBeNull();
     expect(d.stock).toBeNull();
     expect(d.statuses).not.toBeNull();
-    expect(Object.keys(await getNavCounters(seller))).toEqual(['orders', 'returns']);
+    expect(Object.keys(await getNavCounters(seller))).toEqual([]); // Peut consulter les commandes, pas les traiter.
+    expect(Object.keys(await getNavCounters({ ...seller, permissions: new Set([...seller.permissions, 'orders.manage']) }))).toEqual(['orders', 'returns']);
     const counters = await getNavCounters(root);
     expect(counters.stock).toBe((await listStock(root, { filter: 'low' })).total);
     await expect(getDashboard({ ...seller, permissions: new Set(['orders.read']) }, '7j')).rejects.toThrow();

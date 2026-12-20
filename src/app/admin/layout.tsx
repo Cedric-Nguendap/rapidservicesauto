@@ -14,7 +14,7 @@ import { AdminShell } from './admin-shell';
 import { ADMIN_NAV, CREATE_LINKS, isAvailable } from './nav';
 
 /** Couleur des pastilles, comme sur la maquette : à traiter (orange), alerte (rouge), demande (jaune). */
-const COUNTER_TONES = { orders: 'orange', deliveries: 'orange', stock: 'danger', requests: 'yellow', appointments: 'yellow', quotes: 'yellow', interventions: 'yellow', reviews: 'yellow', returns: 'yellow' } as const;
+const COUNTER_TONES = { orders: 'orange', deliveries: 'orange', myDeliveries: 'orange', stock: 'danger', requests: 'yellow', appointments: 'yellow', quotes: 'yellow', interventions: 'yellow', reviews: 'yellow', returns: 'yellow' } as const;
 
 export const metadata: Metadata = {
   title: { default: 'Back-office', template: '%s · Back-office RSA' },
@@ -49,7 +49,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         failedNotifications={failed}
         canSearch={can(actor, 'orders.read', 'customers.read', 'catalog.read')}
         signOut={signOutAction}
-        alerts={<AlertCenter />}
+        alerts={<AlertCenter key={actor.userId} userId={actor.userId!} />}
         notice={<OfflineKeeper userId={actor.userId!} />}
       >
         {children}

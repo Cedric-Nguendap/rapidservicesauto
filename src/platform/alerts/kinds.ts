@@ -9,6 +9,9 @@ export const ALERT_KINDS = {
   quote: 'Devis',
   return: 'Retour',
   review: 'Avis client',
+  intervention: 'Atelier',
+  delivery: 'Livraison',
+  stock: 'Stock',
 } as const;
 
 export type AlertKind = keyof typeof ALERT_KINDS;

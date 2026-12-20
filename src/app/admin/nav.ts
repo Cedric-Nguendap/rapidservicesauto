@@ -1,10 +1,11 @@
+import { can, type Actor } from '@/platform/rbac';
 import type { Permission } from '@/platform/rbac/permissions';
 
 export interface NavItem {
   href: string;
   label: string;
   anyOf: Permission[];
-  counter?: 'orders' | 'stock' | 'appointments' | 'quotes' | 'interventions' | 'requests' | 'deliveries' | 'reviews' | 'returns';
+  counter?: 'orders' | 'stock' | 'appointments' | 'quotes' | 'interventions' | 'requests' | 'deliveries' | 'myDeliveries' | 'reviews' | 'returns';
   /** Écran prévu par la maquette mais pas encore livré : masqué du menu jusqu'à son lot. */
   upcoming?: true;
 }
@@ -24,7 +25,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     { href: '/admin/retours', label: 'Retours', anyOf: ['orders.read'], counter: 'returns' },
     { href: '/admin/paiements', label: 'Paiements', anyOf: ['payments.read'] },
     { href: '/admin/livraisons', label: 'Livraisons', anyOf: ['deliveries.manage'], counter: 'deliveries' },
-    { href: '/admin/tournees', label: 'Mes livraisons', anyOf: ['deliveries.assigned'] },
+    { href: '/admin/tournees', label: 'Mes livraisons', anyOf: ['deliveries.assigned'], counter: 'myDeliveries' },
     { href: '/admin/clients', label: 'Clients', anyOf: ['customers.read'] },
     { href: '/admin/demandes', label: 'Demandes clients', anyOf: ['requests.manage'], counter: 'requests' },
   ] },
@@ -37,12 +38,12 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     { href: '/admin/promotions', label: 'Promotions', anyOf: ['promotions.manage'] },
   ] },
   { label: 'Garage', items: [
-    { href: '/admin/planning', label: 'Planning', anyOf: ['garage.read'] },
+    { href: '/admin/planning', label: 'Planning', anyOf: ['garage.manage'] },
     { href: '/admin/rendez-vous', label: 'Rendez-vous', anyOf: ['garage.read'], counter: 'appointments' },
     { href: '/admin/devis', label: 'Devis', anyOf: ['quotes.read'], counter: 'quotes' },
     { href: '/admin/interventions', label: 'Interventions', anyOf: ['interventions.manage'], counter: 'interventions' },
     { href: '/admin/atelier', label: 'Mes interventions', anyOf: ['interventions.assigned'], counter: 'interventions' },
-    { href: '/admin/prestations', label: 'Prestations', anyOf: ['garage.read'] },
+    { href: '/admin/prestations', label: 'Prestations', anyOf: ['garage.manage'] },
     { href: '/admin/factures', label: 'Factures', anyOf: ['invoices.read'] },
   ] },
   { label: 'Administration', items: [
@@ -54,6 +55,12 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     { href: '/admin/audit', label: "Journal d'audit", anyOf: ['audit.read'] },
   ] },
 ];
+
+/** Page d'accueil d'une personne sans tableau de bord : son espace de travail, sinon le premier écran permis. */
+export function homeFor(actor: Actor): string {
+  const allowed = ADMIN_NAV.flatMap((g) => g.items).filter((i) => isAvailable(i) && can(actor, ...i.anyOf)).map((i) => i.href);
+  return ['/admin/tournees', '/admin/atelier'].find((href) => allowed.includes(href)) ?? allowed.find((href) => href !== '/admin/hors-ligne') ?? allowed[0] ?? '/admin/mon-compte';
+}
 
 export const CREATE_LINKS: NavItem[] = [
   { href: '/admin/commandes/nouvelle', label: 'Commande', anyOf: ['orders.manage'] },

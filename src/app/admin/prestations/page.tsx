@@ -43,7 +43,7 @@ function ServiceForm({ service }: { service?: GarageService }) {
 }
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
-  const actor = await requireStaff('garage.read');
+  const actor = await requireStaff('garage.manage');
   const list = await listServices(actor);
   const { id } = await searchParams;
   const current = list.find((s) => s.id === id);

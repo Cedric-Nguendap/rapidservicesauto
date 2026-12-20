@@ -260,7 +260,7 @@ async function decide(
   });
   if (channel === 'online') {
     await raiseAlert(tx, {
-      kind: 'quote', permission: 'quotes.read', url: `/admin/devis/${q.id}`,
+      kind: 'quote', permission: 'quotes.manage', url: `/admin/devis/${q.id}`,
       title: `Devis ${q.number} ${DECISION_LABELS[decision]}`, body: q.contactName,
     });
     const team = await getSetting('contact.email', tx);

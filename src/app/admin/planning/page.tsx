@@ -15,7 +15,7 @@ const today = () => localDay(new Date());
 const dayLabel = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Libreville' });
 
 export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ poste?: string; prestation?: string }> }) {
-  const actor = await requireStaff('garage.read');
+  const actor = await requireStaff('garage.manage');
   const query = await searchParams;
   const hours = await getOpeningHours();
   const closures = await listClosures();

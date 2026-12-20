@@ -102,7 +102,7 @@ async function seedBanner(actor: Actor) {
   });
 }
 
-/* ---------- Personnel : un livreur et un mécanicien ---------- */
+/* ---------- Personnel : un compte par rôle ---------- */
 
 interface DemoStaff { driver: Actor; mechanic: Actor }
 
@@ -122,6 +122,10 @@ async function seedStaff(actor: Actor): Promise<DemoStaff> {
     }
     return { type: 'user', userId: user.id, name, isStaff: true, permissions: (await getUserPermissions(user.id)).permissions };
   };
+  await member('sales_manager', 'Commercial Démo', MAIL('commercial'), 'Responsable commercial (démo)');
+  await member('stock_manager', 'Magasinier Démo', MAIL('stock'), 'Gestionnaire de stock (démo)');
+  await member('garage_manager', 'Chef d’atelier Démo', MAIL('garage'), 'Responsable garage (démo)');
+  await member('accountant', 'Comptable Démo', MAIL('comptable'), 'Comptable (démo)');
   return {
     driver: await member('driver', 'Livreur Démo', MAIL('livreur'), 'Livreur (démo)'),
     mechanic: await member('mechanic', 'Mécanicien Démo', MAIL('mecanicien'), 'Mécanicien (démo)'),

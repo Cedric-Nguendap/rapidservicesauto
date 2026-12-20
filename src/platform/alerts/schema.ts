@@ -3,7 +3,8 @@ import { createdAt, id } from '@/platform/db/columns';
 
 /**
  * Alertes du personnel (nouvelle commande, rendez-vous demandé…), diffusées en temps réel au back-office.
- * Chaque alerte n'est visible que des membres ayant la permission indiquée.
+ * Destinataires : une personne précise (`recipientId`), sinon les membres ayant `permission` et, si elle est
+ * indiquée, `alsoRequires`. Les administrateurs (droit `alerts.all`) les voient toutes.
  */
 export const staffAlerts = pgTable(
   'staff_alerts',
@@ -15,6 +16,8 @@ export const staffAlerts = pgTable(
     body: text(),
     url: text().notNull(),
     permission: text().notNull(),
+    alsoRequires: text(),
+    recipientId: uuid(),
     createdAt: createdAt(),
   },
   (t) => [index('staff_alerts_created_idx').on(t.createdAt)],

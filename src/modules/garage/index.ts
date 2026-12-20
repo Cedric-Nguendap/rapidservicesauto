@@ -5,7 +5,7 @@ export {
 export { WEEKDAYS, localDay, localInstant, addDays, isoWeekday, type OpeningRange, type DaySlots } from './domain/availability';
 export { PRICING_TYPES, RESOURCE_TYPES, formatDuration, type PricingType, type ResourceType } from './domain/services';
 export {
-  bookAppointment, createStaffAppointment, confirmAppointment, proposeAppointment, changeAppointmentStatus, saveAppointmentNotes, listAppointments,
+  bookAppointment, createStaffAppointment, confirmAppointment, proposeAppointment, changeAppointmentStatus, saveAppointmentNotes, listAppointments, seesOnlyOwnAppointments,
   getAppointment, getAppointmentForCustomer, listCustomerAppointments, respondToProposal, cancelMyAppointment, countPendingAppointments,
   sendAppointmentReminders, appointmentDate, appointmentUrl, APPOINTMENT_VIEWS, type AppointmentView, type BookingInput, type StaffAppointmentInput,
 } from './application/appointments';

@@ -1,8 +1,10 @@
 import type { Metadata, Route } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { Wrench } from 'lucide-react';
 import { requireStaff } from '@/modules/identity/session';
 import { listInterventions, PHASES } from '@/modules/interventions';
+import { can } from '@/platform/rbac';
 import { PHASE_TONES } from '@/app/_shared/interventions';
 import { EmptyState, formatDateTime, PageHeader, Pill } from '@/ui/display';
 
@@ -11,6 +13,7 @@ export const metadata: Metadata = { title: 'Mes interventions' };
 /** Vue mécanicien, pensée pour le téléphone : les véhicules qui lui sont affectés, du plus ancien au plus récent. */
 export default async function WorkshopPage() {
   const actor = await requireStaff('interventions.assigned', 'interventions.manage');
+  if (!can(actor, 'interventions.assigned')) redirect('/admin/interventions'); // Un responsable suit tout l'atelier.
   const [current, ready] = await Promise.all([
     listInterventions(actor, { view: 'en_cours', pageSize: 50 }),
     listInterventions(actor, { view: 'prets', pageSize: 20 }),

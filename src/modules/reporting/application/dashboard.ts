@@ -128,18 +128,22 @@ export async function getDashboard(actor: Actor, period: Period, now = new Date(
 
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
-/** Compteurs du menu du back-office : uniquement ceux que l'utilisateur a le droit de voir. */
-export async function getNavCounters(actor: Actor): Promise<Partial<Record<'orders' | 'stock' | 'requests' | 'deliveries' | 'appointments' | 'quotes' | 'interventions' | 'returns' | 'reviews', number>>> {
+/** Pastilles du menu : seulement ce que la personne a le droit de traiter, jamais ce qu'elle peut juste consulter. */
+export async function getNavCounters(actor: Actor): Promise<Partial<Record<'orders' | 'stock' | 'requests' | 'deliveries' | 'myDeliveries' | 'appointments' | 'quotes' | 'interventions' | 'returns' | 'reviews', number>>> {
   const db = getDb();
   const entries = await Promise.all([
-    can(actor, 'orders.read') ? db.select({ n: count() }).from(orders).where(eq(orders.status, 'confirmed')).then((r) => ['orders', r[0]?.n ?? 0] as const) : null,
-    can(actor, 'stock.read') ? listStock(actor, { filter: 'low', pageSize: 1 }).then((r) => ['stock', r.total] as const) : null,
+    can(actor, 'orders.manage') ? db.select({ n: count() }).from(orders).where(eq(orders.status, 'confirmed')).then((r) => ['orders', r[0]?.n ?? 0] as const) : null,
+    can(actor, 'stock.manage') ? listStock(actor, { filter: 'low', pageSize: 1 }).then((r) => ['stock', r.total] as const) : null,
     can(actor, 'requests.manage') ? countOpenRequests().then((n) => ['requests', n] as const) : null,
-    can(actor, 'garage.read') ? countPendingAppointments().then((n) => ['appointments', n] as const) : null,
-    can(actor, 'quotes.read') ? countQuotesToHandle().then((n) => ['quotes', n] as const) : null,
-    can(actor, 'orders.read') ? countReturnsToHandle().then((n) => ['returns', n] as const) : null,
+    can(actor, 'garage.manage') ? countPendingAppointments().then((n) => ['appointments', n] as const) : null,
+    can(actor, 'quotes.manage') ? countQuotesToHandle().then((n) => ['quotes', n] as const) : null,
+    can(actor, 'orders.manage') ? countReturnsToHandle().then((n) => ['returns', n] as const) : null,
     can(actor, 'content.manage') ? countPendingReviews().then((n) => ['reviews', n] as const) : null,
     can(actor, 'interventions.manage', 'interventions.assigned') ? countOpenInterventions(actor).then((n) => ['interventions', n] as const) : null,
+    actor.userId && can(actor, 'deliveries.assigned')
+      ? db.select({ n: count() }).from(deliveries)
+        .where(and(eq(deliveries.driverUserId, actor.userId), inArray(deliveries.status, ['assigned', 'in_transit']))).then((r) => ['myDeliveries', r[0]?.n ?? 0] as const)
+      : null,
     can(actor, 'deliveries.manage')
       ? db.select({ n: count() }).from(deliveries).innerJoin(orders, eq(orders.id, deliveries.orderId))
         .where(and(eq(deliveries.status, 'pending'), inArray(orders.status, ['confirmed', 'preparing']))).then((r) => ['deliveries', r[0]?.n ?? 0] as const)

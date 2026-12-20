@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Bell, BellRing, CalendarClock, Download, FileText, MessageSquare, ShoppingBag, Star, Undo2, Volume2, VolumeX, Wallet, X, type LucideProps,
+  Bell, BellRing, CalendarClock, Download, FileText, MessageSquare, PackageMinus, ShoppingBag, Star, Truck, Undo2, Volume2, VolumeX, Wallet, Wrench, X, type LucideProps,
 } from 'lucide-react';
 import { ALERT_KINDS, type AlertKind, type StaffAlert } from '@/platform/alerts/kinds';
 import { buttonClass } from '@/ui/button';
@@ -25,6 +25,9 @@ const KIND_STYLE: Record<AlertKind, { icon: ComponentType<LucideProps>; tone: st
   quote: { icon: FileText, tone: 'bg-blue-100 text-blue-700' },
   return: { icon: Undo2, tone: 'bg-yellow-50 text-yellow-800' },
   review: { icon: Star, tone: 'bg-yellow-50 text-yellow-800' },
+  intervention: { icon: Wrench, tone: 'bg-blue-100 text-blue-700' },
+  delivery: { icon: Truck, tone: 'bg-orange-100 text-orange-700' },
+  stock: { icon: PackageMinus, tone: 'bg-yellow-50 text-yellow-800' },
 };
 
 interface InstallPrompt extends Event {
@@ -64,11 +67,11 @@ async function claim(id: string): Promise<boolean> {
   });
 }
 
-async function showSystemNotification(alert: StaffAlert, silent: boolean) {
+async function showSystemNotification(alert: StaffAlert, silent: boolean, userId: string) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const options: NotificationOptions & { renotify?: boolean; requireInteraction?: boolean } = {
     body: alert.body ?? ALERT_KINDS[alert.kind], tag: alert.id, icon: '/brand/app-192.png', badge: '/brand/app-96.png',
-    data: { url: alert.url }, silent, requireInteraction: alert.kind === 'order',
+    data: { url: alert.url, userId }, silent, requireInteraction: alert.kind === 'order',
   };
   const registration = await navigator.serviceWorker?.getRegistration('/admin').catch(() => undefined);
   if (registration) {
@@ -82,11 +85,19 @@ async function showSystemNotification(alert: StaffAlert, silent: boolean) {
   }
 }
 
+/** Poste partagé : les notifications Windows de la personne précédente disparaissent quand une autre se connecte. */
+async function clearOthersNotifications(userId: string) {
+  const registration = await navigator.serviceWorker?.getRegistration('/admin');
+  for (const shown of (await registration?.getNotifications()) ?? []) {
+    if ((shown.data as { userId?: string } | null)?.userId !== userId) shown.close();
+  }
+}
+
 /**
  * Centre d'alertes du back-office : flux temps réel (SSE), cloche avec compteur, cartes à l'écran,
  * carillon, notifications système et pastille sur l'icône de l'application installée.
  */
-export function AlertCenter() {
+export function AlertCenter({ userId }: { userId: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [alerts, setAlerts] = useState<StaffAlert[]>([]);
@@ -110,7 +121,8 @@ export function AlertCenter() {
   const installed = justInstalled || standalone;
   const activationHidden = dismissed || storedDismiss;
   const [now, setNow] = useState(() => Date.now());
-  const newest = useRef<string | null>(null);
+  // Alertes déjà reçues. Pas une comparaison d'identifiants : deux opérations simultanées peuvent arriver dans le désordre.
+  const seen = useRef<Set<string> | null>(null);
   const soundRef = useRef(true);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -121,6 +133,7 @@ export function AlertCenter() {
   // Service worker, installation, déblocage du son, navigation demandée par une notification système.
   useEffect(() => {
     void navigator.serviceWorker?.register('/admin-sw.js', { scope: '/admin' }).catch(() => undefined);
+    void clearOthersNotifications(userId).catch(() => undefined);
 
     const onInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -149,7 +162,7 @@ export function AlertCenter() {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       clearInterval(clock);
     };
-  }, [router]);
+  }, [router, userId]);
 
   const announce = useCallback(async (fresh: StaffAlert[]) => {
     if (fresh.length === 0) return;
@@ -163,9 +176,9 @@ export function AlertCenter() {
     if (document.visibilityState === 'hidden' || !document.hasFocus() || !played) {
       const summary = fresh.length > 1 ? { ...latest, title: `${fresh.length} nouvelles alertes`, body: fresh.map((a) => a.title).join('\n') } : latest;
       // Sans carillon (son coupé ou bloqué), la notification système garde le son de Windows.
-      await showSystemNotification(summary, played).catch(() => undefined);
+      await showSystemNotification(summary, played, userId).catch(() => undefined);
     }
-  }, []);
+  }, [userId]);
 
   // Flux temps réel : le navigateur se reconnecte seul ; les alertes arrivées pendant la coupure sont annoncées.
   useEffect(() => {
@@ -177,14 +190,25 @@ export function AlertCenter() {
       setConnected(true);
       setAlerts(data.alerts);
       setUnread(data.unread);
-      const previous = newest.current;
-      newest.current = data.alerts[0]?.id ?? previous;
-      if (previous) void announce(data.alerts.filter((a) => a.id > previous));
+      const known = seen.current;
+      seen.current = new Set([...(known ?? []), ...data.alerts.map((a) => a.id)]);
+      // Coupure : seules les alertes plus récentes que la dernière reçue sont annoncées, pas les anciennes que la liste fait remonter.
+      const last = [...(known ?? [])].sort().at(-1);
+      if (known) void announce(data.alerts.filter((a) => !known.has(a.id) && (!last || a.id > last)));
+    });
+    // Droits modifiés : la liste et le menu ne montrent plus que ce qui concerne le nouveau rôle.
+    source.addEventListener('rights', (event) => {
+      const data = JSON.parse((event as MessageEvent<string>).data) as { alerts: StaffAlert[]; unread: number };
+      for (const { id } of data.alerts) seen.current?.add(id);
+      setAlerts(data.alerts);
+      setUnread(data.unread);
+      setCards([]);
+      router.refresh();
     });
     source.addEventListener('alert', (event) => {
       const alert = JSON.parse((event as MessageEvent<string>).data) as StaffAlert;
-      if (newest.current && alert.id <= newest.current) return;
-      newest.current = alert.id;
+      if (seen.current?.has(alert.id)) return;
+      (seen.current ??= new Set()).add(alert.id);
       setAlerts((current) => [alert, ...current].slice(0, 30));
       setUnread((n) => n + 1);
       void announce([alert]);
@@ -264,7 +288,7 @@ export function AlertCenter() {
   const test = async () => {
     await unlockAudio();
     if (soundRef.current) playChime('order');
-    await showSystemNotification({ id: `test-${Date.now()}`, kind: 'order', title: 'Test des alertes', body: 'Les notifications fonctionnent sur cet ordinateur.', url: '/admin', createdAt: new Date().toISOString() }, soundRef.current);
+    await showSystemNotification({ id: `test-${Date.now()}`, kind: 'order', title: 'Test des alertes', body: 'Les notifications fonctionnent sur cet ordinateur.', url: '/admin', createdAt: new Date().toISOString() }, soundRef.current, userId);
   };
 
   const needsActivation = !activationHidden && (permission === 'default' || soundBlocked);
@@ -353,7 +377,7 @@ export function AlertCenter() {
       {needsActivation && (
         <div role="region" aria-label="Activer les alertes" className="fixed right-4 bottom-4 z-50 w-[min(380px,calc(100vw-2rem))] rounded-md bg-blue-900 p-4 text-white shadow-lg">
           <p className="flex items-center gap-2 font-display text-lg font-bold tracking-wide uppercase"><BellRing size={20} aria-hidden="true" />Alertes de l’équipe</p>
-          <p className="mt-1 text-sm text-blue-100">Recevez un son et une notification Windows à chaque nouvelle commande, rendez-vous ou demande client.</p>
+          <p className="mt-1 text-sm text-blue-100">Recevez un son et une notification Windows dès qu’un événement concerne votre rôle ou une tâche qui vous est confiée.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => void activate()} className={buttonClass('primary', 'sm')}>Activer les alertes</button>
             <button type="button" onClick={() => { localStorage.setItem(DISMISS_KEY, '1'); setDismissed(true); }} className="min-h-11 px-3 text-sm font-semibold text-blue-100 underline">Plus tard</button>

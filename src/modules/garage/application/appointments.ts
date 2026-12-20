@@ -9,7 +9,7 @@ import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { pgErrorCode } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
-import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
+import { can, requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { checkToken, deriveToken } from '@/platform/security/derive';
 import { nextNumber } from '@/platform/sequences';
 import { getSetting } from '@/platform/settings';
@@ -270,6 +270,12 @@ async function servicesByAppointment(ids: string[]) {
   return map;
 }
 
+/** Un mécanicien ne voit que les rendez-vous à l'origine de ses interventions ; les autres n'existent pas pour lui. */
+export const seesOnlyOwnAppointments = (actor: Actor) => can(actor, 'interventions.assigned') && !can(actor, 'garage.manage', 'interventions.manage');
+const visibleTo = (actor: Actor) => (seesOnlyOwnAppointments(actor)
+  ? sql`exists (select 1 from interventions i join intervention_assignments m on m.intervention_id = i.id where i.appointment_id = "appointments"."id" and m.mechanic_user_id = ${actor.userId})`
+  : undefined);
+
 export async function listAppointments(actor: Actor, view: AppointmentView, now = new Date()) {
   requirePermission(actor, 'garage.read');
   const dayStart = new Date(`${localDay(now)}T00:00:00+01:00`);
@@ -281,7 +287,7 @@ export async function listAppointments(actor: Actor, view: AppointmentView, now 
     tous: undefined,
   }[view];
   const rows = await getDb().select({ a: appointments, resource: garageResources.name }).from(appointments)
-    .leftJoin(garageResources, eq(garageResources.id, appointments.resourceId)).where(where)
+    .leftJoin(garageResources, eq(garageResources.id, appointments.resourceId)).where(and(where, visibleTo(actor)))
     .orderBy(view === 'tous' ? desc(appointments.startsAt) : asc(appointments.startsAt)).limit(200);
   const services = await servicesByAppointment(rows.map((r) => r.a.id));
   return rows.map((r) => ({ ...r.a, resource: r.resource, services: services.get(r.a.id) ?? [] }));
@@ -302,7 +308,7 @@ async function detail(a: Appointment) {
 
 export async function getAppointment(actor: Actor, id: string) {
   requirePermission(actor, 'garage.read');
-  const [a] = await getDb().select().from(appointments).where(eq(appointments.id, id));
+  const [a] = await getDb().select().from(appointments).where(and(eq(appointments.id, id), visibleTo(actor)));
   if (!a) return null;
   const changes = await getDb().select().from(appointmentStatusHistory)
     .where(eq(appointmentStatusHistory.appointmentId, id)).orderBy(asc(appointmentStatusHistory.createdAt));

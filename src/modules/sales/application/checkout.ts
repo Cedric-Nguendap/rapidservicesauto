@@ -113,7 +113,7 @@ export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{
   });
   if (alertTeam) {
     await raiseAlert(tx, {
-      kind: 'order', permission: 'orders.read', url: `/admin/commandes/${order!.id}`,
+      kind: 'order', permission: 'orders.manage', url: `/admin/commandes/${order!.id}`,
       title: `Nouvelle commande ${number} · ${formatAmount(grandTotal)}`,
       body: `${input.contactName} · ${input.fulfillmentMethod === 'delivery' ? 'livraison' : 'retrait au garage'}`,
     });

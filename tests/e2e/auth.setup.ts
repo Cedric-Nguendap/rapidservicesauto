@@ -45,5 +45,21 @@ setup('connexion administrateur', async ({ page }) => {
     await expect(page.locator('[role=status]').first()).toBeVisible();
   }
 
+  // Facturation (scénario intervention) : raison sociale, mentions légales, puis activation.
+  for (const [name, value] of [['company.legal_name', 'Garage de test (fictif)'], ['billing.legal_mentions', 'Mentions fictives de test.']] as const) {
+    const field = page.locator(`[name="${name}"]`);
+    if (await field.inputValue()) continue;
+    await field.fill(value);
+    await page.locator('form').filter({ has: field }).locator('button[type=submit]').click();
+    await expect(page.locator('[role=status]').first()).toBeVisible();
+    await page.reload();
+  }
+  const invoices = page.locator('[name="billing.invoices_enabled"][type=checkbox]');
+  if (!(await invoices.isChecked())) {
+    await invoices.check({ force: true });
+    await page.locator('form').filter({ has: invoices }).locator('button[type=submit]').click();
+    await expect(page.locator('[role=status]').first()).toBeVisible();
+  }
+
   await page.context().storageState({ path: ADMIN_STATE });
 });

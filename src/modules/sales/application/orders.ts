@@ -8,6 +8,7 @@ import { stockReservations } from '@/modules/inventory/infra/schema';
 import { notify, type EventCode } from '@/modules/notifications';
 import { recordManualPayment, type ManualMethod } from '@/modules/payments';
 import { releaseCoupon } from '@/modules/pricing';
+import { alertPerson, raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
@@ -150,6 +151,9 @@ export async function completePickup(actor: Actor, orderId: string, input: { cod
   });
 }
 
+const alertDriver = (tx: Transaction, driverId: string, actor: Actor, title: string, body?: string) =>
+  alertPerson(tx, driverId, actor, { kind: 'delivery', url: '/admin/tournees', title, body });
+
 async function checkDriverAccess(actor: Actor, delivery: Delivery): Promise<void> {
   if (can(actor, 'deliveries.manage', 'orders.manage')) return;
   requirePermission(actor, 'deliveries.assigned');
@@ -170,6 +174,12 @@ export async function assignDriver(actor: Actor, orderId: string, driverUserId: 
     }
     await setDeliveryStatus(tx, delivery, driverUserId ? 'assigned' : 'pending', actor, { driverUserId });
     await recordAudit(tx, { actor: toAuditActor(actor), action: 'delivery.assigned', entityType: 'order', entityId: order.id, before: { driver: delivery.driverUserId }, after: { driver: driverUserId } });
+    if (delivery.driverUserId === driverUserId) return;
+    if (delivery.driverUserId) await alertDriver(tx, delivery.driverUserId, actor, `Livraison ${order.number} retirée de votre tournée`);
+    if (driverUserId) {
+      const address = order.shippingAddress;
+      await alertDriver(tx, driverUserId, actor, `Livraison ${order.number} pour vous`, [address?.recipientName ?? order.contactName, address?.district ?? address?.city].filter(Boolean).join(' · '));
+    }
   });
 }
 
@@ -214,6 +224,7 @@ export async function failDelivery(actor: Actor, orderId: string, reason: string
     if (delivery.status !== 'in_transit') throw new AppError('PRECONDITION_FAILED', 'Cette livraison n’est pas en cours.');
     await setDeliveryStatus(tx, delivery, 'failed', actor, { failureReason: reason }, reason);
     await transition(tx, order, 'preparing', actor, `Livraison échouée : ${reason}`);
+    await raiseAlert(tx, { kind: 'delivery', permission: 'deliveries.manage', url: '/admin/livraisons', title: `Livraison ${order.number} impossible`, body: reason });
   });
 }
 
@@ -222,7 +233,10 @@ async function cancel(tx: Transaction, order: Order, actor: Actor, reason: strin
   await releaseReservations(tx, 'order_item', await itemIds(tx, order.id));
   await releaseCoupon(tx, order.id);
   const [delivery] = await tx.select().from(deliveries).where(eq(deliveries.orderId, order.id)).for('update');
-  if (delivery && delivery.status !== 'delivered' && delivery.status !== 'failed') await setDeliveryStatus(tx, delivery, 'failed', actor, { failureReason: 'Commande annulée' }, reason);
+  if (delivery && delivery.status !== 'delivered' && delivery.status !== 'failed') {
+    await setDeliveryStatus(tx, delivery, 'failed', actor, { failureReason: 'Commande annulée' }, reason);
+    if (delivery.driverUserId) await alertDriver(tx, delivery.driverUserId, actor, `Commande ${order.number} annulée : ne pas livrer`, reason);
+  }
 }
 
 export async function cancelOrder(actor: Actor, orderId: string, reason: string): Promise<void> {

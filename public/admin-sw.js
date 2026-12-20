@@ -51,11 +51,15 @@ const stored = (path) => caches.open(CACHE).then((cache) => cache.match(path));
 /** Serveur injoignable : l'application hors ligne si elle est installée, sinon la page d'erreur habituelle. */
 async function openBackOffice(request) {
   let response;
-  try {
-    response = await fetch(request);
-    if (response.status < 502 || response.status > 504) return response;
-  } catch {
-    response = Response.error();
+  // Second essai : une micro-coupure ne doit pas faire basculer un poste hors ligne.
+  for (const delay of [0, 700]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      response = await fetch(request);
+      if (response.status < 502 || response.status > 504) return response;
+    } catch {
+      response = Response.error();
+    }
   }
   return (await stored(SHELL)) ? Response.redirect(SHELL, 302) : response;
 }

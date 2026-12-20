@@ -45,6 +45,8 @@ fournisseur, remplir les champs, **Enregistrer**, puis **Tester la configuration
 **Administration → Personnel et rôles** : inviter un membre de l'équipe et lui attribuer un ou plusieurs rôles.
 Rôles fournis : Super administrateur, Administrateur, Responsable commercial, Gestionnaire de stock,
 Responsable garage, Mécanicien, Comptable, Livreur. Chacun ne voit que les menus de ses permissions.
+Le mécanicien ne voit que ses interventions et leurs rendez-vous, le livreur que ses livraisons. Un droit modifié
+s'applique en moins d'une minute sur les écrans déjà ouverts, sans se reconnecter.
 
 - **Double authentification (code OTP)** : **Paramètres → Sécurité** (super administrateur).
   - *Activer* : obligatoire pour tout le personnel, demandée aux clients qui l'ont configurée. Un membre du
@@ -176,16 +178,23 @@ chaque message contient un lien de désabonnement.
 
 Le back-office prévient l'équipe **dès qu'un client agit sur le site**, sans recharger la page : un **son**, une
 **carte** en haut à droite de l'écran et, si la fenêtre est réduite ou cachée, une **notification Windows** (comme
-WhatsApp Web). Chacun ne reçoit que les alertes de son rôle :
+WhatsApp Web). Chacun ne reçoit que ce qui concerne son rôle ou une tâche qui lui est confiée ; les administrateurs
+(droit « Recevoir toutes les alertes ») reçoivent tout :
 
 | Alerte | Qui la reçoit |
 |---|---|
-| Nouvelle commande en ligne | Accès aux commandes |
+| Nouvelle commande en ligne | Ceux qui traitent les commandes |
 | Paiement Mobile Money reçu | Accès aux paiements |
 | Rendez-vous demandé en ligne | Gestion des rendez-vous |
-| Demande client (pièce, devis, contact) | Traitement des demandes |
-| Devis accepté ou refusé en ligne | Accès aux devis |
-| Retour demandé par un client | Accès aux commandes |
+| Demande client | Pièce ou question produit : les ventes ; devis d'atelier : le garage ; contact : les deux |
+| Demande confiée à quelqu'un | Cette personne |
+| Devis accepté ou refusé en ligne | Ceux qui établissent les devis |
+| Retour demandé par un client | Ceux qui traitent les commandes |
+| Intervention affectée, retirée ou changeant d'étape | Les mécaniciens affectés à cette intervention |
+| Travaux finis ou pièces attendues | Le responsable du garage |
+| Livraison affectée, retirée ou annulée | Le livreur concerné |
+| Livraison impossible | Ceux qui gèrent les livraisons |
+| Stock bas ou rupture | Le gestionnaire de stock |
 | Avis client à modérer | Modération des avis |
 
 **Mise en place sur un ordinateur (une seule fois)**, avec Google Chrome ou Microsoft Edge :
@@ -348,7 +357,7 @@ et peut être relancé sans créer de doublon.
 | Commandes | ventes comptoir terminées, commande à traiter, prête au retrait, retirée, en livraison, livrée et encaissée, annulée |
 | Achats | 2 fournisseurs ; bons reçu en partie, envoyé, brouillon |
 | Atelier | prestations, horaires, postes, 2 rendez-vous, devis envoyé, devis accepté devenu intervention en réparation, véhicule en diagnostic |
-| Personnel | un livreur et un mécanicien (mot de passe : variable `SEED_DEMO_PASSWORD`, sinon « Mot de passe oublié ») |
+| Personnel | un compte par rôle : commercial, magasinier, chef d’atelier, mécanicien, livreur, comptable (`commercial.demo@exemple.test`, `stock.demo@…`, `garage.demo@…`, `mecanicien.demo@…`, `livreur.demo@…`, `comptable.demo@…` ; mot de passe : variable `SEED_DEMO_PASSWORD`, sinon « Mot de passe oublié ») |
 | Marketing | promotion −10 % filtration, codes `DEMO10` et `DEMOLIVRAISON`, bannière, avis publié et avis à modérer |
 | Contenus | conseils, page « Livraison et retours », FAQ, 2 zones de livraison |
 

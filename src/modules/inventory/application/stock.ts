@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { productVariants, products } from '@/modules/catalog/infra/schema';
+import { raiseAlert } from '@/platform/alerts';
 import type { Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { enqueue } from '@/platform/jobs';
@@ -13,6 +14,19 @@ export async function defaultLocationId(tx: Transaction): Promise<string> {
   const [row] = await tx.select({ id: stockLocations.id }).from(stockLocations).where(eq(stockLocations.isDefault, true));
   if (!row) throw new AppError('PRECONDITION_FAILED', 'Aucun emplacement de stock par défaut.');
   return row.id;
+}
+
+/** Alerte le gestionnaire au moment où un article passe sous son seuil (sans seuil : quand il est épuisé), pas à chaque sortie. */
+async function alertLowStock(tx: Transaction, variantId: string, before: number, after: number) {
+  if (after >= before) return;
+  const [variant] = await tx.select({ threshold: productVariants.lowStockThreshold, sku: productVariants.sku, name: products.name }).from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId)).where(eq(productVariants.id, variantId));
+  const threshold = variant?.threshold ?? 0;
+  if (!variant || before <= threshold || after > threshold) return;
+  await raiseAlert(tx, {
+    kind: 'stock', permission: 'stock.manage', url: `/admin/stock/${variantId}`,
+    title: after <= 0 ? `Rupture de stock · ${variant.name}` : `Stock bas · ${variant.name}`, body: `${variant.sku} · ${after} disponible(s)`,
+  });
 }
 
 export interface MovementInput {
@@ -50,6 +64,7 @@ export async function applyMovement(tx: Transaction, input: MovementInput, relea
     unitCost: input.unitCost ?? null, reference: input.reference ?? null, reason: input.reason ?? null,
     performedBy: input.performedBy ?? null, idempotencyKey: input.idempotencyKey,
   });
+  await alertLowStock(tx, input.variantId, item!.onHand - item!.reserved, onHand - reserved);
   if (item!.onHand - item!.reserved <= 0 && onHand - reserved > 0) {
     await enqueue('inventory.back_in_stock', { variantId: input.variantId }, { tx });
   }
@@ -73,9 +88,13 @@ export async function reserveStock(tx: Transaction, sourceType: ReservationSourc
     const [row] = await tx.update(inventoryItems)
       .set({ reserved: sql`${inventoryItems.reserved} + ${line.quantity}` })
       .where(and(eq(inventoryItems.variantId, line.variantId), eq(inventoryItems.locationId, locationId), sql`${inventoryItems.onHand} - ${inventoryItems.reserved} >= ${line.quantity}`))
-      .returning({ id: inventoryItems.id });
-    if (!row) missing.push(line.variantId);
-    else await tx.insert(stockReservations).values({ ...line, locationId, sourceType });
+      .returning({ available: sql<number>`${inventoryItems.onHand} - ${inventoryItems.reserved}` });
+    if (!row) {
+      missing.push(line.variantId);
+      continue;
+    }
+    await tx.insert(stockReservations).values({ ...line, locationId, sourceType });
+    await alertLowStock(tx, line.variantId, row.available + line.quantity, row.available);
   }
   if (missing.length) {
     const names = await tx.select({ name: products.name }).from(productVariants)

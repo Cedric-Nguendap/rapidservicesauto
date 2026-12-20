@@ -5,6 +5,7 @@
  */
 export const PERMISSIONS = {
   'dashboard.read': 'Voir le tableau de bord',
+  'alerts.all': 'Recevoir toutes les alertes, y compris celles des autres (administrateurs)',
   'reports.finance': 'Voir les indicateurs financiers et exporter les rapports',
   'orders.read': 'Voir les commandes',
   'orders.manage': 'Traiter les commandes',
@@ -23,7 +24,7 @@ export const PERMISSIONS = {
   'purchasing.read': 'Voir les fournisseurs et achats',
   'purchasing.manage': 'Gérer les fournisseurs et achats',
   'promotions.manage': 'Gérer promotions, coupons et fidélité',
-  'garage.read': 'Voir le planning et les rendez-vous',
+  'garage.read': 'Voir les rendez-vous (mécanicien : seulement ceux de ses interventions)',
   'garage.manage': 'Gérer prestations, planning et rendez-vous',
   'quotes.read': 'Voir les devis',
   'quotes.manage': 'Établir et envoyer des devis',

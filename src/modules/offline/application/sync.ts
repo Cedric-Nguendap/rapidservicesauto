@@ -178,6 +178,7 @@ export async function resolveOfflineConflict(actor: Actor, id: string, decision:
       await recordAudit(tx, { ...audit, action: 'offline.dismissed', reason: decision.reason });
       return { status: 'dismissed', reference: null };
     }
+    if (decision.kind === 'accept_prices') requirePermission(actor, 'payments.manage');
     const outcome = await attempt(tx, actor, row, decision.kind === 'accept_prices');
     if (outcome.status === 'conflict') throw new AppError('CONFLICT', outcome.error);
     await tx.update(offlineOperations).set({ ...outcome, ...resolved, resolution: decision.kind }).where(eq(offlineOperations.id, id));

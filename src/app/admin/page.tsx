@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
+import { redirect } from 'next/navigation';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { requireStaff } from '@/modules/identity/session';
 import { PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES } from '@/modules/payments';
@@ -9,7 +10,9 @@ import { PAYMENT_METHOD_LABELS } from '@/modules/sales';
 import { getEnv } from '@/platform/config/env';
 import { cn } from '@/ui/cn';
 import { Card, DataTable, fcfa, PageHeader, Pill } from '@/ui/display';
+import { can } from '@/platform/rbac';
 import { WeeklyBars } from './_components/weekly-bars';
+import { homeFor } from './nav';
 
 export const metadata: Metadata = { title: 'Tableau de bord' };
 
@@ -38,7 +41,8 @@ function Change({ value, period }: { value: number | null; period: Period }) {
 }
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
-  const actor = await requireStaff('dashboard.read');
+  const actor = await requireStaff();
+  if (!can(actor, 'dashboard.read')) redirect(homeFor(actor) as Route);
   const requested = (await searchParams).periode;
   const period: Period = isPeriod(requested) ? requested : '30j';
   const d = await getDashboard(actor, period);

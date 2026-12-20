@@ -4,13 +4,13 @@ import { products } from '@/modules/catalog/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { getMedia, storeImages } from '@/modules/media';
 import { notify } from '@/modules/notifications';
-import { raiseAlert } from '@/platform/alerts';
+import { alertPerson, raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
 import { getDb, type Transaction } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
-import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
+import { requirePermission, toAuditActor, type Actor, type Permission } from '@/platform/rbac';
 import { nextNumber } from '@/platform/sequences';
 import { getSetting } from '@/platform/settings';
 import { customerRequestEvents, customerRequestPhotos, customerRequests } from '../infra/schema';
@@ -19,6 +19,9 @@ export type RequestType = 'contact' | 'part_search' | 'product_question' | 'work
 export type RequestStatus = 'new' | 'in_progress' | 'answered' | 'closed';
 export const REQUEST_TYPES: Record<RequestType, string> = { contact: 'Contact', part_search: 'Pièce introuvable', product_question: 'Question produit', workshop_quote: 'Demande de devis atelier' };
 export const REQUEST_STATUSES: Record<RequestStatus, string> = { new: 'Nouvelle', in_progress: 'En cours', answered: 'Répondue', closed: 'Clôturée' };
+
+/** Métier alerté : les pièces pour les ventes, l'atelier pour le garage. Un simple contact alerte les deux. */
+const CONCERNS: Partial<Record<RequestType, Permission>> = { part_search: 'orders.manage', product_question: 'orders.manage', workshop_quote: 'quotes.manage' };
 
 export interface RequestInput {
   type: RequestType; name: string; phone: string | null; email: string | null; customerId: string | null; subject: string | null; message: string;
@@ -37,7 +40,7 @@ export async function submitRequest(input: RequestInput, photos: unknown[] = [])
     if (stored.length) await tx.insert(customerRequestPhotos).values(stored.map((m) => ({ requestId: row!.id, mediaId: m.id })));
     await notify(tx, { event: 'request.received', to: { email: input.email, phone: input.phone, customerId: input.customerId }, data: { name: input.name, number }, dedupeKey: `request:${row!.id}:received` });
     await raiseAlert(tx, {
-      kind: 'request', permission: 'requests.manage', url: `/admin/demandes/${row!.id}`,
+      kind: 'request', permission: 'requests.manage', alsoRequires: CONCERNS[input.type], url: `/admin/demandes/${row!.id}`,
       title: `${REQUEST_TYPES[input.type]} ${number}`, body: input.name,
     });
     const team = await getSetting('contact.email', tx);
@@ -107,6 +110,11 @@ export async function updateRequest(actor: Actor, id: string, input: { status: R
       .where(eq(customerRequests.id, id));
     if (before.status !== input.status) {
       await tx.insert(customerRequestEvents).values({ requestId: id, kind: 'status', authorId: actor.userId, body: `${REQUEST_STATUSES[before.status]} → ${REQUEST_STATUSES[input.status]}` });
+    }
+    if (input.assignedTo && input.assignedTo !== before.assignedTo) {
+      await alertPerson(tx, input.assignedTo, actor, {
+        kind: 'request', url: `/admin/demandes/${id}`, title: `Demande ${before.number} à suivre`, body: `${before.name} · confiée par ${actor.name}`,
+      });
     }
     await recordAudit(tx, { actor: toAuditActor(actor), action: 'request.updated', entityType: 'customer_request', entityId: id, before: { status: before.status, assignedTo: before.assignedTo }, after: input });
   });

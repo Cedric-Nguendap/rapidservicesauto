@@ -9,6 +9,7 @@ import { getMedia, storeImages } from '@/modules/media';
 import { notify } from '@/modules/notifications';
 import { convertAcceptedQuote, quoteStatus } from '@/modules/quotes';
 import { quotes } from '@/modules/quotes/infra/schema';
+import { alertPerson, raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Executor, type Transaction } from '@/platform/db/client';
 import { contains, pgErrorCode } from '@/platform/db/helpers';
@@ -34,6 +35,15 @@ async function vehicleLabel(i: Pick<Intervention, 'customerId' | 'customerVehicl
   if (!i.customerVehicleId) return i.vehicleText;
   const vehicle = (await listCustomerVehicles(i.customerId)).find((v) => v.id === i.customerVehicleId);
   return vehicle ? [vehicle.nickname, vehicle.label, vehicle.registrationPlate].filter(Boolean).join(' · ') : i.vehicleText;
+}
+
+/** Prévient l'équipe d'un changement d'étape : les mécaniciens affectés, et le responsable quand un mécanicien a fini ou attend des pièces. */
+async function alertTeam(tx: Transaction, actor: Actor, i: Intervention, phase: Phase) {
+  const content = { kind: 'intervention', url: `/admin/interventions/${i.id}`, title: `${i.number} · ${PHASES[phase]}`, body: (await vehicleLabel(i)) ?? i.contactName } as const;
+  if (!isManager(actor) && (phase === 'done' || phase === 'awaiting_parts')) await raiseAlert(tx, { ...content, permission: 'interventions.manage' });
+  if (phase === 'released') return;
+  const team = await tx.select({ userId: interventionAssignments.mechanicUserId }).from(interventionAssignments).where(eq(interventionAssignments.interventionId, i.id));
+  for (const { userId } of team) await alertPerson(tx, userId, actor, content);
 }
 
 async function notifyPhase(tx: Transaction, i: Intervention, phase: Phase) {
@@ -191,6 +201,7 @@ export async function changePhase(actor: Actor, id: string, to: Phase, note: str
       before: { phase: i.phase }, after: { phase: to }, reason: note ?? undefined,
     });
     if (NOTIFIED_PHASES.includes(to)) await notifyPhase(tx, row!, to);
+    await alertTeam(tx, actor, row!, to);
   });
 }
 
@@ -235,17 +246,26 @@ export async function assignMechanic(actor: Actor, id: string, userId: string, r
       await tx.update(interventionAssignments).set({ role: 'assistant' })
         .where(and(eq(interventionAssignments.interventionId, id), eq(interventionAssignments.role, 'lead')));
     }
+    const [already] = await tx.select({ role: interventionAssignments.role }).from(interventionAssignments)
+      .where(and(eq(interventionAssignments.interventionId, id), eq(interventionAssignments.mechanicUserId, userId)));
     await tx.insert(interventionAssignments).values({ interventionId: id, mechanicUserId: userId, role, assignedBy: actor.userId })
       .onConflictDoUpdate({ target: [interventionAssignments.interventionId, interventionAssignments.mechanicUserId], set: { role } });
     await recordAudit(tx, { actor: toAuditActor(actor), action: 'intervention.assigned', entityType: 'intervention', entityId: id, after: { userId, role } });
+    if (!already) {
+      await alertPerson(tx, userId, actor, {
+        kind: 'intervention', url: `/admin/interventions/${id}`, title: `Intervention ${i.number} pour vous`, body: [await vehicleLabel(i), i.reportedProblem].filter(Boolean).join(' · '),
+      });
+    }
   });
 }
 
 export async function unassignMechanic(actor: Actor, id: string, userId: string): Promise<void> {
   requirePermission(actor, 'interventions.manage');
   await getDb().transaction(async (tx) => {
-    await lockIntervention(tx, actor, id);
-    await tx.delete(interventionAssignments).where(and(eq(interventionAssignments.interventionId, id), eq(interventionAssignments.mechanicUserId, userId)));
+    const i = await lockIntervention(tx, actor, id);
+    const removed = await tx.delete(interventionAssignments)
+      .where(and(eq(interventionAssignments.interventionId, id), eq(interventionAssignments.mechanicUserId, userId))).returning({ id: interventionAssignments.interventionId });
+    if (removed.length) await alertPerson(tx, userId, actor, { kind: 'intervention', url: '/admin/atelier', title: `Intervention ${i.number} retirée de votre liste` });
     await recordAudit(tx, { actor: toAuditActor(actor), action: 'intervention.unassigned', entityType: 'intervention', entityId: id, after: { userId } });
   });
 }
