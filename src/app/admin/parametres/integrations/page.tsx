@@ -9,7 +9,7 @@ import { IntegrationCard } from './integration-card';
 
 export const metadata: Metadata = { title: 'Intégrations' };
 
-const REAL = new Set(['gcs', 'smtp', 'twilio', 'pawapay']);
+const REAL = new Set(['gcs', 'smtp', 'twilio', 'nufisend', 'pawapay']);
 
 function Status({ view }: { view: IntegrationView }) {
   if (REAL.has(view.effective)) return <Pill tone="success">Actif</Pill>;
@@ -26,7 +26,7 @@ export default async function IntegrationsPage() {
   const appUrl = getEnv().APP_URL;
   return (
     <>
-      <PageHeader title="Paramètres" subtitle="Services externes : stockage des fichiers, e-mails, SMS et paiement Mobile Money. Les mots de passe et clés sont chiffrés et ne sont jamais réaffichés." />
+      <PageHeader title="Paramètres" subtitle="Services externes : stockage des fichiers, e-mails, SMS, WhatsApp et paiement Mobile Money. Les mots de passe et clés sont chiffrés et ne sont jamais réaffichés." />
       <TabLinks items={SETTINGS_TABS} current="/admin/parametres/integrations" />
       {fromEnv.length > 0 && (
         <Alert tone="info" title="Configuration reprise du fichier d’environnement">

@@ -3,7 +3,7 @@
  * Partagé par le serveur et l'écran d'administration : aucune valeur secrète ici.
  */
 
-export type IntegrationCode = 'storage' | 'email' | 'sms' | 'payment';
+export type IntegrationCode = 'storage' | 'email' | 'sms' | 'whatsapp' | 'payment';
 
 export interface IntegrationField {
   name: string;
@@ -93,6 +93,22 @@ export const INTEGRATIONS: Record<IntegrationCode, IntegrationDefinition> = {
           { name: 'accountSid', label: 'Account SID', type: 'text', required: true, placeholder: 'AC…' },
           { name: 'authToken', label: 'Auth Token', type: 'secret', hint: 'Laisser vide pour conserver le jeton enregistré.' },
           { name: 'from', label: 'Expéditeur', type: 'text', required: true, hint: 'Numéro Twilio (+1…), nom d’expéditeur autorisé ou Messaging Service (MG…).' },
+        ],
+      },
+    ],
+  },
+  whatsapp: {
+    code: 'whatsapp',
+    title: 'WhatsApp',
+    description: 'Suivi des commandes, rendez-vous, devis et factures, avec le document joint.',
+    defaultDriver: 'off',
+    drivers: [
+      { code: 'off', label: 'Désactivé', fields: [], description: 'Aucun message WhatsApp n’est envoyé.' },
+      {
+        code: 'nufisend', label: 'NufiSend',
+        description: 'Le numéro WhatsApp se connecte d’abord dans NufiSend. Enregistrez ensuite la clé, puis synchronisez les modèles dans Notifications › WhatsApp.',
+        fields: [
+          { name: 'apiKey', label: 'Clé d’organisation', type: 'secret', required: true, placeholder: 'nfs_org_…', hint: 'NufiSend › API NufiSend. Laisser vide pour conserver la clé enregistrée.' },
         ],
       },
     ],

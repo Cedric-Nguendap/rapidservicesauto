@@ -5,7 +5,7 @@ import { dataDir, getEnv } from '@/platform/config/env';
 import { uuidv7 } from '@/platform/ids';
 
 /** Écrit un message sortant sur disque (développement et tests uniquement). */
-export async function writeToOutbox(channel: 'email' | 'sms', message: unknown): Promise<string> {
+export async function writeToOutbox(channel: 'email' | 'sms' | 'whatsapp', message: unknown): Promise<string> {
   const env = getEnv();
   if (env.APP_ENV === 'production') throw new Error('Adaptateur fake interdit en production');
   const id = uuidv7();

@@ -30,12 +30,14 @@ export type StorageConfig =
  */
 export type EmailConfig = { driver: 'off' | 'simulation' } | { driver: 'smtp'; host: string; port: number; secure: boolean; user?: string; password?: string; from: string };
 export type SmsConfig = { driver: 'off' | 'simulation' } | { driver: 'twilio'; accountSid: string; authToken: string; from: string };
+export type WhatsAppConfig = { driver: 'off' | 'simulation' } | { driver: 'nufisend'; apiKey: string; webhookId?: string; webhookSecret?: string };
 export type PaymentConfig = { driver: 'off' | 'simulation' } | { driver: 'pawapay'; baseUrl: string; token: string };
 
 interface ResolvedMap {
   storage: StorageConfig;
   email: EmailConfig;
   sms: SmsConfig;
+  whatsapp: WhatsAppConfig;
   payment: PaymentConfig;
 }
 
@@ -69,6 +71,11 @@ function fromRow(code: IntegrationCode, row: Row): ResolvedMap[IntegrationCode] 
       if (row.driver !== 'twilio' || !accountSid || !authToken || !from) return { driver: notConfigured() };
       return { driver: 'twilio', accountSid, authToken, from };
     }
+    case 'whatsapp': {
+      const apiKey = str(v.apiKey);
+      if (row.driver !== 'nufisend' || !apiKey) return { driver: notConfigured() };
+      return { driver: 'nufisend', apiKey, webhookId: str(v.webhookId), webhookSecret: str(v.webhookSecret) };
+    }
     case 'payment': {
       const token = str(v.apiToken);
       if (row.driver !== 'pawapay' || !token) return { driver: notConfigured() };
@@ -93,6 +100,8 @@ function fromEnv(code: IntegrationCode): ResolvedMap[IntegrationCode] {
       return env.SMS_DRIVER === 'twilio' && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM
         ? { driver: 'twilio', accountSid: env.TWILIO_ACCOUNT_SID, authToken: env.TWILIO_AUTH_TOKEN, from: env.TWILIO_FROM }
         : { driver: notConfigured() };
+    case 'whatsapp':
+      return { driver: notConfigured() };
     case 'payment':
       return env.PAYMENT_DRIVER === 'pawapay' && env.PAWAPAY_BASE_URL && env.PAWAPAY_API_TOKEN
         ? { driver: 'pawapay', baseUrl: env.PAWAPAY_BASE_URL, token: env.PAWAPAY_API_TOKEN }
@@ -119,6 +128,15 @@ export function getIntegration<C extends IntegrationCode>(code: C): Promise<Reso
 
 export function invalidateIntegrations(): void {
   cache().clear();
+}
+
+/** Ajoute des secrets obtenus du fournisseur lui-même (ex. signature de ses webhooks) à une configuration enregistrée. */
+export async function storeIntegrationSecrets(code: IntegrationCode, values: Record<string, string>): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    const [row] = await tx.select().from(integrationConfigs).where(eq(integrationConfigs.code, code)).for('update');
+    if (row) await tx.update(integrationConfigs).set({ secrets: encryptSecrets({ ...decryptSecrets(row.secrets), ...values }) }).where(eq(integrationConfigs.code, code));
+  });
+  invalidateIntegrations();
 }
 
 /* ---------- Écran d'administration ---------- */

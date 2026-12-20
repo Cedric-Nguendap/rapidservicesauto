@@ -5,6 +5,7 @@ import { getIntegration, type IntegrationCode } from '@/platform/integrations';
 import { getEmailProvider, SmtpProvider } from '@/integrations/email';
 import { getPaymentGateway } from '@/integrations/pawapay';
 import { getSmsProvider } from '@/integrations/sms';
+import { getWhatsAppProvider } from '@/integrations/whatsapp';
 import { getStorage } from '@/integrations/storage';
 
 /** 1 × 1 pixel WebP : fichier de contrôle du stockage. */
@@ -12,7 +13,7 @@ const PIXEL = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/
 
 /**
  * Essai réel d'un service avec la configuration ENREGISTRÉE : écriture et suppression d'un fichier,
- * e-mail ou SMS de test, lecture des opérateurs Mobile Money. Renvoie un message à afficher.
+ * e-mail ou SMS de test, lecture du compte WhatsApp et des opérateurs Mobile Money. Renvoie un message à afficher.
  */
 export async function checkIntegration(code: IntegrationCode, input: { to?: string | null } = {}): Promise<string> {
   const config = await getIntegration(code);
@@ -44,6 +45,12 @@ export async function checkIntegration(code: IntegrationCode, input: { to?: stri
         if (!to || !/^\+\d{8,15}$/.test(to)) throw new AppError('VALIDATION_FAILED', 'Numéro au format international, ex. +241XXXXXXXX.', { fieldErrors: { to: 'Numéro invalide' } });
         await (await getSmsProvider()).send({ to, body: 'Rapide Services Auto : test de configuration des SMS réussi.' });
         return `SMS de test envoyé au ${to}${simulated}.`;
+      }
+      case 'whatsapp': {
+        // Lecture du compte seulement : aucun message n'est envoyé, donc rien n'est facturé.
+        const account = await (await getWhatsAppProvider())!.account();
+        if (account.status !== 'connected') throw new AppError('PRECONDITION_FAILED', 'Clé valide, mais aucun numéro WhatsApp n’est connecté : connectez-le dans NufiSend.');
+        return `Connexion réussie${account.phone ? ` : ${[account.name, account.phone].filter(Boolean).join(', ')}` : ''}${simulated}. Synchronisez les modèles dans Notifications › WhatsApp.`;
       }
       case 'payment': {
         const gateway = await getPaymentGateway();
