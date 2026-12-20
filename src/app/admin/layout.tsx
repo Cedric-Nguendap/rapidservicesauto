@@ -6,6 +6,7 @@ import { countFailedNotifications } from '@/modules/notifications';
 import { getNavCounters } from '@/modules/reporting';
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
+import { OfflineKeeper } from '@/features/offline/offline-keeper';
 import { NavigationProgress } from '@/ui/navigation-progress';
 import { Toaster } from '@/ui/toast';
 import { AlertCenter } from './_components/alert-center';
@@ -49,6 +50,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         canSearch={can(actor, 'orders.read', 'customers.read', 'catalog.read')}
         signOut={signOutAction}
         alerts={<AlertCenter />}
+        notice={<OfflineKeeper userId={actor.userId!} />}
       >
         {children}
       </AdminShell>

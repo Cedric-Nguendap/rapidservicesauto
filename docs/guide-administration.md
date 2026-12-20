@@ -57,6 +57,30 @@ Responsable garage, Mécanicien, Comptable, Livreur. Chacun ne voit que les menu
 - Le dernier super administrateur ne peut pas être retiré.
 - Un compte désactivé perd immédiatement ses sessions.
 
+### Travailler hors ligne
+
+**Pilotage → Hors ligne.** À faire **une fois par personne et par appareil, avant la coupure**, avec Chrome ou Edge :
+choisir un code PIN, puis *Activer sur cet appareil*. La copie des données se met ensuite à jour toute seule toutes les
+10 minutes environ, tant que le back-office est ouvert.
+
+| Pendant la coupure | |
+|---|---|
+| Se connecter | Ouvrir le back-office comme d'habitude : l'écran hors ligne demande le nom et le code PIN |
+| Possible | Consulter produits, prix, stock, clients et rendez-vous ; vendre au comptoir (bon provisoire) ; entrées et sorties de stock ; étapes, tâches et notes d'atelier |
+| Impossible | Mobile Money, SMS et e-mails, factures, devis, commandes du site, première connexion sur un appareil |
+
+- **Retour de la connexion** : laisser l'écran hors ligne ouvert, l'envoi est automatique. Si l'écran a été fermé, un
+  bandeau orange du back-office rappelle les saisies à envoyer et demande le code PIN. Si la session a expiré, il
+  faut d'abord se reconnecter.
+- **Plusieurs postes** : pendant la coupure, ils ne voient pas les saisies des autres. Si deux postes ont vendu la même
+  dernière pièce, la seconde vente arrive dans **Hors ligne → Saisies à vérifier** : corriger le stock réel, puis
+  *Réessayer*. Si un prix a changé entre-temps, un responsable des paiements peut *Accepter les prix encaissés*.
+- **Date des ventes** : la commande est datée du retour de la connexion ; l'heure réelle et le numéro du bon (`HL-…`)
+  figurent dans sa note.
+- **Code PIN oublié** : il ne peut pas être retrouvé, et les saisies non envoyées de cet appareil sont perdues.
+- La copie ne s'ouvre plus après 7 jours sans contact avec le serveur. Désactiver un compte ou tout déconnecter ne
+  bloque donc un appareil hors ligne qu'à son retour en ligne, ou au bout de ces 7 jours.
+
 ## 3. Catalogue et stock
 
 - **Catalogue et stock → Produits** : fiche produit, variantes (une variante = un SKU), photos (10 Mo maximum),

@@ -14,6 +14,19 @@ un envoi de fichier ou un prestataire externe.
 | Exports | `reports.finance` (+ `invoices.read` pour les factures), 366 jours maximum | `reporting/application/exports.ts` |
 | Comptes | Mots de passe hachés (Better Auth), double authentification réglable pour tous les comptes (Paramètres › Sécurité), réinitialisation générale qui ferme toutes les sessions, aucune route `/api/auth` exposée, dernier super administrateur protégé | `modules/identity` |
 
+## Mode hors ligne
+
+- Le service worker ne met en cache que l'application hors ligne, qui ne contient aucune donnée. Les pages du back-office
+  ne sont jamais conservées.
+- La copie locale est limitée à ce que le rôle permet de voir, et **chiffrée** (AES-256-GCM). La clé de lecture est
+  elle-même chiffrée par le code PIN (PBKDF2, 600 000 itérations), qui n'est enregistré nulle part
+  (`features/offline/vault.ts`). Attente croissante après 5 codes faux, verrouillage après 15 minutes d'inactivité.
+- Chaque saisie reçue repasse par les droits et les règles habituels, une seule fois (`modules/offline`).
+
+**Risque accepté** : sur un appareil volé, un code de 6 chiffres peut être trouvé par force brute avec des outils
+spécialisés. N'activer ce mode que sur les appareils de l'entreprise, avec le chiffrement du disque (BitLocker), et
+préférer un code plus long.
+
 ## Limitation de débit (partagée entre processus, stockée dans PostgreSQL)
 
 Connexion (8 essais / 15 min par identifiant, 30 par IP), réinitialisation de mot de passe, codes de

@@ -25,13 +25,15 @@ interface Props {
   signOut: () => Promise<void>;
   /** Centre d'alertes temps réel (cloche). */
   alerts: ReactNode;
+  /** Bandeau sous l'en-tête (saisies hors ligne à envoyer). */
+  notice?: ReactNode;
   children: ReactNode;
 }
 
 const countTone = { orange: 'bg-orange-500 text-blue-900', danger: 'bg-danger-600 text-white', yellow: 'bg-yellow-500 text-blue-900' };
 const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
-export function AdminShell({ groups, create, user, failedNotifications, canSearch, signOut, alerts, children }: Props) {
+export function AdminShell({ groups, create, user, failedNotifications, canSearch, signOut, alerts, notice, children }: Props) {
   const pathname = usePathname();
   const [drawerFor, setDrawerFor] = useState<string | null>(null);
   const open = drawerFor === pathname;
@@ -124,6 +126,7 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
             </div>
           </details>
         </header>
+        {notice}
         <main id="contenu" className="flex min-w-0 flex-col gap-5 px-4 py-6 lg:px-7 lg:py-7">{children}</main>
       </div>
     </div>

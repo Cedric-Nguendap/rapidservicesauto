@@ -17,6 +17,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Pilotage', items: [
     { href: '/admin', label: 'Tableau de bord', anyOf: ['dashboard.read'] },
     { href: '/admin/rapports', label: 'Rapports et exports', anyOf: ['reports.finance'] },
+    { href: '/admin/hors-ligne', label: 'Hors ligne', anyOf: ['orders.manage', 'stock.read', 'catalog.read', 'customers.read', 'garage.read', 'interventions.manage', 'interventions.assigned'] },
   ] },
   { label: 'Ventes', items: [
     { href: '/admin/commandes', label: 'Commandes', anyOf: ['orders.read'], counter: 'orders' },
