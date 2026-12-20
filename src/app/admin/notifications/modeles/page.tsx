@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { listTemplates } from '@/modules/notifications';
+import { CHANNEL_LABELS, listTemplates } from '@/modules/notifications';
 import { requireStaff } from '@/modules/identity/session';
 import { can } from '@/platform/rbac';
 import { Card, PageHeader, Pill, TabLinks } from '@/ui/display';
@@ -7,7 +7,7 @@ import { ActionForm, SubmitButton, SwitchField, TextArea, TextField } from '@/ui
 import { saveTemplateAction } from '../actions';
 import { NOTIFICATION_TABS } from '../tabs';
 
-export const metadata: Metadata = { title: 'Modèles de messages' };
+export const metadata: Metadata = { title: 'Textes e-mail et SMS' };
 
 export default async function TemplatesPage() {
   const actor = await requireStaff('settings.read');
@@ -22,7 +22,7 @@ export default async function TemplatesPage() {
           <details key={`${t.event}:${t.channel}`} className="border-b border-steel-100 last:border-0">
             <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2">
               <span className="font-semibold">{t.label}</span>
-              <Pill tone="info">{t.channel === 'email' ? 'E-mail' : 'SMS'}</Pill>
+              <Pill tone="info">{CHANNEL_LABELS[t.channel]}</Pill>
               {t.category === 'marketing' && <Pill tone="warning">Commercial, avec consentement</Pill>}
               {!t.isActive && <Pill tone="danger">Coupé</Pill>}
               {t.customized && t.isActive && <Pill>Personnalisé</Pill>}

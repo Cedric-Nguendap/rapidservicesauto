@@ -2,14 +2,14 @@
 
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { unsubscribe } from '@/modules/customers';
+import { MARKETING_CHANNELS, unsubscribe } from '@/modules/customers';
 import { AppError } from '@/platform/errors';
 import { parseForm, runAction, type ActionState } from '@/platform/http/action';
 import { enforceRateLimit } from '@/platform/http/rate-limit';
 import { clientIp } from '@/platform/http/request';
 import { f } from '@/platform/validation';
 
-const schema = z.object({ c: f.id(), canal: z.enum(['email', 'sms']), t: f.text(60) });
+const schema = z.object({ c: f.id(), canal: z.enum(MARKETING_CHANNELS), t: f.text(60) });
 
 export async function unsubscribeAction(_: ActionState, form: FormData): Promise<ActionState> {
   let target = '';

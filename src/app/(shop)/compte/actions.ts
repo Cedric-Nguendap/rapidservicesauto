@@ -55,8 +55,9 @@ export async function archiveMyVehicleAction(_: ActionState, form: FormData): Pr
 
 export async function saveMyPreferencesAction(_: ActionState, form: FormData): Promise<ActionState> {
   return runAction(async () => {
-    const wanted = parseForm(z.object({ email: f.bool(), sms: f.bool() }), form);
-    await setMarketingPreferences(await myCustomerId(), wanted, 'customer_account');
+    const { whatsappShown, whatsapp, ...wanted } = parseForm(z.object({ email: f.bool(), sms: f.bool(), whatsapp: f.bool(), whatsappShown: f.bool() }), form);
+    // Case absente de la page (canal non utilisé) : le choix déjà enregistré ne change pas.
+    await setMarketingPreferences(await myCustomerId(), whatsappShown ? { ...wanted, whatsapp } : wanted, 'customer_account');
     return done('Préférences enregistrées.');
   });
 }

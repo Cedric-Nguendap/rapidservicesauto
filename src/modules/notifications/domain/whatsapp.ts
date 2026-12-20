@@ -68,6 +68,13 @@ const EXAMPLES: Record<string, string> = {
 };
 export const exampleOf = (variable: string) => EXAMPLES[variable] ?? 'exemple';
 
+/** Noms lisibles des données, pour associer un modèle créé dans NufiSend. */
+export const VARIABLE_LABELS: Record<string, string> = {
+  name: 'Nom du client', number: 'Numéro du document', total: 'Montant total', amount: 'Montant payé ou remboursé', code: 'Code de remise', reason: 'Motif', order: 'Numéro de commande',
+  status: 'État', note: 'Message du garage', product: 'Article', message: 'Réponse du garage', date: 'Date et heure', detail: 'Détail du changement', validUntil: 'Date de validité',
+  vehicle: 'Véhicule', task: 'Entretien à faire', url: 'Lien de suivi', unsubscribeUrl: 'Lien de désabonnement',
+};
+
 const VARIABLE = /\{\{\s*(\w+)\s*\}\}/g;
 
 /** « Bonjour {{name}} » → « Bonjour {{1}} » + [« name »]. */

@@ -8,5 +8,6 @@ export { registerAttachmentRenderer } from './application/whatsapp-send';
 export {
   bindWhatsAppTemplate, editWhatsAppTemplate, getWhatsAppOverview, refreshWhatsAppTemplates, setWhatsAppEvent, submitWhatsAppTemplates, syncWhatsAppTemplates,
 } from './application/whatsapp-templates';
+export { VARIABLE_LABELS } from './domain/whatsapp';
 export { handleWhatsAppWebhook } from './application/whatsapp-webhook';
 export { CHANNEL_LABELS, EVENTS, isEventCode, type Channel, type EventCode } from './domain/events';

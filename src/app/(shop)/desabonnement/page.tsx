@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { isValidUnsubscribe } from '@/modules/customers';
+import { isValidUnsubscribe, MARKETING_CHANNELS } from '@/modules/customers';
 import { Alert } from '@/ui/display';
 import { ActionForm, SubmitButton } from '@/ui/form';
 import { unsubscribeAction } from './actions';
@@ -7,7 +7,7 @@ import { unsubscribeAction } from './actions';
 export const metadata: Metadata = { title: 'Désabonnement', robots: { index: false } };
 
 const UUID = /^[0-9a-f-]{36}$/i;
-const CHANNEL_LABEL = { email: 'par e-mail', sms: 'par SMS' } as const;
+const CHANNEL_LABEL = { email: 'par e-mail', sms: 'par SMS', whatsapp: 'par WhatsApp' } as const;
 
 /**
  * Le lien des messages ouvre cette page ; le désabonnement demande un clic,
@@ -15,8 +15,8 @@ const CHANNEL_LABEL = { email: 'par e-mail', sms: 'par SMS' } as const;
  */
 export default async function UnsubscribePage({ searchParams }: { searchParams: Promise<{ c?: string; canal?: string; t?: string; fait?: string }> }) {
   const { c, canal, t, fait } = await searchParams;
-  const channel = canal === 'email' || canal === 'sms' ? canal : null;
-  const done = fait === 'email' || fait === 'sms' ? fait : null;
+  const channel = MARKETING_CHANNELS.find((known) => known === canal) ?? null;
+  const done = MARKETING_CHANNELS.find((known) => known === fait) ?? null;
   const valid = !!c && UUID.test(c) && !!channel && isValidUnsubscribe(c, channel, t);
   return (
     <div className="container-rsa flex max-w-xl flex-col gap-5 py-12">
