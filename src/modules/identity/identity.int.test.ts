@@ -8,7 +8,8 @@ import { consumePhoneCode, sendPhoneCode } from './application/phone-codes';
 import { createFirstAdmin, ensureSuperAdmin } from './application/bootstrap';
 import { ensureDefaultRoles, getUserPermissions, inviteStaff, listRoles, updateRolePermissions, updateStaff } from './application/staff';
 import { getAuth } from './infra/auth';
-import { roles, users } from './infra/schema';
+import { isSessionOpen, isTwoFactorEnabled, resetAllTwoFactor, setTwoFactorEnabled } from './application/two-factor';
+import { roles, sessions, twoFactors, users } from './infra/schema';
 
 const root = systemActor('test');
 const actorFor = async (userId: string): Promise<Actor> => ({
@@ -79,6 +80,33 @@ describe('identité et droits', () => {
     await getDb().update(users).set({ status: 'suspended' }).where(eq(users.id, userId));
     await expect(getAuth().api.signInPhoneNumber({ body: { phoneNumber: phone, password: 'mot-de-passe-1' } })).rejects.toThrow();
   });
+
+  it('active, désactive et réinitialise la double authentification de tous les comptes', async () => {
+    const credentials = { phoneNumber: '+24177000004', password: 'mot-de-passe-1' };
+    const { userId } = await registerCustomer({ name: 'Client OTP', phone: credentials.phoneNumber, email: null, password: credentials.password, marketing: false });
+    await getDb().insert(twoFactors).values({ userId, secret: 'x', backupCodes: 'x' });
+    await getDb().update(users).set({ twoFactorEnabled: true }).where(eq(users.id, userId));
+    const connect = async () => getAuth({ askCode: await isTwoFactorEnabled() }).api.signInPhoneNumber({ body: credentials });
+
+    await expect(setTwoFactorEnabled({ ...root, permissions: new Set(['settings.read']) }, false)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await setTwoFactorEnabled(root, true);
+    expect(await connect()).toHaveProperty('twoFactorRedirect', true);
+
+    await setTwoFactorEnabled(root, false);
+    expect(await connect()).toHaveProperty('token');
+    const [open] = await getDb().select().from(sessions).where(eq(sessions.userId, userId));
+    expect(await isSessionOpen(open!.id)).toBe(true);
+
+    await expect(resetAllTwoFactor({ ...root, permissions: new Set(['settings.manage']) })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await resetAllTwoFactor(root)).accounts).toBe(1);
+    expect(await isSessionOpen(open!.id)).toBe(false);
+    expect(await getDb().select().from(sessions)).toHaveLength(0);
+    expect(await getDb().select().from(twoFactors)).toHaveLength(0);
+    // Réactivée après remise à zéro : le compte se reconnecte avec son seul mot de passe, sans ancien code.
+    await setTwoFactorEnabled(root, true);
+    expect(await connect()).toHaveProperty('token');
+  });
+
   // En dernier : ajoute des super administrateurs, ce qui changerait le test du « dernier super administrateur ».
   it('garantit le compte administrateur défini dans l’environnement, sans toucher un mot de passe existant', async () => {
     const input = { name: 'Admin env', email: 'Admin.Env@exemple.test', password: 'mot-de-passe-env-1' };

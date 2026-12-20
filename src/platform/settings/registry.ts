@@ -18,6 +18,7 @@ export const SETTING_GROUPS = {
   facturation: 'Facturation',
   fidelite: 'Fidélité et avis',
   notifications: 'Notifications',
+  securite: 'Sécurité',
 } as const;
 export type SettingGroup = keyof typeof SETTING_GROUPS;
 export type SettingInput = 'switch' | 'number' | 'text' | 'textarea' | 'payment-methods';
@@ -236,6 +237,14 @@ export const settingsRegistry = {
     description: 'Coupe tous les SMS, sauf ceux de sécurité (codes de vérification).',
     group: 'notifications',
     default: true,
+  }),
+  // Réglé dans Paramètres › Sécurité ; sans choix enregistré, STAFF_MFA_REQUIRED s'applique.
+  'security.two_factor_enabled': define({
+    input: 'switch',
+    schema: z.boolean(),
+    label: 'Double authentification (OTP)',
+    description: 'Demande un code à usage unique à la connexion, pour tous les comptes.',
+    group: 'securite',
   }),
 } as const satisfies Record<string, SettingDefinition>;
 

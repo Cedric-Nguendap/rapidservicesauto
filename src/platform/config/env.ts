@@ -37,7 +37,7 @@ export const envSchema = z
      * refusée (src/proxy.ts). Indispensable sous Docker Swarm, où le port publié est joignable depuis Internet.
      */
     PROXY_SHARED_SECRET: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
-    /** Double authentification obligatoire pour le personnel (désactivable hors production seulement). */
+    /** Double authentification : valeur de départ, tant que rien n'est choisi dans Paramètres › Sécurité. */
     STAFF_MFA_REQUIRED: booleanString.default(true),
 
     DATABASE_URL: z.string().min(1).startsWith('postgres'),
@@ -114,13 +114,6 @@ export const envSchema = z
           code: 'custom',
           path: ['APP_URL'],
           message: 'APP_URL doit être en https en production',
-        });
-      }
-      if (!env.STAFF_MFA_REQUIRED) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['STAFF_MFA_REQUIRED'],
-          message: 'La double authentification du personnel est obligatoire en production',
         });
       }
     }

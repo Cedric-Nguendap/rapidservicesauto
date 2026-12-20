@@ -8,5 +8,6 @@ export {
   ensureDefaultRoles, getUserPermissions, listStaff, listStaffWithPermission, listRoles, inviteStaff, resendInvitation, updateStaff,
   resetStaffTwoFactor, updateRolePermissions,
 } from './application/staff';
+export { isTwoFactorEnabled, setTwoFactorEnabled, getTwoFactorOverview, resetAllTwoFactor, isSessionOpen } from './application/two-factor';
 export { createFirstAdmin, ensureSuperAdmin } from './application/bootstrap';
 export { MIN_PASSWORD_LENGTH } from './infra/auth';

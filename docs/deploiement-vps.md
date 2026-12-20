@@ -136,6 +136,7 @@ APP_ENV=production
 APP_URL=https://www.exemple.ga
 APP_SECRET=                 # openssl rand -base64 48   (ne plus jamais le changer ensuite)
 PROXY_SHARED_SECRET=        # openssl rand -hex 32      (le même que dans NPM)
+# Double authentification au départ ; ensuite : back-office, Paramètres > Sécurité
 STAFF_MFA_REQUIRED=true
 LOG_LEVEL=info
 APP_PORT=4210

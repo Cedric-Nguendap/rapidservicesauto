@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { changePasswordAction } from '@/app/(auth)/actions';
+import { isTwoFactorEnabled } from '@/modules/identity';
 import { requireUser } from '@/modules/identity/session';
 import { ButtonLink } from '@/ui/button';
 import { Card, Pill } from '@/ui/display';
@@ -9,6 +10,7 @@ export const metadata: Metadata = { title: 'Sécurité', robots: { index: false 
 
 export default async function AccountSecurityPage() {
   const user = await requireUser('/compte/securite');
+  const twoFactorEnabled = await isTwoFactorEnabled();
   return (
     <>
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Sécurité</h1>
@@ -20,10 +22,10 @@ export default async function AccountSecurityPage() {
             <SubmitButton variant="secondary" size="sm" className="self-start">Modifier</SubmitButton>
           </ActionForm>
         </Card>
-        <Card title="Double authentification" action={<Pill tone={user.twoFactorEnabled ? 'success' : 'neutral'}>{user.twoFactorEnabled ? 'Activée' : 'Désactivée'}</Pill>}>
+        {twoFactorEnabled && <Card title="Double authentification" action={<Pill tone={user.twoFactorEnabled ? 'success' : 'neutral'}>{user.twoFactorEnabled ? 'Activée' : 'Désactivée'}</Pill>}>
           <p className="text-sm text-steel-700">Un code d’une application d’authentification vous est demandé à chaque connexion.</p>
           {!user.twoFactorEnabled && <ButtonLink href="/securite" variant="outline" size="sm" className="self-start">Activer</ButtonLink>}
-        </Card>
+        </Card>}
       </div>
     </>
   );

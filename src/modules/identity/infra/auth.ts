@@ -19,9 +19,12 @@ export const MIN_PASSWORD_LENGTH = 10;
  * Better Auth est utilisé uniquement côté serveur, depuis les cas d'usage du module.
  * Aucune route HTTP `/api/auth` n'est exposée : moins de surface d'attaque, et la limitation
  * de débit est celle de la plateforme.
+ *
+ * `askCode: false` : instance de connexion qui ne demande pas le second facteur (double authentification hors service).
  */
-function createAuth() {
+function createAuth(askCode: boolean) {
   const env = getEnv();
+  const secondFactor = twoFactor({ issuer: 'Rapide Services Auto' });
   return betterAuth({
     appName: 'Rapide Services Auto',
     baseURL: env.APP_URL,
@@ -84,11 +87,16 @@ function createAuth() {
     plugins: [
       // Seule la connexion par téléphone + mot de passe est utilisée ; les codes SMS sont gérés par phone-codes.ts.
       phoneNumber({ sendOTP: () => { throw new Error('Non utilisé'); } }),
-      twoFactor({ issuer: 'Rapide Services Auto' }),
+      // Le crochet posé après la connexion est ce qui exige le code.
+      askCode ? secondFactor : ({ ...secondFactor, hooks: { after: [] } } as unknown as typeof secondFactor),
       nextCookies(),
     ],
   });
 }
 
-let instance: ReturnType<typeof createAuth> | undefined;
-export const getAuth = () => (instance ??= createAuth());
+const instances = new Map<boolean, ReturnType<typeof createAuth>>();
+export function getAuth({ askCode = true } = {}): ReturnType<typeof createAuth> {
+  const instance = instances.get(askCode) ?? createAuth(askCode);
+  instances.set(askCode, instance);
+  return instance;
+}

@@ -2,10 +2,10 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getEnv } from '@/platform/config/env';
 import { AppError } from '@/platform/errors';
 import { can, guestActor, type Actor, type Permission } from '@/platform/rbac';
 import { getUserPermissions } from './application/staff';
+import { isTwoFactorEnabled } from './application/two-factor';
 import { getAuth } from './infra/auth';
 
 /** Une session du personnel expire après 12 h, quelle que soit l'activité. */
@@ -13,6 +13,7 @@ const STAFF_SESSION_MS = 12 * 3600_000;
 
 export interface SessionUser {
   id: string;
+  sessionId: string;
   name: string;
   email: string;
   emailVerified: boolean;
@@ -31,6 +32,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (user.isStaff && Date.now() - new Date(result.session.createdAt).getTime() > STAFF_SESSION_MS) return null;
   return {
     id: user.id,
+    sessionId: result.session.id,
     name: user.name,
     email: user.email,
     emailVerified: user.emailVerified,
@@ -41,13 +43,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   };
 });
 
-const mfaMissing = (user: SessionUser) => user.isStaff && getEnv().STAFF_MFA_REQUIRED && !user.twoFactorEnabled;
+const mfaMissing = async (user: SessionUser) => user.isStaff && !user.twoFactorEnabled && (await isTwoFactorEnabled());
 
-/** Auteur courant pour les cas d'usage. Le personnel sans double authentification n'a aucun droit. */
+/** Auteur courant pour les cas d'usage. Si la double authentification est en service, le personnel qui ne l'a pas configurée n'a aucun droit. */
 export const getActor = cache(async (): Promise<Actor> => {
   const user = await getSessionUser();
   if (!user) return guestActor;
-  const permissions = user.isStaff && !mfaMissing(user) ? (await getUserPermissions(user.id)).permissions : new Set<string>();
+  const permissions = user.isStaff && !(await mfaMissing(user)) ? (await getUserPermissions(user.id)).permissions : new Set<string>();
   return { type: 'user', userId: user.id, name: user.name, isStaff: user.isStaff, permissions };
 });
 
@@ -63,7 +65,7 @@ export async function requireStaff(...anyOf: Permission[]): Promise<Actor> {
   const user = await getSessionUser();
   if (!user) redirect('/connexion?suite=/admin');
   if (!user.isStaff) redirect('/compte');
-  if (mfaMissing(user)) redirect('/securite');
+  if (await mfaMissing(user)) redirect('/securite');
   const actor = await getActor();
   if (anyOf.length && !can(actor, ...anyOf)) redirect('/admin/acces-refuse');
   return actor;

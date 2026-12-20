@@ -190,6 +190,10 @@ export function AlertCenter() {
       void announce([alert]);
       router.refresh(); // Met à jour les compteurs du menu et la page affichée.
     });
+    source.addEventListener('signed-out', () => {
+      source.close();
+      window.location.reload(); // Session fermée : le serveur renvoie vers la connexion.
+    });
     return () => source.close();
   }, [announce, router]);
 

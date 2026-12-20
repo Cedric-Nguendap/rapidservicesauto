@@ -56,9 +56,13 @@ describe('parseEnv', () => {
     expect(parseEnv(minimal).PAYMENT_DRIVER).toBe('fake');
   });
 
-  it('exige https et la double authentification du personnel en production', () => {
+  it('exige https en production', () => {
     expect(() => parseEnv({ ...productionComplete, APP_URL: 'http://www.exemple.ga' })).toThrow(/https/);
-    expect(() => parseEnv({ ...productionComplete, STAFF_MFA_REQUIRED: 'false' })).toThrow(/STAFF_MFA_REQUIRED/);
+  });
+
+  it('laisse la double authentification facultative en production, activée par défaut', () => {
+    expect(parseEnv(productionComplete).STAFF_MFA_REQUIRED).toBe(true);
+    expect(parseEnv({ ...productionComplete, STAFF_MFA_REQUIRED: 'false' }).STAFF_MFA_REQUIRED).toBe(false);
   });
 
   it('exige les identifiants d’un adaptateur réel dès qu’il est activé', () => {

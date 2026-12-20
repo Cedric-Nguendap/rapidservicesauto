@@ -46,7 +46,14 @@ fournisseur, remplir les champs, **Enregistrer**, puis **Tester la configuration
 Rôles fournis : Super administrateur, Administrateur, Responsable commercial, Gestionnaire de stock,
 Responsable garage, Mécanicien, Comptable, Livreur. Chacun ne voit que les menus de ses permissions.
 
-- La double authentification est exigée pour le personnel si `STAFF_MFA_REQUIRED=true`.
+- **Double authentification (code OTP)** : **Paramètres → Sécurité** (super administrateur).
+  - *Activer* : obligatoire pour tout le personnel, demandée aux clients qui l'ont configurée. Un membre du
+    personnel qui ne l'a pas encore configurée est invité à le faire avant d'accéder au back-office.
+  - *Désactiver* : plus aucun code n'est demandé, à aucun compte. Les configurations sont conservées.
+  - *Réinitialiser* : efface la configuration de tous les comptes et **déconnecte tous les appareils**, clients
+    compris. Pour une seule personne (téléphone perdu) : **Personnel → sa fiche → Réinitialiser**.
+  - Tant que rien n'a été choisi, la variable `STAFF_MFA_REQUIRED` s'applique.
+  - Les codes SMS (vérification du numéro, mot de passe oublié, suivi de commande) ne sont pas concernés.
 - Le dernier super administrateur ne peut pas être retiré.
 - Un compte désactivé perd immédiatement ses sessions.
 

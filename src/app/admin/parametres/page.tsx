@@ -36,7 +36,7 @@ function SettingField({ setting, disabled }: { setting: SettingView; disabled: b
 
 export default async function SettingsPage() {
   const actor = await requireStaff('settings.read');
-  const settings = await listSettings();
+  const settings = (await listSettings()).filter((s) => s.group !== 'securite'); // Onglet dédié
   const missing = settings.filter((s) => s.status === 'missing');
   const editable = can(actor, 'settings.manage');
   return (

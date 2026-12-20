@@ -15,6 +15,7 @@ import { normalizePhone } from '@/platform/validation';
 import { getAuth } from '../infra/auth';
 import { users } from '../infra/schema';
 import { consumePhoneCode, sendPhoneCode } from './phone-codes';
+import { isTwoFactorEnabled } from './two-factor';
 import { hashPassword, setPassword } from './users';
 
 const INVALID = 'Identifiant ou mot de passe incorrect.';
@@ -29,7 +30,7 @@ export async function signIn(identifier: string, password: string): Promise<{ tw
   await enforceRateLimit(`login-ip:${ip}`, 30, 900);
   await enforceRateLimit(`login:${sha256(identifier.toLowerCase())}`, 8, 900);
 
-  const auth = getAuth();
+  const auth = getAuth({ askCode: await isTwoFactorEnabled() });
   const h = await headers();
   try {
     let result: { user?: { id: string } };
@@ -149,6 +150,7 @@ export async function confirmPhone(userId: string, code: string): Promise<string
 
 /** Prépare la double authentification : renvoie l'URI à scanner et les codes de secours (affichés une fois). */
 export async function startTwoFactorSetup(password: string): Promise<{ uri: string; backupCodes: string[] }> {
+  if (!(await isTwoFactorEnabled())) throw new AppError('PRECONDITION_FAILED', 'La double authentification est désactivée par l’administrateur.');
   await enforceRateLimit(`2fa-setup:${await clientIp()}`, 10, 900);
   try {
     const result = await getAuth().api.enableTwoFactor({ body: { password }, headers: await headers() });

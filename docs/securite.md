@@ -12,7 +12,7 @@ un envoi de fichier ou un prestataire externe.
 | Commandes invité | Accès par jeton signé dérivé de `APP_SECRET`, ou par numéro + téléphone (limité en débit) | `sales/application/queries.ts` |
 | Documents PDF | Personnel autorisé, client propriétaire ou jeton de commande ; sinon **404** (on ne révèle pas l'existence) ; `Cache-Control: private, no-store` | `src/app/api/documents` |
 | Exports | `reports.finance` (+ `invoices.read` pour les factures), 366 jours maximum | `reporting/application/exports.ts` |
-| Comptes | Mots de passe hachés (Better Auth), double authentification possible, aucune route `/api/auth` exposée, dernier super administrateur protégé | `modules/identity` |
+| Comptes | Mots de passe hachés (Better Auth), double authentification réglable pour tous les comptes (Paramètres › Sécurité), réinitialisation générale qui ferme toutes les sessions, aucune route `/api/auth` exposée, dernier super administrateur protégé | `modules/identity` |
 
 ## Limitation de débit (partagée entre processus, stockée dans PostgreSQL)
 

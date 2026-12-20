@@ -1,4 +1,5 @@
-import { getActor } from '@/modules/identity/session';
+import { isSessionOpen } from '@/modules/identity';
+import { getActor, getSessionUser } from '@/modules/identity/session';
 import { canSeeAlert, countUnreadAlerts, lastReadAlertId, listAlerts, toStaffAlert } from '@/platform/alerts';
 import { subscribeAlerts } from '@/platform/alerts/hub';
 
@@ -10,11 +11,13 @@ const MAX_LIFETIME_MS = 30 * 60_000;
 
 /**
  * Flux temps réel des alertes du personnel (Server-Sent Events).
- * `init` : dernières alertes et nombre de non lues ; `alert` : chaque nouvelle alerte visible par l'utilisateur.
+ * `init` : dernières alertes et nombre de non lues ; `alert` : chaque nouvelle alerte visible par l'utilisateur ;
+ * `signed-out` : session fermée à distance.
  */
 export async function GET(request: Request) {
   const actor = await getActor();
-  if (!actor.isStaff) return new Response('Accès refusé', { status: 403 });
+  const user = await getSessionUser();
+  if (!user || !actor.isStaff) return new Response('Accès refusé', { status: 403 });
   const [alerts, unread, lastRead] = await Promise.all([listAlerts(actor, { limit: 20 }), countUnreadAlerts(actor), lastReadAlertId(actor)]);
 
   const encoder = new TextEncoder();
@@ -37,7 +40,15 @@ export async function GET(request: Request) {
       const unsubscribe = await subscribeAlerts((row) => {
         if (canSeeAlert(actor, row)) event('alert', toStaffAlert(row));
       });
-      const heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_MS);
+      const heartbeat = setInterval(() => {
+        send(': ping\n\n');
+        // Session fermée à distance : la fenêtre encore ouverte revient à l'écran de connexion.
+        void isSessionOpen(user.sessionId).then((open) => {
+          if (open) return;
+          event('signed-out', {});
+          cleanup();
+        }, () => undefined);
+      }, HEARTBEAT_MS);
       const lifetime = setTimeout(() => cleanup(), MAX_LIFETIME_MS);
       cleanup = () => {
         if (closed) return;
