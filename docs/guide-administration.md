@@ -30,6 +30,7 @@ fournisseur, remplir les champs, **Enregistrer**, puis **Tester la configuration
 | Stockage des fichiers | **Serveur** (par défaut) ou **Google Cloud Storage** | Deux compartiments (public et privé) et la clé JSON d'un compte de service ayant le rôle « Administrateur des objets Storage » |
 | E-mails | Désactivé ou **Serveur SMTP** | Serveur, port, identifiant, mot de passe et expéditeur fournis par Brevo, SendGrid, Mailgun ou l'hébergeur |
 | SMS | Désactivé ou **Twilio** | Account SID, Auth Token et expéditeur autorisé |
+| WhatsApp | Désactivé ou **NufiSend** | Numéro WhatsApp connecté dans NufiSend et clé d'organisation (`nfs_org_…`) ; voir « WhatsApp » au chapitre 7 |
 | Paiement Mobile Money | Désactivé ou **PawaPay** | Jeton d'API ; déclarer l'adresse de rappel affichée dans le tableau de bord PawaPay |
 
 - Les mots de passe, jetons et clés sont **chiffrés** et jamais réaffichés : un champ secret laissé vide garde la
@@ -170,9 +171,40 @@ Points clés :
 
 ## 7. Notifications
 
-**Administration → Notifications** : historique des e-mails et SMS, échecs (icône d'enveloppe dans l'en-tête),
+**Administration → Notifications** : historique des e-mails, SMS et messages WhatsApp, échecs (icône d'enveloppe dans l'en-tête),
 bouton pour relancer un envoi. Les messages marketing ne partent qu'aux clients ayant donné leur accord ;
 chaque message contient un lien de désabonnement.
+
+### WhatsApp (NufiSend)
+
+WhatsApp n'accepte que des **modèles approuvés par Meta**. L'application en fournit 25, les soumet elle-même et
+n'utilise un modèle qu'une fois approuvé ; en attendant, le SMS part comme d'habitude.
+
+**Mise en place**
+
+1. Dans NufiSend : connecter le numéro WhatsApp, puis créer une **clé d'organisation**.
+2. **Paramètres → Intégrations → WhatsApp** : choisir NufiSend, coller la clé, enregistrer, tester (aucun message
+   n'est envoyé).
+3. **Administration → Notifications → WhatsApp → Synchroniser les modèles** : les modèles absents de NufiSend sont
+   soumis à Meta (quelques minutes à 24 heures). L'adresse de retour est déclarée automatiquement : statuts des
+   modèles, livraison et lecture des messages arrivent seuls.
+4. Activer **Envoyer les messages par WhatsApp**.
+
+**Au quotidien**
+
+- *Avec ou sans document* : reçus (Mobile Money), devis et factures ont deux modèles. Quand le document existe, il
+  est joint en PDF avec le modèle « Avec document » ; sinon, ou si ce modèle n'est pas approuvé, le modèle simple
+  est utilisé avec un lien.
+- *Modifier un texte* : ouvrir le message, changer le texte, **Modifier et soumettre à Meta**. Le modèle n'est pas
+  utilisable pendant l'examen.
+- *Modèle créé dans NufiSend* : synchroniser, ouvrir le message voulu, le choisir dans **Modèle utilisé** et
+  indiquer la donnée à placer dans chaque variable. Si le modèle a un bouton avec lien variable, son adresse doit
+  être `https://rapideservicesauto.com/{{1}}`.
+- *SMS* : il ne part que si WhatsApp échoue (numéro sans WhatsApp, client désinscrit, panne). **Envoyer aussi le
+  SMS** envoie les deux.
+- Restent par SMS : les codes de vérification. Restent par e-mail : alertes de l'équipe, newsletter, paniers.
+- Les rappels d'entretien demandent l'accord du client pour WhatsApp (espace client → Communications).
+- Si l'adresse du site change, les boutons des modèles approuvés gardent l'ancienne : les modèles sont à refaire.
 
 ### Alertes en direct et application sur le bureau
 

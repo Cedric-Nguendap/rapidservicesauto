@@ -42,6 +42,11 @@ publie le port de l'application en contournant le pare-feu, le proxy ajoute auss
 Le callback PawaPay ne fait foi de rien : le statut est **relu auprès de l'API** avant toute mise à jour,
 et un montant différent de celui demandé bloque le paiement (`AMOUNT_MISMATCH`). Les vérifications planifiées rattrapent un callback perdu.
 
+## Retours WhatsApp
+
+`/api/whatsapp/nufisend` n'accepte que des appels signés (HMAC-SHA256 du corps brut, 5 minutes de tolérance). Le statut des
+modèles est relu par l'API. Un retour répété ou tardif est sans effet.
+
 ## Contenus
 
 - Le HTML saisi au back-office (descriptions, pages, articles, FAQ) est nettoyé à l'enregistrement

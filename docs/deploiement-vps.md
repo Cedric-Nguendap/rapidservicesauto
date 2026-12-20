@@ -174,6 +174,7 @@ adresse de rappel PawaPay). Domaine actuel : `rapideservicesauto.com`.
    puis relancer **CI / CD**.
 5. **Services externes** : adresses de rappel chez PawaPay (affichées dans Paramètres › Intégrations), domaine
    d'envoi des e-mails chez le fournisseur SMTP (SPF, DKIM).
+   WhatsApp : synchroniser (nouvelle adresse de retour) et refaire les modèles dont le bouton ouvre l'ancien site.
 6. **Postes** : se reconnecter, réinstaller l'application, réactiver les alertes et le mode hors ligne.
 
 ## 2. Premier déploiement
