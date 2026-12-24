@@ -111,7 +111,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   {debts.invoices.map((d) => (
                     <li key={d.id} className="flex flex-col gap-0.5 py-2">
                       <span className="flex justify-between gap-2">
-                        {d.interventionId ? <Link href={`/admin/interventions/${d.interventionId}` as Route} className="font-mono font-semibold">{d.number}</Link> : <span className="font-mono font-semibold">{d.number}</span>}
+                        {d.interventionId && can(actor, 'interventions.manage') ? <Link href={`/admin/interventions/${d.interventionId}` as Route} className="font-mono font-semibold">{d.number}</Link> : <span className="font-mono font-semibold">{d.number}</span>}
                         <span className="font-semibold tabular-nums">{fcfa(d.due)}</span>
                       </span>
                       <span className="text-steel-700">

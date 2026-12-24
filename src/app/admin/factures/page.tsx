@@ -4,6 +4,7 @@ import type { Route } from 'next';
 import { FileText } from 'lucide-react';
 import { invoicesEnabled, listInvoices, type InvoiceStatusFilter } from '@/modules/billing';
 import { requireStaff } from '@/modules/identity/session';
+import { can } from '@/platform/rbac';
 import { parseLocalDateTime } from '@/platform/time';
 import { buttonClass } from '@/ui/button';
 import { Alert, DataTable, fcfa, formatDate, formatDateTime, PageHeader, Pagination, Pill, TabLinks } from '@/ui/display';
@@ -22,6 +23,9 @@ const isStatus = (v: string | undefined): v is InvoiceStatusFilter => v === 'unp
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ q?: string; du?: string; au?: string; statut?: string; page?: string }> }) {
   const actor = await requireStaff('invoices.read');
+  // Liens vers la commande ou l'intervention : seulement vers les écrans autorisés.
+  const seeOrders = can(actor, 'orders.read');
+  const seeInterventions = can(actor, 'interventions.manage');
   const params = await searchParams;
   const page = Math.max(1, Number(params.page) || 1);
   const status = isStatus(params.statut) ? params.statut : undefined;
@@ -54,7 +58,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         { header: 'Numéro', primary: true, cell: (r) => <a href={`/api/documents/facture/${r.id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 font-mono font-semibold"><FileText size={16} strokeWidth={1.75} aria-hidden="true" />{r.number}</a> },
         { header: 'Date', cell: (r) => formatDateTime(r.issuedAt) },
         { header: 'Client', cell: (r) => r.customerName },
-        { header: 'Référence', cell: (r) => (r.orderId ? <Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono">{r.reference}</Link> : r.interventionId ? <Link href={`/admin/interventions/${r.interventionId}` as Route} className="font-mono">{r.reference}</Link> : r.reference ?? '—') },
+        { header: 'Référence', cell: (r) => (r.orderId && seeOrders ? <Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono">{r.reference}</Link> : r.interventionId && seeInterventions ? <Link href={`/admin/interventions/${r.interventionId}` as Route} className="font-mono">{r.reference}</Link> : r.reference ?? '—') },
         { header: 'Total', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
         { header: 'Dont TVA', align: 'right', cell: (r) => (r.taxTotal > 0n ? fcfa(r.taxTotal) : '—') },
         { header: 'Reste à payer', align: 'right', cell: (r) => (r.due > 0n ? <span className="font-semibold tabular-nums text-danger-700">{fcfa(r.due)}</span> : <Pill tone="success">Réglée</Pill>) },
