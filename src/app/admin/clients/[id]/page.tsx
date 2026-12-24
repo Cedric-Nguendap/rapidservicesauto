@@ -14,6 +14,7 @@ import { Breadcrumbs, Card, Details, fcfa, formatDate, formatDateTime, PageHeade
 import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { adjustLoyaltyAction, archiveCustomerAddressAction, deleteCustomerAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
 import { CustomerForm } from '../customer-form';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Fiche client' };
 
@@ -132,7 +133,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               : <p className="text-sm text-steel-500">Ce client n’a pas de compte. S’il s’inscrit avec le même téléphone vérifié, sa fiche pourra lui être rattachée.</p>}
           </Card>
           {(loyalty.rules || loyalty.history.length > 0) && (
-            <Card title="Fidélité" action={<span className="font-display text-2xl font-bold tabular-nums">{loyalty.balance.toLocaleString('fr-FR')} pts</span>}>
+            <Card title="Fidélité" action={<span className="font-display text-2xl font-bold tabular-nums">{formatNumber(loyalty.balance)} pts</span>}>
               {!loyalty.rules && <p className="text-sm text-steel-500">Programme désactivé : le solde est conservé.</p>}
               {loyalty.history.length > 0 ? (
                 <ul className="flex flex-col divide-y divide-steel-100 text-sm">

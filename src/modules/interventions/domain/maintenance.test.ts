@@ -19,6 +19,6 @@ describe('entretiens à prévoir', () => {
 
   it('formule la tâche pour le client', () => {
     expect(reminderTask('Vidange', null)).toBe('Vidange');
-    expect(reminderTask('Vidange', 15_000)).toBe('Vidange (ou à 15 000 km)');
+    expect(reminderTask('Vidange', 15_000)).toBe('Vidange (ou à 15 000 km)');
   });
 });

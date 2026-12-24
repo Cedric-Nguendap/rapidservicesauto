@@ -5,6 +5,7 @@ import { Card, DataTable, formatDateTime, PageHeader, Pill, TabLinks } from '@/u
 import { ActionForm, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { PROMOTION_TABS } from '../tabs';
 import { sendNewsletterAction } from './actions';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Newsletter' };
 
@@ -27,7 +28,7 @@ export default async function NewsletterPage() {
           <p className="text-sm text-steel-600">
             {audience === 0
               ? 'Aucun client n’a encore accepté de recevoir les e-mails commerciaux.'
-              : `${audience.toLocaleString('fr-FR')} client${plural} abonné${plural} la recevr${audience > 1 ? 'ont' : 'a'}. Un lien de désabonnement est ajouté automatiquement.`}
+              : `${formatNumber(audience)} client${plural} abonné${plural} la recevr${audience > 1 ? 'ont' : 'a'}. Un lien de désabonnement est ajouté automatiquement.`}
           </p>
           <ActionForm action={sendNewsletterAction} success="toast" resetOnSuccess>
             <TextField label="Objet" name="subject" required maxLength={NEWSLETTER_LIMITS.subject} />

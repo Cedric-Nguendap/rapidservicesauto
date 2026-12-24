@@ -12,7 +12,7 @@ type Mode = 'pickup' | 'delivery';
 interface Zone { id: string; name: string; description: string | null; areas: string | null; fee: string | null; freeAbove: string | null }
 interface Address { id: string; label: string | null; recipientName: string; phone: string; city: string; district: string | null; landmark: string | null; street: string | null; additionalInfo: string | null; deliveryZoneId: string | null }
 
-const fmt = (v: string | bigint) => `${BigInt(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
+const fmt = (v: string | bigint) => `${BigInt(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}\u00a0FCFA`;
 const card = 'flex cursor-pointer gap-3 rounded-sm border border-steel-300 bg-white p-4 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 has-[:checked]:shadow-[inset_0_0_0_1px_var(--color-blue-600)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60';
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {

@@ -5,6 +5,7 @@ import type { vehicleHistory } from '@/modules/interventions';
 import { CUSTOMER_PHASES, PHASES } from '@/modules/interventions';
 import { Card, EmptyState, fcfa, formatDate, Pill } from '@/ui/display';
 import { PHASE_TONES } from './interventions';
+import { formatNumber } from '@/platform/money';
 
 type History = NonNullable<Awaited<ReturnType<typeof vehicleHistory>>>;
 
@@ -25,7 +26,7 @@ export function VehicleHistory({ history, staff }: { history: History; staff: bo
               <Link href={(staff ? `/admin/interventions/${e.id}` : `/interventions/${e.number}`) as Route} className="font-mono">{e.number}</Link>
               <Pill tone={PHASE_TONES[e.phase]}>{staff ? PHASES[e.phase] : CUSTOMER_PHASES[e.phase]}</Pill>
             </div>
-            {e.mileageIn !== null && <p className="text-sm text-steel-700">{e.mileageIn.toLocaleString('fr-FR')} km à l’entrée</p>}
+            {e.mileageIn !== null && <p className="text-sm text-steel-700">{formatNumber(e.mileageIn)} km à l’entrée</p>}
             {e.reportedProblem && <p className="text-sm whitespace-pre-line"><span className="font-semibold">Motif : </span>{e.reportedProblem}</p>}
             {e.tasks.length > 0 && (
               <div className="text-sm"><p className="font-semibold">Travaux réalisés</p><ul className="list-disc pl-5">{e.tasks.map((t, n) => <li key={n}>{t}</li>)}</ul></div>

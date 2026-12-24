@@ -19,6 +19,7 @@ import { MiniProductCard } from '../../_components/product-card';
 import { Gallery, ProductTabs } from '../../_components/product-tabs';
 import { ReviewForm } from '../../_components/review-form';
 import { StockStatus } from '../../_components/status';
+import { formatNumber } from '@/platform/money';
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> };
 
@@ -90,7 +91,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     ...(product.axle ? [['Position', AXLE_LABELS[product.axle]] as [string, string]] : []),
     ['État', CONDITION_LABELS[product.condition]],
     ...product.specs.map((s): [string, string] => [s.label, s.value]),
-    ...(variant.weightG ? [['Poids', `${(variant.weightG / 1000).toLocaleString('fr-FR')} kg`] as [string, string]] : []),
+    ...(variant.weightG ? [['Poids', `${formatNumber(variant.weightG / 1000)} kg`] as [string, string]] : []),
   ];
 
   return (

@@ -50,7 +50,7 @@ describe('entretiens à prévoir', () => {
 
     const sent = await sentFor(a.customerId);
     expect(sent).toEqual([expect.objectContaining({ channel: 'email' })]);
-    expect(sent[0]!.payload).toMatchObject({ vehicle: 'La familiale', task: 'Vidange (ou à 120 000 km)' });
+    expect(sent[0]!.payload).toMatchObject({ vehicle: 'La familiale', task: 'Vidange (ou à 120 000 km)' });
     expect(await sentFor(b.customerId)).toHaveLength(0);
 
     const rows = await getDb().select().from(maintenanceReminders).where(inArray(maintenanceReminders.id, [soon, later, refused]));

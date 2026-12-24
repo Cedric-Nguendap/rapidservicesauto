@@ -10,6 +10,7 @@ import { CONDITION_LABELS } from './labels';
 import { ListingFilters, SortSelect, type FacetCounts } from './listing-controls';
 import { all, AVAILABILITY_PARAM, AXLE_PARAM, CONDITION_PARAM, listingHref, parseListing, SORTS, type SearchParams } from './listing-params';
 import { ProductCard } from './product-card';
+import { formatNumber } from '@/platform/money';
 
 const AVAILABILITY_LABELS = { stock: 'En stock', order: 'Sur commande', out: 'Ruptures incluses' } as const;
 const AXLE_CHIPS = { front: 'Avant', rear: 'Arrière' } as const;
@@ -40,8 +41,8 @@ export async function CatalogView({ path, sp, title, crumbs, categoryId = null, 
     ...values.etat.filter((v) => CONDITION_PARAM[v]).map((v) => ({ label: CONDITION_LABELS[CONDITION_PARAM[v]!], href: without('etat', v) })),
     ...values.marque.map((v) => ({ label: facets.brands.find((b) => b.slug === v)?.name ?? v, href: without('marque', v) })),
     ...values.position.filter((v) => AXLE_PARAM[v]).map((v) => ({ label: AXLE_CHIPS[AXLE_PARAM[v]!], href: without('position', v) })),
-    ...(params.filters.minPrice !== null ? [{ label: `Dès ${params.filters.minPrice.toLocaleString('fr-FR')} FCFA`, href: listingHref(path, sp, { min: null }) }] : []),
-    ...(params.filters.maxPrice !== null ? [{ label: `Jusqu’à ${params.filters.maxPrice.toLocaleString('fr-FR')} FCFA`, href: listingHref(path, sp, { max: null }) }] : []),
+    ...(params.filters.minPrice !== null ? [{ label: `Dès ${formatNumber(params.filters.minPrice)} FCFA`, href: listingHref(path, sp, { min: null }) }] : []),
+    ...(params.filters.maxPrice !== null ? [{ label: `Jusqu’à ${formatNumber(params.filters.maxPrice)} FCFA`, href: listingHref(path, sp, { max: null }) }] : []),
     ...(params.filters.verifiedOnly ? [{ label: 'Compatibilité vérifiée', href: listingHref(path, sp, { verifie: null }) }] : []),
     ...(params.onSale ? [{ label: 'En promotion', href: listingHref(path, sp, { promo: null }) }] : []),
   ];

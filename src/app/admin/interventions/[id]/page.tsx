@@ -24,6 +24,7 @@ import {
 import { PlanMaintenanceForm } from '../maintenance-form';
 import { InvoiceForm } from './invoice-form';
 import { PartPicker } from './part-picker';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Intervention' };
 
@@ -107,7 +108,7 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card title="Fiche technique">
-            <Details items={[['Problème signalé', <span key="p" className="whitespace-pre-line">{i.reportedProblem}</span>], ['Kilométrage à l’entrée', i.mileageIn !== null ? `${i.mileageIn.toLocaleString('fr-FR')} km` : '—']]} />
+            <Details items={[['Problème signalé', <span key="p" className="whitespace-pre-line">{i.reportedProblem}</span>], ['Kilométrage à l’entrée', i.mileageIn !== null ? `${formatNumber(i.mileageIn)} km` : '—']]} />
             {open ? (
               <ActionForm action={saveDetailsAction} success="toast">
                 <input type="hidden" name="id" value={i.id} />

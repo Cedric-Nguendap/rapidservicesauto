@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatNumber,
   add,
   allocate,
   compare,
@@ -76,10 +77,17 @@ describe('money', () => {
   });
 
   it('formate en francs CFA avec séparateur de milliers', () => {
-    expect(format(money(26100))).toBe('26 100 FCFA');
-    expect(format(money(14250000), { withSymbol: false })).toBe('14 250 000');
+    expect(format(money(26100))).toBe('26 100 FCFA');
+    expect(format(money(14250000), { withSymbol: false })).toBe('14 250 000');
     expect(format(money(-500))).toBe('−500 FCFA');
     expect(format(money(0))).toBe('0 FCFA');
+  });
+
+  it('formate les nombres avec une espace insécable pleine, jamais fine', () => {
+    expect(formatNumber(120000)).toBe('120\u00a0000');
+    expect(formatNumber(1234567n)).toBe('1\u00a0234\u00a0567');
+    expect(formatNumber(2.5, { maximumFractionDigits: 1 })).toBe('2,5');
+    expect(format(money(26100))).not.toContain('\u202f');
   });
 
   it('sérialise en JSON sans bigint', () => {

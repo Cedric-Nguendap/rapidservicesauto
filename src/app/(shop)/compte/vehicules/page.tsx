@@ -9,6 +9,7 @@ import { ActionButton, ActionForm } from '@/ui/form';
 import { setVehicleAction } from '../../actions';
 import { requireCustomer } from '../../context';
 import { archiveMyVehicleAction, saveMyVehicleAction } from '../actions';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Mes véhicules', robots: { index: false } };
 const FUEL_LABELS: Record<string, string> = { petrol: 'Essence', diesel: 'Diesel', hybrid: 'Hybride', electric: 'Électrique', lpg: 'GPL', other: 'Autre' };
@@ -29,7 +30,7 @@ export default async function MyVehiclesPage() {
               <Details items={[
                 ['Véhicule', v.nickname ? v.label : null], ['Immatriculation', v.registrationPlate && <span className="font-mono">{v.registrationPlate}</span>],
                 ['VIN', v.vin && <span className="font-mono">{v.vin}</span>], ['Carburant', v.fuel && FUEL_LABELS[v.fuel]],
-                ['Kilométrage', v.mileage !== null ? `${v.mileage.toLocaleString('fr-FR')} km` : null],
+                ['Kilométrage', v.mileage !== null ? `${formatNumber(v.mileage)} km` : null],
               ]} />
               <div className="flex flex-wrap gap-2">
                 {v.selection && (

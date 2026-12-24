@@ -14,6 +14,7 @@ import { Card, DataTable, fcfa, PageHeader, Pill } from '@/ui/display';
 import { can } from '@/platform/rbac';
 import { WeeklyBars } from './_components/weekly-bars';
 import { homeFor } from './nav';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Tableau de bord' };
 
@@ -36,7 +37,7 @@ function Change({ value, period }: { value: number | null; period: Period }) {
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
     <span className={cn('flex items-center gap-1 text-sm font-semibold', up ? 'text-success-700' : 'text-danger-700')}>
-      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />{up ? '+' : ''}{value.toLocaleString('fr-FR')} % vs {PERIOD_SHORT[period]} préc.
+      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />{up ? '+' : ''}{formatNumber(value)} % vs {PERIOD_SHORT[period]} préc.
     </span>
   );
 }
@@ -115,7 +116,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <ul className="flex flex-col gap-4">
                 {d.byCategory.rows.map((c) => (
                   <li key={c.name} className="flex flex-col gap-1.5">
-                    <span className="flex justify-between gap-3 text-sm"><span>{c.name}</span><span className="font-semibold tabular-nums" title={fcfa(c.amount)}>{c.share.toLocaleString('fr-FR')} %</span></span>
+                    <span className="flex justify-between gap-3 text-sm"><span>{c.name}</span><span className="font-semibold tabular-nums" title={fcfa(c.amount)}>{formatNumber(c.share)} %</span></span>
                     <span className="h-2 overflow-hidden rounded-full bg-steel-100" aria-hidden="true">
                       <span className={cn('block h-full rounded-full', c.name === 'Autres' ? 'bg-steel-500' : 'bg-blue-600')} style={{ width: `${Math.max(1, c.share)}%` }} />
                     </span>

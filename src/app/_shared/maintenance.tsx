@@ -3,6 +3,7 @@ import { CalendarClock } from 'lucide-react';
 import type { listMaintenance, MaintenanceStatus } from '@/modules/interventions';
 import { MAINTENANCE_STATUS_LABELS } from '@/modules/interventions';
 import { Card, formatDate, Pill } from '@/ui/display';
+import { formatNumber } from '@/platform/money';
 
 export type MaintenanceRows = Awaited<ReturnType<typeof listMaintenance>>;
 
@@ -28,7 +29,7 @@ export function MaintenanceCard({ rows, staff, actions, footer }: {
                 <CalendarClock size={20} strokeWidth={1.75} className="mt-0.5 flex-none text-blue-600" aria-hidden="true" />
                 <span className="flex flex-col">
                   <span className="font-semibold">{r.task}</span>
-                  <span className="text-sm text-steel-700">Avant le {formatDate(new Date(`${r.dueDate}T12:00:00Z`))}{r.dueMileage ? ` ou à ${r.dueMileage.toLocaleString('fr-FR')} km` : ''}</span>
+                  <span className="text-sm text-steel-700">Avant le {formatDate(new Date(`${r.dueDate}T12:00:00Z`))}{r.dueMileage ? ` ou à ${formatNumber(r.dueMileage)} km` : ''}</span>
                 </span>
               </span>
               {staff && <span className="flex flex-wrap items-center gap-2"><Pill tone={TONES[r.status]}>{MAINTENANCE_STATUS_LABELS[r.status]}</Pill>{actions?.(r)}</span>}

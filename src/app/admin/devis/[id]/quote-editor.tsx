@@ -8,12 +8,13 @@ import { vatOn, vatRateLabel } from '@/platform/money/tax';
 import { Card } from '@/ui/display';
 import { ActionForm, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { saveQuoteDraftAction, searchVariantsForQuote } from '../actions';
+import { formatNumber } from '@/platform/money';
 
 type Variant = Awaited<ReturnType<typeof searchVariantsForQuote>>[number];
 export interface EditorLine { key: string; lineType: QuoteLineType; description: string; quantity: string; unitPrice: string; serviceId: string | null; variantId: string | null; sku?: string | null }
 export interface EditorService { id: string; name: string; price: string | null }
 
-const fcfa = (v: bigint) => `${v < 0n ? '−' : ''}${(v < 0n ? -v : v).toLocaleString('fr-FR')} FCFA`;
+const fcfa = (v: bigint) => `${v < 0n ? '−' : ''}${formatNumber(v < 0n ? -v : v)}\u00a0FCFA`;
 const cell = 'min-h-11 w-full rounded-sm border border-steel-300 bg-white px-3';
 let seq = 0;
 const newKey = () => `l${Date.now()}-${seq++}`;

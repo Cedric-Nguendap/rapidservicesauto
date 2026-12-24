@@ -103,9 +103,9 @@ describe('reçus, factures et avoirs', () => {
     expect(invoice!.billTo.name).toBe('Client Facture');
     expect(invoice!.seller.legalName).toBe('Rapide Services Auto (test)');
 
-    await expect(issueCreditNote(root, invoiceId, { amount: 30_000n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 27848/);
+    await expect(issueCreditNote(root, invoiceId, { amount: 30_000n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 27\s848/);
     await issueCreditNote(root, invoiceId, { amount: 11_800n, reason: 'Retour d’un disque' });
-    await expect(issueCreditNote(root, invoiceId, { amount: 16_049n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 16048/);
+    await expect(issueCreditNote(root, invoiceId, { amount: 16_049n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 16\s048/);
     const docs = await listOrderDocuments(order.id);
     expect(docs.invoice!.credited).toBe(11_800n);
     expect(docs.creditNotes[0]!.number).toMatch(/^AV-\d{4}-\d{6}$/);

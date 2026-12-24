@@ -9,10 +9,11 @@ import { Card, DataTable, fcfa, formatDateTime, PageHeader, Pill, TabLinks } fro
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { deletePromotionAction, savePromotionAction } from './actions';
 import { PROMOTION_TABS, STATUS } from './tabs';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Promotions' };
 
-const discount = (p: { type: string; value: number }) => (p.type === 'percentage' ? `−${(p.value / 100).toLocaleString('fr-FR')} %` : `−${fcfa(BigInt(p.value))}`);
+const discount = (p: { type: string; value: number }) => (p.type === 'percentage' ? `−${formatNumber(p.value / 100)} %` : `−${fcfa(BigInt(p.value))}`);
 
 export default async function PromotionsPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const actor = await requireStaff('promotions.manage');

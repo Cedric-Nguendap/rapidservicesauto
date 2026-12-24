@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Package, Search } from 'lucide-react';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { addPartAction, searchVariantsForWorkshop } from '../actions';
+import { formatNumber } from '@/platform/money';
 
 type Variant = Awaited<ReturnType<typeof searchVariantsForWorkshop>>[number];
-const fcfa = (v: string) => `${BigInt(v).toLocaleString('fr-FR')} FCFA`;
+const fcfa = (v: string) => `${formatNumber(BigInt(v))}\u00a0FCFA`;
 const field = 'min-h-11 w-full rounded-sm border border-steel-300 bg-white px-3';
 
 /** Ajout d'une pièce : recherche dans le catalogue (stock visible), ou pièce hors catalogue pour le responsable. */

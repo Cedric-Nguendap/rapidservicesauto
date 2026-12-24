@@ -1,11 +1,12 @@
 import { fcfa } from '@/ui/display';
+import { formatNumber } from '@/platform/money';
 
 /** « 5,9 M », « 850 k » : axes et étiquettes compacts ; la valeur exacte reste dans l'infobulle et le tableau. */
 const compact = (value: bigint) => {
   const n = Number(value);
-  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} M`;
-  if (Math.abs(n) >= 1_000) return `${Math.round(n / 1_000).toLocaleString('fr-FR')} k`;
-  return n.toLocaleString('fr-FR');
+  if (Math.abs(n) >= 1_000_000) return `${formatNumber(n / 1_000_000, { maximumFractionDigits: 1 })} M`;
+  if (Math.abs(n) >= 1_000) return `${formatNumber(Math.round(n / 1_000))} k`;
+  return formatNumber(n);
 };
 
 /** Graduation « ronde » au-dessus du maximum (1, 2, 5 × 10^n), divisée en 3 intervalles. */

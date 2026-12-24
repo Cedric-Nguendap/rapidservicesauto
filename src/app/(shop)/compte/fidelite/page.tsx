@@ -6,10 +6,11 @@ import { Card, EmptyState, fcfa, formatDate, formatDateTime } from '@/ui/display
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { requireCustomer } from '../../context';
 import { redeemPointsAction } from '../actions';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Ma fidélité', robots: { index: false } };
 
-const points = (n: number) => `${n.toLocaleString('fr-FR')} point${Math.abs(n) > 1 ? 's' : ''}`;
+const points = (n: number) => `${formatNumber(n)} point${Math.abs(n) > 1 ? 's' : ''}`;
 
 export default async function LoyaltyPage() {
   const { customer } = await requireCustomer('/compte/fidelite');
@@ -28,7 +29,7 @@ export default async function LoyaltyPage() {
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
             <div className="chamfer flex flex-col gap-2 bg-blue-900 p-6 text-white">
               <p className="font-mono text-xs tracking-[0.12em] text-yellow-500">MON SOLDE</p>
-              <p className="font-display text-5xl leading-none font-bold">{summary.balance.toLocaleString('fr-FR')} <span className="text-2xl">pts</span></p>
+              <p className="font-display text-5xl leading-none font-bold">{formatNumber(summary.balance)} <span className="text-2xl">pts</span></p>
               <p className="text-blue-100">Soit {fcfa(summary.value)} de réduction.</p>
               <p className="mt-2 text-sm text-blue-100">
                 1 point pour {fcfa(BigInt(rules.spendPerPoint))} d’achat (hors livraison), crédité à la remise de la commande.

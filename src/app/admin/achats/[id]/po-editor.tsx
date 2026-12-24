@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 import { ActionForm, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { savePurchaseOrderAction, searchVariantsForPurchase } from '../../fournisseurs/actions';
+import { formatNumber } from '@/platform/money';
 
 type Variant = Awaited<ReturnType<typeof searchVariantsForPurchase>>[number];
 export type EditorLine = { variantId: string; description: string; sku: string; quantity: string; unitCost: string };
 
 const field = 'min-h-11 w-full rounded-sm border border-steel-300 bg-white px-3';
-const fcfa = (v: number) => `${v.toLocaleString('fr-FR')} FCFA`;
+const fcfa = (v: number) => `${formatNumber(v)}\u00a0FCFA`;
 const toInt = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN);
 
 /** Lignes d'un bon de commande en brouillon : recherche dans le catalogue, quantité, coût d'achat unitaire. */

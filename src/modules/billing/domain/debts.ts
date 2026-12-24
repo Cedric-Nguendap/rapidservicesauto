@@ -2,6 +2,7 @@
  * Règles des impayés : reste à payer, échéance, relances. Pur (sans base), partagé par le serveur et les tests.
  * Une date « jour » s'écrit AAAA-MM-JJ (jour du garage, fuseau du serveur).
  */
+import { format, money } from '@/platform/money';
 
 /** Nombre maximal de relances automatiques par facture. */
 export const MAX_PAYMENT_REMINDERS = 3;
@@ -43,7 +44,7 @@ export const isOverdue = (due: bigint, dueDate: string | null, today: string) =>
 export function checkCollectAmount(amount: bigint, due: bigint): string | null {
   if (due <= 0n) return 'Cette facture est déjà réglée.';
   if (amount <= 0n) return 'Le montant encaissé doit être d’au moins 1 FCFA.';
-  if (amount > due) return `Le montant dépasse le reste à payer (${due} FCFA).`;
+  if (amount > due) return `Le montant dépasse le reste à payer (${format(money(due))}).`;
   return null;
 }
 

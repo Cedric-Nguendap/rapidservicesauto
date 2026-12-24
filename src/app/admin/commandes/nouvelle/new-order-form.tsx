@@ -6,12 +6,13 @@ import { vatOn, vatRateLabel } from '@/platform/money/tax';
 import { Alert, Card } from '@/ui/display';
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import { createBackofficeOrderAction, searchCustomersForOrder, searchVariantsForOrder } from '../actions';
+import { formatNumber } from '@/platform/money';
 
 type Variant = Awaited<ReturnType<typeof searchVariantsForOrder>>[number];
 type Customer = Awaited<ReturnType<typeof searchCustomersForOrder>>[number];
 interface Line { variant: Variant; quantity: number }
 
-const fcfa = (value: bigint) => `${value.toLocaleString('fr-FR')} FCFA`;
+const fcfa = (value: bigint) => `${formatNumber(value)}\u00a0FCFA`;
 const input = 'min-h-11 w-full rounded-sm border border-steel-300 bg-white pl-10 pr-3';
 
 /** Recherche avec temporisation : une requête quand la saisie se stabilise. */

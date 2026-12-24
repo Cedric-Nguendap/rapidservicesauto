@@ -1,4 +1,5 @@
 /** Entretiens à prévoir (rappels) : règles pures. Les dates d'échéance sont des jours calendaires « AAAA-MM-JJ ». */
+import { formatNumber } from '@/platform/money';
 
 export const MAINTENANCE_STATUSES = ['planned', 'reminded', 'done', 'cancelled'] as const;
 export type MaintenanceStatus = (typeof MAINTENANCE_STATUSES)[number];
@@ -50,4 +51,4 @@ export function reminderWindow(today: string, daysBefore: number): { from: strin
 
 /** Libellé envoyé au client : « vidange (avant 15 000 km) ». */
 export const reminderTask = (task: string, dueMileage: number | null) =>
-  dueMileage ? `${task} (ou à ${dueMileage.toLocaleString('fr-FR')} km)` : task;
+  dueMileage ? `${task} (ou à ${formatNumber(dueMileage)} km)` : task;

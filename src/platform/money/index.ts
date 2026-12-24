@@ -133,16 +133,25 @@ export function allocate(value: Money, weights: readonly bigint[]): Money[] {
   return shares.map((share) => money(share, value.currency));
 }
 
-const NARROW_NBSP = ' ';
+/** Espace insécable : sépare les milliers sans couper le nombre, bien visible dans toutes les polices. */
+const NBSP = '\u00a0';
 
-/** Format d'affichage : « 26 100 FCFA » (espace fine insécable comme séparateur de milliers). */
+/**
+ * Nombre à la française (« 120 000 », « 2,5 ») avec une espace insécable pleine :
+ * l'espace fine de `toLocaleString('fr-FR')` est presque invisible dans les polices du site.
+ */
+export function formatNumber(value: number | bigint, options?: Intl.NumberFormatOptions): string {
+  return new Intl.NumberFormat('fr-FR', options).format(value).replace(/[\u202f\u00a0]/g, NBSP);
+}
+
+/** Format d'affichage : « 26 100 FCFA » (espace insécable comme séparateur de milliers). */
 export function format(value: Money, options: { withSymbol?: boolean } = {}): string {
   const { exponent, symbol } = CURRENCIES[value.currency];
   const negative = value.amount < 0n;
   const digits = (negative ? -value.amount : value.amount).toString().padStart(exponent + 1, '0');
   const integerPart = exponent > 0 ? digits.slice(0, -exponent) : digits;
   const fraction = exponent > 0 ? `,${digits.slice(-exponent)}` : '';
-  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, NARROW_NBSP);
+  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
   const text = `${negative ? '−' : ''}${grouped}${fraction}`;
   return options.withSymbol === false ? text : `${text} ${symbol}`;
 }

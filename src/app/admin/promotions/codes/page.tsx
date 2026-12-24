@@ -8,11 +8,12 @@ import { Card, DataTable, fcfa, formatDate, PageHeader, Pill, TabLinks } from '@
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import { deleteCouponAction, saveCouponAction } from '../actions';
 import { PROMOTION_TABS, STATUS } from '../tabs';
+import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Codes promo' };
 
 const discount = (c: { type: string; value: number }) =>
-  c.type === 'free_shipping' ? 'Livraison offerte' : c.type === 'percentage' ? `−${(c.value / 100).toLocaleString('fr-FR')} %` : `−${fcfa(BigInt(c.value))}`;
+  c.type === 'free_shipping' ? 'Livraison offerte' : c.type === 'percentage' ? `−${formatNumber(c.value / 100)} %` : `−${fcfa(BigInt(c.value))}`;
 
 export default async function CouponsPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const actor = await requireStaff('promotions.manage');

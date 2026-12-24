@@ -133,7 +133,7 @@ export async function issueCreditNote(actor: Actor, invoiceId: string, input: { 
     const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for('update');
     if (!invoice) throw new AppError('NOT_FOUND', 'Facture introuvable.');
     const remaining = creditableAmount(invoice.grandTotal, await creditedFor(tx, invoice.id));
-    if (input.amount <= 0n || input.amount > remaining) throw new AppError('VALIDATION_FAILED', `Montant de l’avoir : entre 1 et ${remaining} FCFA.`);
+    if (input.amount <= 0n || input.amount > remaining) throw new AppError('VALIDATION_FAILED', `Montant de l’avoir : entre 1 et ${format(money(remaining))}.`);
     const number = await nextNumber(tx, 'AV');
     const [note] = await tx.insert(creditNotes).values({
       number, invoiceId, reason: input.reason, amount: input.amount, taxTotal: taxFromInclusive(input.amount, invoice.taxRateBps), issuedBy: actor.type === 'user' ? actor.userId : null,

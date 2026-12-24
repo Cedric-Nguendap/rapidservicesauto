@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import type { Executor } from '@/platform/db/client';
 import { getDb } from '@/platform/db/client';
+import { format, money } from '@/platform/money';
 import { couponRedemptions, coupons } from '../infra/schema';
 
 export interface CouponResult {
@@ -37,7 +38,7 @@ export async function evaluateCoupon(
     if ((used?.n ?? 0) >= coupon.usageLimitPerCustomer) return fail('Vous avez déjà utilisé ce code promo.');
   }
   if (coupon.minOrderAmount !== null && context.subtotal < coupon.minOrderAmount) {
-    return fail(`Ce code s’applique dès ${coupon.minOrderAmount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA d’achat.`);
+    return fail(`Ce code s’applique dès ${format(money(coupon.minOrderAmount))} d’achat.`);
   }
   const base = { ok: true, couponId: coupon.id, code: coupon.code, label: coupon.label };
   if (coupon.type === 'free_shipping') return { ...base, discount: 0n, freeShipping: true };

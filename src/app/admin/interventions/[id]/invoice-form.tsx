@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { ActionForm, SubmitButton } from '@/ui/form';
 import { invoiceInterventionAction } from '../actions';
+import { formatNumber } from '@/platform/money';
 
 type Extra = { key: number; lineType: 'labor' | 'fee' | 'discount'; description: string; quantity: string; unitPrice: string };
 const TYPES = { labor: 'Main-d’œuvre', fee: 'Frais', discount: 'Remise' } as const;
@@ -16,7 +17,7 @@ function amount(l: Extra): number {
   if (!Number.isFinite(q) || !Number.isFinite(p)) return 0;
   return Math.round(q * p) * (l.lineType === 'discount' ? -1 : 1);
 }
-const fcfa = (v: number) => `${v.toLocaleString('fr-FR')} FCFA`;
+const fcfa = (v: number) => `${formatNumber(v)}\u00a0FCFA`;
 
 /**
  * Émission de la facture : les lignes reprises (devis, pièces posées) sont affichées par la page ;
@@ -68,7 +69,7 @@ export function InvoiceForm({ interventionId, baseTotal, rateBps, pricesIncludeT
       {rateBps ? (
         <dl className="flex flex-col gap-1 text-sm">
           <div className="flex justify-between"><dt>Total HT</dt><dd className="tabular-nums">{fcfa(total - tax)}</dd></div>
-          <div className="flex justify-between"><dt>TVA {(rateBps / 100).toLocaleString('fr-FR')} %</dt><dd className="tabular-nums">{fcfa(tax)}</dd></div>
+          <div className="flex justify-between"><dt>TVA {formatNumber(rateBps / 100)} %</dt><dd className="tabular-nums">{fcfa(tax)}</dd></div>
         </dl>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-steel-100 p-3">
