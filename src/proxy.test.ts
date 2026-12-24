@@ -20,10 +20,15 @@ describe('accès réservé au reverse proxy', () => {
     expect(call({ 'x-rsa-proxy': SECRET }).status).toBe(200);
   });
 
-  it('exclut seulement la sonde de vie du conteneur', () => {
+  it('exclut seulement la sonde de vie et les images relues par l’optimiseur', () => {
     const matcher = new RegExp(`^${config.matcher[0]!}$`);
     expect(matcher.test('/api/health/live')).toBe(false);
+    expect(matcher.test('/brand/logo-rsa.png')).toBe(false);
+    expect(matcher.test('/api/media/public/produits/photo.webp')).toBe(false);
     expect(matcher.test('/api/health')).toBe(true);
     expect(matcher.test('/admin')).toBe(true);
+    expect(matcher.test('/connexion')).toBe(true);
+    expect(matcher.test('/_next/image')).toBe(true);
+    expect(matcher.test('/brandt')).toBe(true);
   });
 });

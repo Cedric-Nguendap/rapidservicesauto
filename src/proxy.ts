@@ -23,5 +23,11 @@ function sameSecret(received: string | null, expected: string): boolean {
   return diff === 0;
 }
 
-// Sonde de vie du conteneur (healthcheck Docker, appelée en local) : seule exception.
-export const config = { matcher: ['/((?!api/health/live$).*)'] };
+/**
+ * Exceptions :
+ * - la sonde de vie du conteneur (healthcheck Docker, appelée en local) ;
+ * - les images publiques (/brand/) et les fichiers envoyés (/api/media/, les privés exigent un lien signé) :
+ *   l'optimiseur d'images de Next.js (/_next/image) les relit en s'appelant lui-même, sans l'en-tête du
+ *   proxy. Les refuser faisait disparaître le logo et les photos en production.
+ */
+export const config = { matcher: ['/((?!api/health/live$|brand/|api/media/).*)'] };
