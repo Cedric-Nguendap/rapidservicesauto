@@ -164,6 +164,14 @@ export const EVENTS = define({
     label: 'Facture disponible', category: 'transactional', variables: ['name', 'number', 'total', 'url'],
     email: { subject: 'Facture {{number}}', body: 'Bonjour {{name}},\n\nVotre facture {{number}} de {{total}} est disponible.\n\n{{url}}' },
   },
+  'invoice.payment_reminder': {
+    label: 'Relance de paiement', category: 'transactional', variables: ['name', 'number', 'due', 'dueDate', 'url'],
+    email: {
+      subject: 'Facture {{number}} : reste {{due}} à régler',
+      body: 'Bonjour {{name}},\n\nSauf erreur de notre part, il reste {{due}} à régler sur votre facture {{number}} (échéance : {{dueDate}}).\n\nVous pouvez payer par Mobile Money depuis ce lien, ou au garage :\n\n{{url}}\n\nSi vous avez déjà réglé, merci de ne pas tenir compte de ce message.',
+    },
+    sms: 'Rapide Services Auto : il reste {{due}} à régler sur la facture {{number}} (échéance : {{dueDate}}). Payer : {{url}}',
+  },
   'marketing.cart_abandoned': {
     label: 'Relance de panier abandonné', category: 'marketing', variables: ['name', 'url', 'unsubscribeUrl'],
     email: { subject: 'Votre panier vous attend', body: 'Bonjour {{name}},\n\nVous avez laissé des articles dans votre panier :\n\n{{url}}\n\nNe plus recevoir ces messages : {{unsubscribeUrl}}' },

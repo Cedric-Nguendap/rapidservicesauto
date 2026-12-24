@@ -23,11 +23,18 @@ const requireManager = (actor: Actor) => {
   if (!can(actor, 'garage.manage')) requirePermission(actor, 'customers.manage');
 };
 
-export async function listCustomers(actor: Actor, { q, page = 1, pageSize = 30 }: { q?: string; page?: number; pageSize?: number }) {
+/** Reste à payer cumulé des factures du client (paiements réussis et avoirs déduits). Lu en SQL : la facturation dépend des clients, pas l'inverse. */
+const debtSql = sql<string>`(select coalesce(sum(greatest(i.grand_total
+    - (select coalesce(sum(c.amount), 0) from credit_notes c where c.invoice_id = i.id)
+    - (select coalesce(sum(p.amount), 0) from payments p where p.invoice_id = i.id and p.status = 'completed'), 0)), 0)
+  from invoices i where i.customer_id = "customers"."id")::text`;
+
+export async function listCustomers(actor: Actor, { q, debtors = false, page = 1, pageSize = 30 }: { q?: string; debtors?: boolean; page?: number; pageSize?: number }) {
   requirePermission(actor, 'customers.read');
   const digits = q?.replace(/\D/g, '');
   const where = and(
     isNull(customers.archivedAt), isNull(customers.anonymizedAt),
+    debtors ? sql`${debtSql}::bigint > 0` : undefined,
     q ? or(ilike(customers.name, contains(q)), ilike(customers.companyName, contains(q)), ilike(customers.email, contains(q)),
       digits && digits.length >= 4 ? ilike(customers.phone, contains(digits)) : undefined,
       sql`exists (select 1 from customer_vehicles v where v.customer_id = "customers"."id" and v.archived_at is null and v.registration_plate like ${contains(q.toUpperCase().replace(/[^A-Z0-9]/g, ''))})`) : undefined,
@@ -38,6 +45,7 @@ export async function listCustomers(actor: Actor, { q, page = 1, pageSize = 30 }
       id: customers.id, name: customers.name, companyName: customers.companyName, type: customers.type, phone: customers.phone, email: customers.email,
       source: customers.source, createdAt: customers.createdAt, hasAccount: sql<boolean>`${customers.userId} is not null`,
       vehicles: sql<number>`(select count(*)::int from customer_vehicles v where v.customer_id = "customers"."id" and v.archived_at is null)`,
+      debt: debtSql.mapWith((v) => BigInt(v ?? 0)),
     }).from(customers).where(where).orderBy(desc(customers.createdAt)).limit(pageSize).offset((page - 1) * pageSize),
     db.select({ n: count() }).from(customers).where(where),
   ]);

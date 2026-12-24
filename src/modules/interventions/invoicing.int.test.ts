@@ -1,9 +1,11 @@
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { collectInvoicePayment, documentOwner, renderDocument } from '@/modules/billing';
-import { receipts } from '@/modules/billing/infra/schema';
+import {
+  collectInvoicePayment, customerDebts, customerDebtTotal, debtSummary, documentOwner, invoiceFollowup, listInvoices, remindInvoiceNow, renderDocument, sendPaymentReminders,
+} from '@/modules/billing';
+import { invoiceFollowups, receipts } from '@/modules/billing/infra/schema';
 import { getCategoryTree, getProductForEdit, saveCategory, saveProduct } from '@/modules/catalog';
-import { saveCustomerVehicle } from '@/modules/customers';
+import { listCustomers, saveCustomerVehicle } from '@/modules/customers';
 import { addDays, localDay } from '@/modules/garage';
 import { adjustStock } from '@/modules/inventory';
 import { notifications } from '@/modules/notifications/infra/schema';
@@ -22,7 +24,7 @@ import {
 } from './index';
 
 const root = systemActor('test');
-const SETTINGS = ['payment.methods', 'billing.invoices_enabled', 'company.legal_name', 'billing.legal_mentions'] as const;
+const SETTINGS = ['payment.methods', 'billing.invoices_enabled', 'company.legal_name', 'billing.legal_mentions', 'billing.payment_reminder_days'] as const;
 let filter: string;
 
 const walkIn = (over: Partial<OpenInterventionInput> = {}): OpenInterventionInput => ({
@@ -103,7 +105,8 @@ describe('facture d’atelier', () => {
 
     const i = (await getIntervention(root, id))!;
     expect(i.invoice).toMatchObject({ grandTotal: 27_000n, paid: 0n, due: 27_000n });
-    // Facturée : restitution sans motif.
+    // Facturée et soldée : restitution sans motif.
+    await collectInvoicePayment(root, invoice.id, 'cash_counter');
     await changePhase(root, id, 'ready', null);
     await changePhase(root, id, 'released', null);
   });
@@ -148,6 +151,77 @@ describe('facture d’atelier', () => {
     expect(issued).toHaveLength(1);
     expect(issued[0]!.snapshot.invoiceNumber).toBe(invoice.number);
     await expect(startInvoicePayment(invoice.id, { phone: '24174345678', operator: 'AIRTEL_GAB', url: '' })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+});
+
+describe('impayés', () => {
+  const day = (offset: number) => addDays(localDay(new Date()), offset);
+  let id: string;
+  let invoiceId: string;
+  let number: string;
+  let customerId: string;
+
+  it('encaisse un acompte, puis refuse de restituer sans motif tant qu’il reste à payer', async () => {
+    const opened = await invoiced({ contactPhone: '+241 62 11 22 33', contactName: 'Client à crédit' });
+    ({ id } = opened);
+    invoiceId = opened.invoice.id;
+    number = opened.invoice.number;
+    customerId = (await getIntervention(root, id))!.customerId;
+
+    await expect(collectInvoicePayment(root, invoiceId, 'cash_counter', 25_000n)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await collectInvoicePayment(root, invoiceId, 'cash_counter', 5_000n)).toMatchObject({ amount: 5_000n, due: 15_000n });
+
+    await changePhase(root, id, 'ready', null);
+    await expect(changePhase(root, id, 'released', null)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    // Refus : l'acompte saisi avec la restitution est annulé avec elle.
+    await expect(changePhase(root, id, 'released', null, undefined, { payment: { amount: 1_000n, method: 'cash_counter' } })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await expect(changePhase(root, id, 'released', 'Paiera vendredi', undefined, { dueDate: day(-1) })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect((await getIntervention(root, id))!.invoice).toMatchObject({ paid: 5_000n, due: 15_000n });
+
+    await changePhase(root, id, 'released', 'Paiera le solde vendredi', undefined, { dueDate: day(7), payment: { amount: 3_000n, method: 'card_terminal' } });
+    const i = (await getIntervention(root, id))!;
+    expect(i.phase).toBe('released');
+    expect(i.invoice).toMatchObject({ paid: 8_000n, due: 12_000n, overdue: false });
+    expect(i.invoice!.followup).toMatchObject({ dueDate: day(7), note: 'Paiera le solde vendredi', remindersSent: 0 });
+    expect(i.invoice!.receipts).toHaveLength(2);
+  });
+
+  it('montre la dette du client, la synthèse du tableau de bord et les filtres des listes', async () => {
+    expect(await customerDebts(customerId)).toMatchObject({ total: 12_000n, overdue: 0n, invoices: [{ number, due: 12_000n, dueDate: day(7), overdue: false }] });
+    expect(await customerDebtTotal(customerId)).toBe(12_000n);
+    expect((await debtSummary(root)).total).toBeGreaterThanOrEqual(12_000n);
+    expect((await listInvoices(root, { q: number, status: 'unpaid' })).rows).toMatchObject([{ number, due: 12_000n, dueDate: day(7), overdue: false }]);
+    expect((await listInvoices(root, { q: number, status: 'overdue' })).rows).toHaveLength(0);
+    expect((await listCustomers(root, { q: 'Client à crédit', debtors: true })).rows).toMatchObject([{ id: customerId, debt: 12_000n }]);
+
+    // Échéance dépassée.
+    await getDb().update(invoiceFollowups).set({ dueDate: day(-2) }).where(eq(invoiceFollowups.invoiceId, invoiceId));
+    expect((await listInvoices(root, { q: number, status: 'overdue' })).rows).toMatchObject([{ number, overdue: true }]);
+    expect((await customerDebts(customerId)).overdue).toBe(12_000n);
+    expect((await debtSummary(root)).overdueCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('relance à l’échéance puis à intervalle régulier, trois fois au plus, jamais une facture réglée', async () => {
+    expect(await sendPaymentReminders()).toBe(0); // délai non réglé : aucune relance
+    await updateSetting('billing.payment_reminder_days', 7, toAuditActor(root));
+    expect(await sendPaymentReminders()).toBeGreaterThanOrEqual(1);
+    expect((await invoiceFollowup(getDb(), invoiceId))!.remindersSent).toBe(1);
+    const [sms] = await getDb().select().from(notifications).where(like(notifications.dedupeKey, `invoice.payment_reminder:invoice:${invoiceId}:reminder:1:%`));
+    expect(sms?.payload).toMatchObject({ number, due: expect.stringContaining('12'), url: expect.stringContaining('/interventions/') });
+
+    await sendPaymentReminders(); // même jour : rien de plus
+    expect((await invoiceFollowup(getDb(), invoiceId))!.remindersSent).toBe(1);
+    await expect(remindInvoiceNow(root, invoiceId)).rejects.toMatchObject({ code: 'CONFLICT' }); // relance trop récente
+
+    const later = (days: number) => new Date(Date.now() + days * 86_400_000);
+    await sendPaymentReminders(later(7));
+    await sendPaymentReminders(later(7));
+    await sendPaymentReminders(later(30));
+    expect((await invoiceFollowup(getDb(), invoiceId))!.remindersSent).toBe(3);
+
+    await collectInvoicePayment(root, invoiceId, 'cash_counter');
+    expect((await customerDebts(customerId)).total).toBe(0n);
+    await expect(remindInvoiceNow(root, invoiceId)).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 });
 

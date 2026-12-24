@@ -64,6 +64,15 @@ export const jobDefinitions = {
     expireInSeconds: 240,
     cron: '*/10 * * * *',
   }),
+  'invoices.remind': define({
+    payload: z.object({}).strict(),
+    description: 'Relance les clients dont une facture d’atelier reste à payer (échéance atteinte, délai réglé dans Paramètres › Facturation).',
+    retryLimit: 1,
+    retryDelaySeconds: 300,
+    retryBackoff: false,
+    expireInSeconds: 600,
+    cron: '0 9 * * *',
+  }),
   'quotes.expire': define({
     payload: z.object({}).strict(),
     description: 'Passe « expiré » les devis envoyés dont la date de validité est dépassée.',

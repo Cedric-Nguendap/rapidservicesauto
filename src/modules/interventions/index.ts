@@ -5,6 +5,7 @@ export {
   type OpenInterventionInput, type DetailsInput, type InterventionView,
 } from './application/interventions';
 export { interventionUrl, type InterventionAccess } from './application/access';
+export type { ReleaseTerms } from './application/interventions';
 export {
   getInvoiceDraft, invoiceIntervention, interventionBilling, canAccessInterventionDocuments, vehicleHistory, INVOICEABLE_PHASES, type ExtraLine,
 } from './application/invoicing';

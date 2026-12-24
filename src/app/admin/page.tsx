@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { debtSummary } from '@/modules/billing';
 import { requireStaff } from '@/modules/identity/session';
 import { PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES } from '@/modules/payments';
 import { getDashboard, isPeriod, PERIOD_SHORT, PERIODS, type Period } from '@/modules/reporting';
@@ -46,6 +47,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const requested = (await searchParams).periode;
   const period: Period = isPeriod(requested) ? requested : '30j';
   const d = await getDashboard(actor, period);
+  const debts = can(actor, 'invoices.read') ? await debtSummary(actor) : null;
   const demo = getEnv().APP_ENV !== 'production';
   const s = d.statuses;
 
@@ -67,6 +69,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </PageHeader>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {debts && debts.count > 0 && (
+          <Tile label="Factures impayées" tone={debts.overdueCount > 0 ? 'yellow' : 'white'}>
+            <Big>{fcfa(debts.total)}</Big>
+            <span className="text-sm text-steel-700">
+              {debts.count} facture(s){debts.overdueCount > 0 ? <> · <strong className="text-danger-700">{debts.overdueCount} en retard ({fcfa(debts.overdueTotal)})</strong></> : null} · <Link href={`/admin/factures?statut=${debts.overdueCount > 0 ? 'overdue' : 'unpaid'}` as Route}>voir</Link>
+            </span>
+          </Tile>
+        )}
         {d.revenue && (
           <Tile label={`Encaissé · ${PERIOD_SHORT[period]}`}>
             <Big>{fcfa(d.revenue.amount)}</Big>

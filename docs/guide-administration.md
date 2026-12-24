@@ -15,7 +15,7 @@ reste masquée côté client. Aucune valeur n'est inventée par le logiciel.
 | Commande et réception | Commande sans compte, retrait au garage, livraison (puis zones et tarifs dans **Ventes → Livraisons**) |
 | Paiement | Moyens proposés : Mobile Money en ligne (PawaPay), caisse du garage, paiement à la livraison |
 | Stock | Durée de réservation pendant un paiement en ligne (minutes) et pour un paiement à la caisse ou à la livraison (heures) |
-| Facturation | **Appliquer la TVA** et son taux (18 % par défaut), mentions légales, puis **Émission de factures** (après validation par le comptable) |
+| Facturation | **Appliquer la TVA** et son taux (18 % par défaut), mentions légales, délai de **relance des factures impayées**, puis **Émission de factures** (après validation par le comptable) |
 | Notifications | Activer l'envoi des e-mails et des SMS une fois les comptes SMTP et Twilio configurés |
 
 Chaque modification est enregistrée dans le **journal d'audit**.
@@ -186,6 +186,28 @@ Le réglage **Paramètres → Facturation → Appliquer la TVA** décide de la s
 - Les documents émis avant cette version gardent leur présentation d'origine (prix TTC, « dont taxe incluse »).
 - Le montant dû (paiement en ligne, encaissement, remboursement d'un retour) est toujours le total TTC.
 
+### Impayés et relances
+
+Une facture d'atelier peut être réglée en plusieurs fois : sur la fiche de l'intervention, **Encaisser** propose le
+reste à payer, que l'on peut réduire pour enregistrer un **acompte** (un reçu est émis à chaque paiement).
+
+- **Restituer un véhicule non soldé** : quand il reste un montant à payer, la fiche affiche le panneau
+  « Restituer avec un reste à payer ». On peut y encaisser un acompte, et il faut indiquer le **motif ou l'accord**
+  avec le client (obligatoire s'il reste un montant) et, si possible, une **échéance**. Sans motif, la restitution
+  est refusée.
+- **Savoir qui doit quoi** : la fiche client affiche une pastille « Doit … » et une carte **Dettes** (factures,
+  échéances, retards) ; la liste des clients a le filtre **Avec une dette**. Une alerte apparaît à l'ouverture d'une
+  intervention d'un client qui doit déjà de l'argent, et au comptoir quand on choisit un client endetté.
+- **Garage → Factures** : colonnes **Reste à payer** et **Échéance**, onglets **Impayées** et **En retard**.
+- **Tableau de bord** : tuile « Factures impayées » (total dû, nombre en retard).
+- **Échéance et relance** : sur la fiche de l'intervention, « Échéance et relance » modifie la date et l'accord, et
+  « Relancer le client maintenant » envoie un rappel immédiat (une fois par heure au plus).
+- **Relances automatiques** : chaque matin à 9 h, si **Paramètres → Facturation → Relance des factures impayées**
+  est renseigné (N jours), le client reçoit un rappel à l'échéance (sans échéance : N jours après la facture), puis
+  tous les N jours, **3 fois au plus**, par e-mail, SMS ou WhatsApp selon les canaux actifs. Le message contient le
+  lien de paiement Mobile Money. Vide : aucune relance automatique.
+- Le client voit aussi ce qu'il doit dans **Mon compte**, avec un bouton **Payer**.
+
 ## 7. Notifications
 
 **Administration → Notifications** : historique des e-mails, SMS et messages WhatsApp, échecs (icône d'enveloppe dans l'en-tête),
@@ -194,7 +216,7 @@ chaque message contient un lien de désabonnement.
 
 ### WhatsApp (NufiSend)
 
-WhatsApp n'accepte que des **modèles approuvés par Meta**. L'application en fournit 25, les soumet elle-même et
+WhatsApp n'accepte que des **modèles approuvés par Meta**. L'application en fournit 26, les soumet elle-même et
 n'utilise un modèle qu'une fois approuvé ; en attendant, le SMS part comme d'habitude.
 
 **Mise en place**
@@ -358,7 +380,8 @@ des bons (vide = sans expiration).
   un rendez-vous (« Réceptionner le véhicule ») ou depuis un devis accepté (« Ouvrir l'intervention » : la main-d'œuvre
   devient la liste des tâches). Étapes : réception, diagnostic, attente d'accord client, attente de pièces, réparation,
   travaux terminés, prêt, restitué (ou annulé, avec motif). Sortir de l'attente d'accord exige un devis accepté, ou un
-  motif saisi par le responsable ; restituer exige une facture, ou un motif tracé. Le client reçoit un lien de suivi
+  motif saisi par le responsable ; restituer exige une facture, ou un motif tracé ; s'il reste un montant à payer, un motif (accord) et une
+  échéance facultative (voir « Impayés et relances »). Le client reçoit un lien de suivi
   et un SMS aux étapes « réparation », « attente de pièces » et « prêt ».
 - **Mécaniciens** : ils ne voient que leurs véhicules (**Mes interventions**, pensé pour le téléphone), renseignent
   diagnostic, tâches, photos (appareil photo du téléphone), notes et temps passé (chronomètre). Ils ne restituent

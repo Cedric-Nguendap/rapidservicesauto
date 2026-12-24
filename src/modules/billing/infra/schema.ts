@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { customers } from '@/modules/customers/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { payments } from '@/modules/payments/infra/schema';
-import { amount, at, createdAt, id } from '@/platform/db/columns';
+import { amount, at, createdAt, id, updatedAt } from '@/platform/db/columns';
 import { LINE_TYPES, REVENUE_CATEGORIES, type BillToSnapshot, type ReceiptSnapshot, type SellerSnapshot } from '../domain/documents';
 
 /*
@@ -103,3 +103,19 @@ export const creditNotes = pgTable(
   (t) => [index('credit_notes_invoice_idx').on(t.invoiceId), check('credit_notes_amount_check', sql`${t.amount} > 0`)],
 );
 
+/**
+ * Suivi du règlement d'une facture (la facture elle-même ne change jamais) : échéance convenue avec le client,
+ * motif d'un véhicule restitué avec un reste à payer, relances envoyées.
+ */
+export const invoiceFollowups = pgTable('invoice_followups', {
+  invoiceId: uuid().primaryKey().references(() => invoices.id),
+  /** Date limite de paiement convenue. Null : relance après le délai réglé dans les paramètres. */
+  dueDate: date(),
+  /** Accord ou motif (ex. « paiera le solde vendredi »). */
+  note: text(),
+  remindersSent: integer().notNull().default(0),
+  lastReminderAt: at(),
+  updatedBy: uuid().references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('invoice_followups_due_idx').on(t.dueDate)]);

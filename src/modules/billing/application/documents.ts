@@ -12,7 +12,9 @@ import {
   checkInvoiceTotals, creditableAmount, invoiceTax, taxFromInclusive, type BillToSnapshot, type DocumentTax, type InvoiceLineInput, type SellerSnapshot,
 } from '../domain/documents';
 import { payments } from '@/modules/payments/infra/schema';
-import { creditNotes, invoiceLines, invoices, receipts } from '../infra/schema';
+import { isOverdue } from '../domain/debts';
+import { creditNotes, invoiceFollowups, invoiceLines, invoices, receipts } from '../infra/schema';
+import { invoiceDueSql, invoiceStatusWhere, today, type InvoiceStatusFilter } from './debts';
 
 /** Coordonnées du vendeur au moment de l'émission. La raison sociale est obligatoire sur tout document. */
 export async function sellerSnapshot(executor: Executor = getDb()): Promise<SellerSnapshot> {
@@ -203,25 +205,37 @@ export async function loadCreditNote(id: string) {
   return { ...note, invoice: invoice! };
 }
 
-/** Liste du back-office : factures émises, avec les avoirs déjà imputés. */
-export async function listInvoices(actor: Actor, { q, from, to, page = 1, pageSize = 30 }: { q?: string; from?: Date; to?: Date; page?: number; pageSize?: number }) {
+/** Liste du back-office : factures émises, avoirs imputés, reste à payer et échéance ; filtres « impayées » et « en retard ». */
+export async function listInvoices(actor: Actor, { q, from, to, status, page = 1, pageSize = 30 }: {
+  q?: string; from?: Date; to?: Date; status?: InvoiceStatusFilter; page?: number; pageSize?: number;
+}) {
   requirePermission(actor, 'invoices.read');
   const term = q?.trim();
   const where = and(
     term ? or(ilike(invoices.number, `%${term}%`), ilike(invoices.reference, `%${term}%`), sql`${invoices.billTo}->>'name' ilike ${`%${term}%`}`) : undefined,
     from ? gte(invoices.issuedAt, from) : undefined,
     to ? lt(invoices.issuedAt, to) : undefined,
+    invoiceStatusWhere(status),
   );
   const db = getDb();
+  const day = today();
   const [rows, [total]] = await Promise.all([
     db.select({
       id: invoices.id, number: invoices.number, type: invoices.type, reference: invoices.reference, orderId: invoices.orderId,
       customerName: sql<string>`${invoices.billTo}->>'name'`, grandTotal: invoices.grandTotal, taxTotal: invoices.taxTotal, issuedAt: invoices.issuedAt,
       credited: sql<string>`(select coalesce(sum(c.amount), 0) from credit_notes c where c.invoice_id = "invoices"."id")`.mapWith((v) => BigInt(v)),
-    }).from(invoices).where(where).orderBy(desc(invoices.issuedAt)).limit(pageSize).offset((page - 1) * pageSize),
-    db.select({ n: count(), amount: sum(invoices.grandTotal).mapWith((v) => BigInt(v ?? 0)) }).from(invoices).where(where),
+      interventionId: invoices.interventionId, due: invoiceDueSql, dueDate: invoiceFollowups.dueDate,
+    }).from(invoices).leftJoin(invoiceFollowups, eq(invoiceFollowups.invoiceId, invoices.id))
+      .where(where).orderBy(desc(invoices.issuedAt)).limit(pageSize).offset((page - 1) * pageSize),
+    db.select({
+      n: count(), amount: sum(invoices.grandTotal).mapWith((v) => BigInt(v ?? 0)),
+      due: sql<string>`coalesce(sum(${invoiceDueSql}::bigint), 0)::text`.mapWith((v) => BigInt(v ?? 0)),
+    }).from(invoices).where(where),
   ]);
-  return { rows, total: total?.amount ?? 0n, count: total?.n ?? 0, pageCount: Math.ceil((total?.n ?? 0) / pageSize) };
+  return {
+    rows: rows.map((r) => ({ ...r, overdue: isOverdue(r.due, r.dueDate, day) })),
+    total: total?.amount ?? 0n, due: total?.due ?? 0n, count: total?.n ?? 0, pageCount: Math.ceil((total?.n ?? 0) / pageSize),
+  };
 }
 
 /** Facture d'une intervention, s'il y en a une (la restitution du véhicule en dépend). */

@@ -149,6 +149,11 @@ export const settingsRegistry = {
     schema: z.number().int().min(1).max(100), input: 'number', group: 'facturation', default: 18,
     label: 'Taux de TVA (%)', description: 'Taux appliqué quand la TVA est activée. Les documents déjà envoyés gardent le taux de leur émission.',
   }),
+  'billing.payment_reminder_days': define({
+    schema: z.number().int().min(1).max(90), input: 'number', group: 'facturation',
+    label: 'Relance des factures impayées (jours)',
+    description: 'Une relance part à l’échéance convenue (sans échéance : ce nombre de jours après la facture), puis tous les N jours, 3 fois au plus. Vide = aucune relance automatique.',
+  }),
   'billing.legal_mentions': define({
     schema: longText, input: 'textarea', group: 'facturation',
     label: 'Mentions légales des factures', description: 'Imprimées en bas des factures et avoirs.',

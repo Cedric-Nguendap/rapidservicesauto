@@ -8,6 +8,7 @@ import { getDb, type Executor, type Transaction } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { format, money } from '@/platform/money';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
+import { checkCollectAmount } from '../domain/debts';
 import { creditableAmount } from '../domain/documents';
 import { invoices, receipts } from '../infra/schema';
 import { creditedFor, issueReceipt } from './documents';
@@ -48,26 +49,42 @@ export async function lockInvoice(tx: Transaction, invoiceId: string): Promise<I
   return invoice;
 }
 
-/** Encaissement au comptoir du solde d'une facture d'atelier : paiement réussi et reçu, dans la même transaction. */
-export async function collectInvoicePayment(actor: Actor, invoiceId: string, method: CounterMethod): Promise<{ receiptId: string; amount: bigint }> {
+export interface CollectResult {
+  receiptId: string;
+  /** Montant encaissé. */
+  amount: bigint;
+  /** Reste à payer après l'encaissement. */
+  due: bigint;
+}
+
+/**
+ * Encaissement au comptoir d'une facture d'atelier dans la transaction appelante : tout le solde par défaut,
+ * ou un acompte (paiement partiel). Paiement réussi et reçu sont créés ensemble.
+ */
+export async function collectInvoicePaymentIn(tx: Transaction, actor: Actor, invoiceId: string, method: CounterMethod, amount?: bigint | null): Promise<CollectResult> {
   requirePermission(actor, 'payments.collect');
   if (!(method in COUNTER_METHOD_LABELS)) throw new AppError('VALIDATION_FAILED', 'Moyen de paiement inconnu.');
-  return getDb().transaction(async (tx) => {
-    const invoice = await lockInvoice(tx, invoiceId);
-    if (!invoice.interventionId) throw new AppError('PRECONDITION_FAILED', 'Une facture de commande s’encaisse depuis la commande.');
-    const { due } = (await invoiceBalance(tx, invoice.id))!;
-    if (due <= 0n) throw new AppError('CONFLICT', 'Cette facture est déjà réglée.');
-    const payment = await recordManualPayment(tx, { invoiceId: invoice.id, customerId: invoice.customerId, amount: due, method, collectedBy: actor.userId });
-    const receiptId = await issueReceipt(tx, {
-      paymentId: payment.id, paymentReference: payment.reference, orderId: null, orderNumber: null, invoiceNumber: invoice.number,
-      customerId: invoice.customerId, payerName: invoice.billTo.companyName ?? invoice.billTo.name, amount: due, methodLabel: COUNTER_METHOD_LABELS[method], providerReference: null,
-    });
-    await recordAudit(tx, {
-      actor: toAuditActor(actor), action: 'invoice.payment_collected', entityType: 'invoice', entityId: invoice.id,
-      after: { amount: due.toString(), method, reference: payment.reference },
-    });
-    return { receiptId, amount: due };
+  const invoice = await lockInvoice(tx, invoiceId);
+  if (!invoice.interventionId) throw new AppError('PRECONDITION_FAILED', 'Une facture de commande s’encaisse depuis la commande.');
+  const { due } = (await invoiceBalance(tx, invoice.id))!;
+  const collected = amount ?? due;
+  const problem = checkCollectAmount(collected, due);
+  if (problem) throw new AppError(due <= 0n ? 'CONFLICT' : 'VALIDATION_FAILED', problem, { fieldErrors: { amount: problem } });
+  const payment = await recordManualPayment(tx, { invoiceId: invoice.id, customerId: invoice.customerId, amount: collected, method, collectedBy: actor.userId });
+  const receiptId = await issueReceipt(tx, {
+    paymentId: payment.id, paymentReference: payment.reference, orderId: null, orderNumber: null, invoiceNumber: invoice.number,
+    customerId: invoice.customerId, payerName: invoice.billTo.companyName ?? invoice.billTo.name, amount: collected, methodLabel: COUNTER_METHOD_LABELS[method], providerReference: null,
   });
+  await recordAudit(tx, {
+    actor: toAuditActor(actor), action: 'invoice.payment_collected', entityType: 'invoice', entityId: invoice.id,
+    after: { amount: collected.toString(), method, reference: payment.reference, remaining: (due - collected).toString() },
+  });
+  return { receiptId, amount: collected, due: due - collected };
+}
+
+/** Encaissement au comptoir (solde ou acompte) d'une facture d'atelier. */
+export async function collectInvoicePayment(actor: Actor, invoiceId: string, method: CounterMethod, amount?: bigint | null): Promise<CollectResult> {
+  return getDb().transaction((tx) => collectInvoicePaymentIn(tx, actor, invoiceId, method, amount));
 }
 
 const urlOf = (payment: Payment) => (typeof payment.metadata?.url === 'string' ? payment.metadata.url : '');

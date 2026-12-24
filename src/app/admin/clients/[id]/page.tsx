@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AddressForm } from '@/app/_shared/address-form';
 import { CustomerVehicleForm } from '@/app/_shared/customer-vehicle-form';
+import { customerDebts } from '@/modules/billing';
 import { CONSENT_LABELS, CUSTOMER_SOURCES, getCustomer } from '@/modules/customers';
 import { LOYALTY_TYPE_LABELS, loyaltySummary } from '@/modules/engagement';
 import { requireStaff } from '@/modules/identity/session';
 import { listMakes } from '@/modules/vehicles';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
-import { Breadcrumbs, Card, Details, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Card, Details, fcfa, formatDate, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { adjustLoyaltyAction, archiveCustomerAddressAction, deleteCustomerAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
 import { CustomerForm } from '../customer-form';
@@ -21,7 +22,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const customer = await getCustomer(actor, (await params).id);
   if (!customer) notFound();
   const editable = can(actor, 'customers.manage') || can(actor, 'garage.manage');
-  const [makeList, loyalty] = await Promise.all([listMakes(), loyaltySummary(customer.id, 10)]);
+  const [makeList, loyalty, debts] = await Promise.all([listMakes(), loyaltySummary(customer.id, 10), can(actor, 'invoices.read') ? customerDebts(customer.id) : null]);
   const makes = makeList.map((m) => ({ value: m.id, label: m.name }));
   const hidden = { customerId: customer.id };
   return (
@@ -32,6 +33,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {CUSTOMER_SOURCES[customer.source]}
           {customer.account ? <Pill tone="info">Compte en ligne</Pill> : <Pill>Sans compte</Pill>}
           {customer.anonymizedAt && <Pill tone="danger">Anonymisé</Pill>}
+          {debts && debts.total > 0n && <Pill tone={debts.overdue > 0n ? 'danger' : 'warning'}>Doit {fcfa(debts.total)}</Pill>}
         </span>
       }>
         {can(actor, 'garage.manage') && !customer.anonymizedAt && (
@@ -102,6 +104,28 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
         <div className="flex flex-col gap-5">
+          {debts && (
+            <Card title="Dettes" action={<span className={`font-display text-2xl font-bold tabular-nums ${debts.total > 0n ? 'text-danger-700' : 'text-success-700'}`}>{fcfa(debts.total)}</span>}>
+              {debts.invoices.length === 0 ? <p className="text-sm text-steel-500">Aucune facture en attente de règlement.</p> : (
+                <ul className="flex flex-col divide-y divide-steel-100 text-sm">
+                  {debts.invoices.map((d) => (
+                    <li key={d.id} className="flex flex-col gap-0.5 py-2">
+                      <span className="flex justify-between gap-2">
+                        {d.interventionId ? <Link href={`/admin/interventions/${d.interventionId}` as Route} className="font-mono font-semibold">{d.number}</Link> : <span className="font-mono font-semibold">{d.number}</span>}
+                        <span className="font-semibold tabular-nums">{fcfa(d.due)}</span>
+                      </span>
+                      <span className="text-steel-700">
+                        Facture du {formatDate(d.issuedAt)} · total {fcfa(d.grandTotal)}
+                        {d.dueDate && <> · échéance {formatDate(new Date(`${d.dueDate}T12:00:00Z`))}</>}
+                        {d.overdue && <> · <strong className="text-danger-700">en retard</strong></>}
+                      </span>
+                      {d.note && <span className="text-steel-500">{d.note}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
           <Card title="Compte en ligne">
             {customer.account
               ? <Details items={[['Identifiant', customer.account.email?.endsWith('.invalid') ? 'Téléphone' : customer.account.email], ['Dernière connexion', formatDateTime(customer.account.lastLoginAt)]]} />

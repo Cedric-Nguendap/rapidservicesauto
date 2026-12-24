@@ -1,4 +1,4 @@
-import { renderDocument } from '@/modules/billing';
+import { renderDocument, sendPaymentReminders } from '@/modules/billing';
 import { hasMarketingConsent } from '@/modules/customers';
 import { deliverNewsletter } from '@/modules/engagement';
 import { sendAppointmentReminders } from '@/modules/garage';
@@ -48,6 +48,9 @@ export const handlers: { [N in JobName]: JobHandler<N> } = {
   },
   'appointments.remind': async () => {
     await sendAppointmentReminders();
+  },
+  'invoices.remind': async () => {
+    await sendPaymentReminders();
   },
   'quotes.expire': async () => {
     await expireQuotes();

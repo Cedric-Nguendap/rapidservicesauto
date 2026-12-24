@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
-import { interventionInvoice, invoiceBalance, invoiceReceipts, issueInvoice, type DocumentTax } from '@/modules/billing';
+import { dayOf, interventionInvoice, invoiceBalance, invoiceFollowup, invoiceReceipts, isOverdue, issueInvoice, type DocumentTax } from '@/modules/billing';
 import { invoices } from '@/modules/billing/infra/schema';
 import { getBillingIdentity, listCustomerVehicles } from '@/modules/customers';
 import { customerVehicles } from '@/modules/customers/infra/schema';
@@ -116,8 +116,8 @@ export async function interventionBilling(interventionId: string) {
   const db = getDb();
   const invoice = await interventionInvoice(db, interventionId);
   if (!invoice) return null;
-  const [balance, receipts] = [await invoiceBalance(db, invoice.id), await invoiceReceipts(invoice.id, db)];
-  return { ...invoice, ...balance!, receipts };
+  const [balance, receipts, followup] = [await invoiceBalance(db, invoice.id), await invoiceReceipts(invoice.id, db), await invoiceFollowup(db, invoice.id)];
+  return { ...invoice, ...balance!, receipts, followup, overdue: isOverdue(balance!.due, followup?.dueDate ?? null, dayOf(new Date())) };
 }
 
 /** Documents (facture, reçus, avoirs) d'une intervention : client propriétaire ou lien de suivi signé. */

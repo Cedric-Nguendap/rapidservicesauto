@@ -2,19 +2,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { Award, Car, Heart, MapPin, Receipt, ShieldCheck } from 'lucide-react';
+import { customerDebts } from '@/modules/billing';
 import { listCustomerOrders } from '@/modules/sales';
 import { signOutAction } from '@/app/(auth)/actions';
 import { listAddresses, listCustomerVehicles } from '@/modules/customers';
 import { listFavoriteProductIds, loyaltySummary } from '@/modules/engagement';
-import { Alert, Card, Details } from '@/ui/display';
+import { ButtonLink } from '@/ui/button';
+import { Alert, Card, Details, fcfa, formatDate } from '@/ui/display';
 import { requireCustomer } from '../context';
 
 export const metadata: Metadata = { title: 'Mon compte', robots: { index: false } };
 
 export default async function AccountPage() {
   const { user, customer } = await requireCustomer('/compte');
-  const [vehicles, addressList, favorites, orderList, loyalty] = await Promise.all([
+  const [vehicles, addressList, favorites, orderList, loyalty, debts] = await Promise.all([
     listCustomerVehicles(customer.id), listAddresses(customer.id), listFavoriteProductIds(customer.id), listCustomerOrders(customer.id), loyaltySummary(customer.id, 1),
+    customerDebts(customer.id),
   ]);
   const tiles = [
     { href: '/compte/commandes', icon: Receipt, label: 'Commandes', value: orderList.length },
@@ -28,6 +31,24 @@ export default async function AccountPage() {
       <h1 className="font-display text-4xl font-bold text-blue-900 uppercase">Bonjour {user.name.split(' ')[0]}</h1>
       {!user.phoneVerified && user.phone && (
         <Alert tone="warning" title="Téléphone à confirmer">Confirmez votre numéro pour recevoir les codes de retrait et le suivi par SMS. <Link href="/verification">Confirmer</Link></Alert>
+      )}
+      {debts.invoices.length > 0 && (
+        <Card title={`Reste à payer : ${fcfa(debts.total)}`}>
+          <ul className="flex flex-col divide-y divide-steel-100">
+            {debts.invoices.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex flex-col text-sm">
+                  <span className="font-semibold">Facture {d.number} · <span className="tabular-nums">{fcfa(d.due)}</span></span>
+                  <span className={d.overdue ? 'font-semibold text-danger-700' : 'text-steel-700'}>
+                    {d.dueDate ? `À régler avant le ${formatDate(new Date(`${d.dueDate}T12:00:00Z`))}${d.overdue ? ' (échéance dépassée)' : ''}` : `Facture du ${formatDate(d.issuedAt)}`}
+                  </span>
+                </span>
+                {d.interventionId && <ButtonLink href={d.payUrl.replace(/^https?:\/\/[^/]+/, '') as Route} size="sm">Payer</ButtonLink>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-steel-500">Paiement par Mobile Money depuis le suivi de l’intervention, ou au garage.</p>
+        </Card>
       )}
       <ul className={tiles.length > 4 ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5' : 'grid gap-3 sm:grid-cols-2 xl:grid-cols-4'}>
         {tiles.map(({ href, icon: Icon, label, value }) => (

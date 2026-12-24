@@ -48,6 +48,10 @@ const MESSAGES: Partial<Record<EventCode, WhatsAppMessage>> = {
     body: 'Bonjour {{name}}, votre facture {{number}} de {{total}} est disponible. Merci de votre confiance.', button: 'Voir la facture',
     file: { kind: 'invoice', body: 'Bonjour {{name}}, vous trouverez ci-jointe votre facture {{number}} de {{total}}. Merci de votre confiance.' },
   },
+  'invoice.payment_reminder': {
+    body: 'Bonjour {{name}}, il reste {{due}} à régler sur votre facture {{number}} (échéance : {{dueDate}}). Vous pouvez payer par Mobile Money ou au garage. Si c’est déjà fait, merci de ne pas tenir compte de ce message.',
+    button: 'Payer la facture',
+  },
   'marketing.maintenance_due': { category: 'MARKETING', body: 'Bonjour {{name}}, un entretien est à prévoir pour votre véhicule {{vehicle}} : {{task}}. Prenez rendez-vous en quelques clics.', button: 'Prendre rendez-vous' },
 };
 
@@ -65,6 +69,7 @@ const EXAMPLES: Record<string, string> = {
   name: 'Awa Ndong', number: 'CMD-2026-00125', total: '45 000 FCFA', amount: '45 000 FCFA', code: '482 913', reason: 'solde insuffisant', order: 'CMD-2026-00125',
   status: 'en cours', note: 'Rapportez la pièce au comptoir', product: 'Plaquettes de frein avant', message: 'la pièce est disponible', date: 'lundi 15 janvier à 10 h',
   detail: 'le garage propose le mardi 16 janvier à 9 h', validUntil: '31 janvier 2027', vehicle: 'Toyota Hilux', task: 'vidange',
+  due: '12 000 FCFA', dueDate: '15 janvier 2027',
 };
 export const exampleOf = (variable: string) => EXAMPLES[variable] ?? 'exemple';
 
@@ -72,7 +77,7 @@ export const exampleOf = (variable: string) => EXAMPLES[variable] ?? 'exemple';
 export const VARIABLE_LABELS: Record<string, string> = {
   name: 'Nom du client', number: 'Numéro du document', total: 'Montant total', amount: 'Montant payé ou remboursé', code: 'Code de remise', reason: 'Motif', order: 'Numéro de commande',
   status: 'État', note: 'Message du garage', product: 'Article', message: 'Réponse du garage', date: 'Date et heure', detail: 'Détail du changement', validUntil: 'Date de validité',
-  vehicle: 'Véhicule', task: 'Entretien à faire', url: 'Lien de suivi', unsubscribeUrl: 'Lien de désabonnement',
+  vehicle: 'Véhicule', task: 'Entretien à faire', due: 'Reste à payer', dueDate: 'Échéance de paiement', url: 'Lien de suivi', unsubscribeUrl: 'Lien de désabonnement',
 };
 
 const VARIABLE = /\{\{\s*(\w+)\s*\}\}/g;

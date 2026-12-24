@@ -7,18 +7,19 @@ import { requireStaff } from '@/modules/identity/session';
 import {
   BILLABLE_TYPES, formatMinutes, getIntervention, getInvoiceDraft, listMechanics, mechanicCanMove, nextPhases, PART_STATUSES, PHASES, type Phase,
 } from '@/modules/interventions';
+import { customerDebts } from '@/modules/billing';
 import { COUNTER_METHOD_LABELS } from '@/modules/payments';
 import { QUOTE_STATUSES } from '@/modules/quotes';
 import { can } from '@/platform/rbac';
 import { toLocalInput } from '@/platform/time';
 import { MEDIA_PHASES, PART_TONES, PHASE_ACTIONS, PHASE_TONES } from '@/app/_shared/interventions';
 import { ButtonLink } from '@/ui/button';
-import { Breadcrumbs, Card, Details, fcfa, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
+import { Alert, Breadcrumbs, Card, Details, fcfa, formatDate, formatDateTime, formatTime, PageHeader, Pill } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { FileDrop } from '@/ui/file-drop';
 import {
-  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, partAction, saveDetailsAction, taskStatusAction, timerAction,
-  unassignAction,
+  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, invoiceFollowupAction, partAction, releaseAction, remindInvoiceAction,
+  saveDetailsAction, taskStatusAction, timerAction, unassignAction,
 } from '../actions';
 import { PlanMaintenanceForm } from '../maintenance-form';
 import { InvoiceForm } from './invoice-form';
@@ -38,7 +39,14 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
   if (!i) notFound();
   const manager = can(actor, 'interventions.manage');
   const open = OPEN.includes(i.phase);
-  const moves = nextPhases(i.phase).filter((p) => manager || mechanicCanMove(i.phase, p));
+  // Véhicule prêt avec un reste à payer : la restitution passe par le panneau dédié (encaissement, motif, échéance).
+  const owing = !!i.invoice && i.invoice.due > 0n;
+  const moves = nextPhases(i.phase).filter((p) => (manager || mechanicCanMove(i.phase, p)) && !(p === 'released' && owing));
+  const releaseWithDebt = owing && nextPhases(i.phase).includes('released') && (manager || mechanicCanMove(i.phase, 'released'));
+  const collect = can(actor, 'payments.collect');
+  // Autres factures non réglées du client (alerte à l'ouverture de la fiche).
+  const debts = can(actor, 'invoices.read') ? await customerDebts(i.customerId) : null;
+  const otherDebt = debts ? debts.invoices.filter((d) => d.id !== i.invoice?.id) : [];
   const mechanics = manager && open ? await listMechanics() : [];
   const fields = { id: i.id };
   const needsReason = i.phase === 'awaiting_approval' || i.phase === 'ready' || moves.includes('cancelled');
@@ -51,6 +59,32 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
       <PageHeader title={i.vehicleLabel ?? i.number} subtitle={<span><span className="font-mono">{i.number}</span> · {i.contactName} · reçu le {formatDateTime(i.checkedInAt)}</span>}>
         <Pill tone={PHASE_TONES[i.phase]}>{PHASES[i.phase]}</Pill>
       </PageHeader>
+
+      {otherDebt.length > 0 && (
+        <Alert tone="warning" title={`Ce client doit déjà ${fcfa(otherDebt.reduce((s, d) => s + d.due, 0n))}`}>
+          {otherDebt.length} autre(s) facture(s) non réglée(s) : {otherDebt.map((d) => `${d.number} (${fcfa(d.due)}${d.overdue ? ', en retard' : ''})`).join(', ')}.
+          {can(actor, 'customers.read') && <> <Link href={`/admin/clients/${i.customerId}` as Route}>Voir la fiche client</Link></>}
+        </Alert>
+      )}
+
+      {releaseWithDebt && i.invoice && (
+        <section aria-label="Restitution du véhicule" className="flex flex-col gap-3 rounded-sm border border-yellow-600 bg-white p-4">
+          <h2 className="font-display text-xl font-bold uppercase">Restituer avec un reste à payer</h2>
+          <p className="text-sm">Il reste <strong className="tabular-nums">{fcfa(i.invoice.due)}</strong> à payer sur la facture {i.invoice.number}. Encaissez maintenant tout ou partie ; s’il reste un montant, indiquez l’accord passé avec le client et, si possible, une échéance : le client sera relancé.</p>
+          <ActionForm action={releaseAction} success="toast" className="flex flex-col gap-3">
+            <input type="hidden" name="id" value={i.id} />
+            {collect && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField label="Montant encaissé maintenant (FCFA)" name="collectAmount" inputMode="numeric" hint="Vide : rien n’est encaissé." />
+                <SelectField label="Moyen de paiement" name="method" defaultValue="cash_counter" options={Object.entries(COUNTER_METHOD_LABELS).map(([value, label]) => ({ value, label }))} />
+              </div>
+            )}
+            <TextArea label="Motif ou accord avec le client" name="note" rows={2} maxLength={500} hint="Obligatoire s’il reste un montant à payer après l’encaissement." />
+            <TextField label="Échéance de paiement" name="dueDate" type="date" className="sm:max-w-56" />
+            <SubmitButton size="md" className="self-start">Restituer le véhicule</SubmitButton>
+          </ActionForm>
+        </section>
+      )}
 
       {moves.length > 0 && (
         <section aria-label="Étape suivante" className="rounded-sm border border-steel-200 bg-white p-4">
@@ -163,13 +197,35 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                       ))}
                     </ul>
                   )}
-                  {i.invoice.due > 0n && can(actor, 'payments.collect') && (
+                  {i.invoice.due > 0n && (i.invoice.followup?.dueDate || i.invoice.followup?.note) && (
+                    <p className="rounded-sm bg-yellow-50 p-3 text-sm">
+                      {i.invoice.followup.dueDate && <>Échéance : <strong>{formatDate(new Date(`${i.invoice.followup.dueDate}T12:00:00Z`))}</strong>{i.invoice.overdue && <> · <strong className="text-danger-700">en retard</strong></>}. </>}
+                      {i.invoice.followup.note && <span className="whitespace-pre-line">{i.invoice.followup.note}</span>}
+                      {i.invoice.followup.remindersSent > 0 && <span className="block text-steel-700">{i.invoice.followup.remindersSent} relance(s) envoyée(s){i.invoice.followup.lastReminderAt ? `, la dernière le ${formatDateTime(i.invoice.followup.lastReminderAt)}` : ''}.</span>}
+                    </p>
+                  )}
+                  {i.invoice.due > 0n && collect && (
                     <ActionForm action={collectInvoiceAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
                       <input type="hidden" name="invoiceId" value={i.invoice.id} />
+                      <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={i.invoice.due.toString()} hint="Un montant inférieur enregistre un paiement partiel." className="w-44" />
                       <SelectField label="Moyen de paiement" name="method" required defaultValue="cash_counter"
                         options={Object.entries(COUNTER_METHOD_LABELS).map(([value, label]) => ({ value, label }))} />
-                      <SubmitButton pendingLabel="Encaissement…">Encaisser {fcfa(i.invoice.due)}</SubmitButton>
+                      <SubmitButton pendingLabel="Encaissement…">Encaisser</SubmitButton>
                     </ActionForm>
+                  )}
+                  {i.invoice.due > 0n && collect && (
+                    <details className="border-t border-steel-200 pt-3">
+                      <summary className="cursor-pointer text-sm font-semibold text-blue-600">Échéance et relance</summary>
+                      <ActionForm action={invoiceFollowupAction} success="toast" className="mt-3 flex flex-col gap-3">
+                        <input type="hidden" name="invoiceId" value={i.invoice.id} />
+                        <TextField label="Échéance de paiement" name="dueDate" type="date" defaultValue={i.invoice.followup?.dueDate ?? ''} className="sm:max-w-56" />
+                        <TextArea label="Accord avec le client" name="note" rows={2} maxLength={500} defaultValue={i.invoice.followup?.note ?? ''} />
+                        <SubmitButton size="sm" variant="outline" className="self-start">Enregistrer l’échéance</SubmitButton>
+                      </ActionForm>
+                      <ActionButton action={remindInvoiceAction} fields={{ invoiceId: i.invoice.id }} variant="neutral" className="mt-3 min-h-11" confirm="Envoyer maintenant une relance de paiement au client ?">
+                        Relancer le client maintenant
+                      </ActionButton>
+                    </details>
                   )}
                   {i.invoice.due > 0n && <p className="text-sm text-steel-500">Le client peut aussi régler par Mobile Money depuis son lien de suivi.</p>}
                 </>

@@ -1,6 +1,8 @@
 import 'server-only';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
-import { interventionInvoice } from '@/modules/billing';
+import { collectInvoicePaymentIn, interventionInvoice, invoiceBalance, saveFollowup } from '@/modules/billing';
+import type { CounterMethod } from '@/modules/payments';
+import { format, money } from '@/platform/money';
 import { createWebCustomer, getBillingIdentity, listCustomerVehicles } from '@/modules/customers';
 import { customerVehicles } from '@/modules/customers/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
@@ -155,7 +157,15 @@ export async function linkQuote(actor: Actor, id: string, quoteId: string): Prom
  * Change de phase. Le mécanicien avance son propre travail ; le responsable décide du reste.
  * `note` sert de motif (annulation, dérogation à l'accord du devis ou à la facture avant restitution).
  */
-export async function changePhase(actor: Actor, id: string, to: Phase, note: string | null, executor: Executor = getDb()): Promise<void> {
+/** Conditions de restitution d'un véhicule dont la facture n'est pas soldée. */
+export interface ReleaseTerms {
+  /** Échéance convenue pour le reste à payer (AAAA-MM-JJ). */
+  dueDate?: string | null;
+  /** Acompte encaissé au moment de la restitution. */
+  payment?: { amount: bigint; method: CounterMethod } | null;
+}
+
+export async function changePhase(actor: Actor, id: string, to: Phase, note: string | null, executor: Executor = getDb(), release: ReleaseTerms = {}): Promise<void> {
   await executor.transaction(async (tx) => {
     const i = await lockIntervention(tx, actor, id);
     const manager = isManager(actor);
@@ -185,6 +195,17 @@ export async function changePhase(actor: Actor, id: string, to: Phase, note: str
       }
       changes.releasedAt = new Date();
       if (!invoice) changes.releaseOverride = note;
+      if (invoice) {
+        // Acompte éventuel, puis contrôle du reste : restituer sans solde exige un motif (accord, échéance).
+        if (release.payment) await collectInvoicePaymentIn(tx, actor, invoice.id, release.payment.method, release.payment.amount);
+        const { due } = (await invoiceBalance(tx, invoice.id))!;
+        if (due > 0n) {
+          if (!note) {
+            throw new AppError('PRECONDITION_FAILED', `Il reste ${format(money(due))} à payer : indiquez le motif ou l’accord avec le client pour restituer le véhicule.`, { fieldErrors: { note: 'Motif obligatoire' } });
+          }
+          await saveFollowup(tx, actor, invoice.id, { dueDate: release.dueDate ?? null, note });
+        }
+      }
     }
     const [row] = await tx.update(interventions).set(changes).where(eq(interventions.id, id)).returning();
     if (to === 'done' || to === 'cancelled' || to === 'awaiting_parts') {
@@ -435,7 +456,10 @@ export async function getInterventionForCustomer(number: string, access: Interve
   ]);
   const urls = await getMedia(media.map((m) => m.mediaId));
   return {
-    invoice: billing ? { id: billing.id, number: billing.number, grandTotal: billing.grandTotal, paid: billing.paid, due: billing.due, receipts: billing.receipts } : null,
+    invoice: billing ? {
+      id: billing.id, number: billing.number, grandTotal: billing.grandTotal, paid: billing.paid, due: billing.due, receipts: billing.receipts,
+      dueDate: billing.followup?.dueDate ?? null, overdue: billing.overdue,
+    } : null,
     id: i.id, number: i.number, phase: i.phase, status: CUSTOMER_PHASES[i.phase], contactName: i.contactName, contactPhone: i.contactPhone, vehicleLabel: await vehicleLabel(i),
     reportedProblem: i.reportedProblem, checkedInAt: i.checkedInAt, estimatedCompletionAt: i.estimatedCompletionAt, releasedAt: i.releasedAt,
     tasks, notes, history, quoteNumber: quote?.number ?? null, token: interventionToken(i.id),

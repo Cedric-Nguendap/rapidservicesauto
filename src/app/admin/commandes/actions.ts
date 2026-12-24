@@ -7,7 +7,7 @@ import {
   assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, startPreparing,
 } from '@/modules/sales';
 import { issueCreditNote } from '@/modules/billing';
-import { requirePermission } from '@/platform/rbac';
+import { can, requirePermission } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { redirectWithToast } from '@/platform/http/flash';
 import { f } from '@/platform/validation';
@@ -119,7 +119,9 @@ export async function searchCustomersForOrder(q: string) {
   requirePermission(actor, 'orders.manage');
   if (String(q).trim().length < 2) return [];
   const { rows } = await listCustomers(actor, { q: String(q).slice(0, 100), pageSize: 8 });
-  return rows.map((c) => ({ id: c.id, name: c.companyName ?? c.name, phone: c.phone, email: c.email }));
+  // Reste à payer sur des factures : signalé au comptoir (uniquement pour qui voit les factures).
+  const debts = can(actor, 'invoices.read');
+  return rows.map((c) => ({ id: c.id, name: c.companyName ?? c.name, phone: c.phone, email: c.email, debt: debts ? c.debt.toString() : '0' }));
 }
 
 const newOrderSchema = z.object({

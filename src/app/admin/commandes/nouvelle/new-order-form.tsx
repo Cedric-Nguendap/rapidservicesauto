@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Search, Trash2, UserRound, X } from 'lucide-react';
 import { vatOn, vatRateLabel } from '@/platform/money/tax';
-import { Card } from '@/ui/display';
+import { Alert, Card } from '@/ui/display';
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import { createBackofficeOrderAction, searchCustomersForOrder, searchVariantsForOrder } from '../actions';
 
@@ -69,7 +69,11 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
               </span>
               <button type="button" onClick={() => setCustomer(null)} className="flex size-11 items-center justify-center rounded-sm hover:bg-steel-200" aria-label="Changer de client"><X size={18} aria-hidden="true" /></button>
             </div>
-          ) : (
+          ) : null}
+          {customer && BigInt(customer.debt) > 0n && (
+            <Alert tone="warning" title={`Ce client doit ${fcfa(BigInt(customer.debt))}`}>Reste à payer sur des factures d’atelier : voyez avec lui avant une nouvelle vente à crédit.</Alert>
+          )}
+          {customer ? null : (
             <>
               <label className="relative block">
                 <span className="sr-only">Rechercher un client</span>

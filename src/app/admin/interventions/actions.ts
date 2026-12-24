@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { collectInvoicePayment } from '@/modules/billing';
+import { collectInvoicePayment, remindInvoiceNow, updateInvoiceFollowup } from '@/modules/billing';
 import { searchVariants } from '@/modules/catalog';
 import { changeAppointmentStatus, getAppointment } from '@/modules/garage';
 import { getActor } from '@/modules/identity/session';
@@ -19,6 +19,9 @@ import { f } from '@/platform/validation';
 import { staffAction } from '../action';
 
 const idSchema = z.object({ id: f.id() });
+/** Date « jour » facultative (champ `date`) : AAAA-MM-JJ ou vide. */
+const optDay = () => z.string().optional().transform((v) => v || null).pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date invalide').nullable());
+const counterMethod = () => z.enum(Object.keys(COUNTER_METHOD_LABELS) as [CounterMethod, ...CounterMethod[]], { error: 'Choisissez le moyen de paiement' });
 const PHASE_VALUES = ['intake', 'diagnosis', 'awaiting_approval', 'awaiting_parts', 'in_progress', 'done', 'ready', 'released', 'cancelled'] as const;
 
 export async function openInterventionAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -172,10 +175,34 @@ export async function invoiceInterventionAction(_: ActionState, form: FormData) 
 
 export async function collectInvoiceAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
-    const { invoiceId, method } = parseForm(z.object({
-      invoiceId: f.id(), method: z.enum(Object.keys(COUNTER_METHOD_LABELS) as [CounterMethod, ...CounterMethod[]], { error: 'Choisissez le moyen de paiement' }),
-    }), form);
-    const { amount } = await collectInvoicePayment(actor, invoiceId, method);
-    return `Paiement de ${fcfa(amount)} encaissé : reçu émis.`;
+    const input = parseForm(z.object({ invoiceId: f.id(), method: counterMethod(), amount: f.optAmount() }), form);
+    const { amount, due } = await collectInvoicePayment(actor, input.invoiceId, input.method, input.amount);
+    return due > 0n ? `Paiement partiel de ${fcfa(amount)} encaissé : reçu émis, reste ${fcfa(due)}.` : `Paiement de ${fcfa(amount)} encaissé : reçu émis.`;
+  });
+}
+
+/** Restitution d'un véhicule dont la facture n'est pas soldée : encaissement éventuel, motif et échéance. */
+export async function releaseAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(idSchema.extend({ note: f.optText(500), dueDate: optDay(), collectAmount: f.optAmount(), method: counterMethod().optional() }), form);
+    const payment = input.collectAmount ? { amount: input.collectAmount, method: input.method ?? 'cash_counter' } : null;
+    await changePhase(actor, input.id, 'released', input.note, undefined, { dueDate: input.dueDate, payment });
+    return 'Véhicule restitué.';
+  });
+}
+
+export async function invoiceFollowupAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(z.object({ invoiceId: f.id(), dueDate: optDay(), note: f.optText(500) }), form);
+    await updateInvoiceFollowup(actor, input.invoiceId, input);
+    return 'Échéance enregistrée.';
+  });
+}
+
+export async function remindInvoiceAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const { invoiceId } = parseForm(z.object({ invoiceId: f.id() }), form);
+    await remindInvoiceNow(actor, invoiceId);
+    return 'Relance envoyée au client.';
   });
 }
