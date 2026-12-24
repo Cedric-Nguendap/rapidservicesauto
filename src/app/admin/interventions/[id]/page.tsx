@@ -205,7 +205,7 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                     </p>
                   )}
                   {i.invoice.due > 0n && collect && (
-                    <ActionForm action={collectInvoiceAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
+                    <ActionForm key={i.invoice.due.toString()} action={collectInvoiceAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-4">
                       <input type="hidden" name="invoiceId" value={i.invoice.id} />
                       <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={i.invoice.due.toString()} hint="Un montant inférieur enregistre un paiement partiel." className="w-44" />
                       <SelectField label="Moyen de paiement" name="method" required defaultValue="cash_counter"
