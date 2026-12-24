@@ -8,6 +8,7 @@ import { interventions, interventionTasks } from '@/modules/interventions/infra/
 import { variantOffers } from '@/modules/pricing/infra/schema';
 import { getDb } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
+import { getVatRateBps } from '@/platform/settings';
 import { can, type Actor } from '@/platform/rbac';
 import type { OfflineSnapshot } from '../domain/operations';
 
@@ -74,6 +75,7 @@ export async function getOfflineSnapshot(actor: Actor): Promise<OfflineSnapshot>
   return {
     generatedAt: new Date().toISOString(),
     user: { id: actor.userId, name: actor.name },
+    vatRateBps: await getVatRateBps(),
     allowed: { sale: can(actor, 'orders.manage') && can(actor, 'payments.collect'), stock: can(actor, 'stock.manage'), workshop: seesWorkshop(actor) },
     products: productList.map(({ availability, price, ...p }) => ({ ...p, price: price.toString(), inStock: availability === 'stock' })),
     customers: customerList.map(({ companyName, ...c }) => ({ ...c, name: companyName ?? c.name })),

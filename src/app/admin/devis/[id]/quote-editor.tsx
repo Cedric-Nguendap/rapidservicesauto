@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Package, Plus, Search, Trash2, Wrench } from 'lucide-react';
 // Règles pures (sans accès serveur) : le calcul affiché est exactement celui qui sera enregistré.
 import { LINE_TYPES, lineTotal, quantityHundredths, type QuoteLineType } from '@/modules/quotes/domain/quotes';
+import { vatOn, vatRateLabel } from '@/platform/money/tax';
 import { Card } from '@/ui/display';
 import { ActionForm, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { saveQuoteDraftAction, searchVariantsForQuote } from '../actions';
@@ -76,7 +77,7 @@ export function QuoteEditor({ quoteId, initial, validUntil, notes, services, tax
                 <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Qté</span>
                   <input value={l.quantity} inputMode="decimal" onChange={(e) => update(l.key, { quantity: e.target.value })} className={`${cell} text-right tabular-nums`} aria-label={`Quantité de la ligne ${i + 1}`} aria-invalid={quantityHundredths(l.quantity) === null || undefined} />
                 </label>
-                <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">P.U. TTC</span>
+                <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">{taxRateBps ? 'P.U. HT' : 'Prix unitaire'}</span>
                   <input value={l.unitPrice} inputMode="numeric" onChange={(e) => update(l.key, { unitPrice: e.target.value.replace(/\D/g, '') })} className={`${cell} text-right tabular-nums`} aria-label={`Prix unitaire de la ligne ${i + 1}`} />
                 </label>
                 <span className="flex min-h-11 items-center justify-end font-semibold tabular-nums">{total === null ? '—' : fcfa(total)}</span>
@@ -137,10 +138,16 @@ export function QuoteEditor({ quoteId, initial, validUntil, notes, services, tax
           <div className="flex justify-between"><dt>Pièces</dt><dd className="tabular-nums">{fcfa(totals.parts)}</dd></div>
           {totals.fees > 0n && <div className="flex justify-between"><dt>Frais</dt><dd className="tabular-nums">{fcfa(totals.fees)}</dd></div>}
           {totals.discount > 0n && <div className="flex justify-between"><dt>Remise</dt><dd className="tabular-nums">{fcfa(-totals.discount)}</dd></div>}
+          {taxRateBps ? (
+            <>
+              <div className="flex justify-between border-t border-steel-200 pt-1"><dt>Total HT</dt><dd className="tabular-nums">{fcfa(totals.grand)}</dd></div>
+              <div className="flex justify-between"><dt>TVA {vatRateLabel(taxRateBps)}</dt><dd className="tabular-nums">{fcfa(vatOn(totals.grand, taxRateBps))}</dd></div>
+            </>
+          ) : null}
           <div className="mt-1 flex items-baseline justify-between border-t border-steel-200 pt-2">
-            <dt className="font-semibold">Total TTC</dt><dd className={`font-display text-2xl font-bold tabular-nums ${totals.grand < 0n ? 'text-danger-700' : ''}`}>{fcfa(totals.grand)}</dd>
+            <dt className="font-semibold">{taxRateBps ? 'Total TTC' : 'Total'}</dt><dd className={`font-display text-2xl font-bold tabular-nums ${totals.grand < 0n ? 'text-danger-700' : ''}`}>{fcfa(totals.grand + vatOn(totals.grand, taxRateBps))}</dd>
           </div>
-          {taxRateBps ? <p className="text-xs text-steel-500">Taxe incluse au taux de {taxRateBps / 100} %, calculée à l’envoi.</p> : null}
+          {taxRateBps ? <p className="text-xs text-steel-500">TVA au taux en vigueur, figée à l’envoi du devis.</p> : null}
         </dl>
       </Card>
 

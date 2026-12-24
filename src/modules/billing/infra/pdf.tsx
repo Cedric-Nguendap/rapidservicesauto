@@ -110,8 +110,36 @@ const Row = ({ label, value, bold }: { label: string; value: string; bold?: bool
   <View style={s.totalRow}><Text style={bold ? s.bold : undefined}>{label}</Text><Text style={bold ? s.bold : undefined}>{value}</Text></View>
 );
 
+const rateText = (rateBps: number) => `${(rateBps / 100).toLocaleString('fr-FR')} %`;
+
+/** TVA comprise dans un montant (avoir). */
 const taxLine = (rateBps: number | null, tax: bigint) =>
-  rateBps ? <Row label={`Dont taxe incluse (${(rateBps / 100).toLocaleString('fr-FR')} %)`} value={fcfa(tax)} /> : null;
+  rateBps ? <Row label={`Dont TVA (${rateText(rateBps)})`} value={fcfa(tax)} /> : null;
+
+interface TaxFields { grandTotal: bigint; taxRateBps: number | null; taxTotal: bigint; pricesIncludeTax: boolean }
+
+/** En-têtes de prix : HT quand la TVA s'ajoute, TTC pour un document antérieur, sans mention sinon. */
+const priceSuffix = (d: Pick<TaxFields, 'taxRateBps' | 'pricesIncludeTax'>) => (d.pricesIncludeTax ? ' TTC' : d.taxRateBps ? ' HT' : '');
+
+/** Pied des totaux : Total HT, TVA et Total TTC ; « Total » seul sans TVA ; taxe extraite pour un document antérieur. */
+function TaxTotals({ d }: { d: TaxFields }) {
+  if (!d.taxRateBps) return <View style={s.grandTotal}><Text>Total</Text><Text>{fcfa(d.grandTotal)}</Text></View>;
+  if (d.pricesIncludeTax) {
+    return (
+      <>
+        <View style={s.grandTotal}><Text>Total TTC</Text><Text>{fcfa(d.grandTotal)}</Text></View>
+        <Row label={`Dont taxe incluse (${rateText(d.taxRateBps)})`} value={fcfa(d.taxTotal)} />
+      </>
+    );
+  }
+  return (
+    <>
+      <Row label="Total HT" value={fcfa(d.grandTotal - d.taxTotal)} />
+      <Row label={`TVA ${rateText(d.taxRateBps)}`} value={fcfa(d.taxTotal)} />
+      <View style={s.grandTotal}><Text>Total TTC</Text><Text>{fcfa(d.grandTotal)}</Text></View>
+    </>
+  );
+}
 
 /* ---------- Reçu ---------- */
 
@@ -151,7 +179,8 @@ export function renderReceiptPdf(r: ReceiptPdfData): Promise<Buffer> {
 
 export interface InvoicePdfData {
   number: string; issuedAt: Date; reference: string | null; seller: SellerSnapshot; billTo: BillToSnapshot;
-  subtotal: bigint; discountTotal: bigint; shippingTotal: bigint; grandTotal: bigint; taxRateBps: number | null; taxTotal: bigint; legalMentions: string | null;
+  subtotal: bigint; discountTotal: bigint; shippingTotal: bigint; grandTotal: bigint; taxRateBps: number | null; taxTotal: bigint; pricesIncludeTax: boolean;
+  legalMentions: string | null;
   lines: { description: string; sku: string | null; quantity: string; unitPrice: bigint; lineTotal: bigint }[];
   credited: bigint;
 }
@@ -166,7 +195,7 @@ export function renderInvoicePdf(inv: InvoicePdfData): Promise<Buffer> {
       <View style={s.table}>
         <View style={s.th}>
           <Text style={{ flex: 4 }}>Désignation</Text><Text style={{ flex: 1, textAlign: 'right' }}>Qté</Text>
-          <Text style={{ flex: 1.5, textAlign: 'right' }}>Prix unitaire TTC</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Total TTC</Text>
+          <Text style={{ flex: 1.5, textAlign: 'right' }}>Prix unitaire{priceSuffix(inv)}</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Total{priceSuffix(inv)}</Text>
         </View>
         {inv.lines.map((l, i) => (
           <View key={i} style={s.tr} wrap={false}>
@@ -181,8 +210,7 @@ export function renderInvoicePdf(inv: InvoicePdfData): Promise<Buffer> {
         <Row label="Sous-total" value={fcfa(inv.subtotal)} />
         {inv.discountTotal > 0n && <Row label="Remise" value={`-${fcfa(inv.discountTotal)}`} />}
         {inv.shippingTotal > 0n && <Row label="Livraison" value={fcfa(inv.shippingTotal)} />}
-        <View style={s.grandTotal}><Text>Total TTC</Text><Text>{fcfa(inv.grandTotal)}</Text></View>
-        {taxLine(inv.taxRateBps, inv.taxTotal)}
+        <TaxTotals d={inv} />
         {inv.credited > 0n && <Row label="Avoirs émis" value={`-${fcfa(inv.credited)}`} />}
       </View>
       {inv.legalMentions && <Text style={s.note}>{pdfText(inv.legalMentions)}</Text>}
@@ -203,7 +231,7 @@ export function renderCreditNotePdf(n: CreditNotePdfData): Promise<Buffer> {
       <View style={s.parties}><Seller seller={n.invoice.seller} /><BillTo billTo={n.invoice.billTo} /></View>
       <Text style={{ marginBottom: 8 }}>Sur la facture <Text style={s.bold}>{n.invoice.number}</Text> du {dateFmt.format(n.invoice.issuedAt)}</Text>
       <View style={s.table}>
-        <View style={s.th}><Text style={{ flex: 4 }}>Motif</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Montant TTC</Text></View>
+        <View style={s.th}><Text style={{ flex: 4 }}>Motif</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Montant{n.invoice.taxRateBps ? ' TTC' : ''}</Text></View>
         <View style={s.tr}><Text style={{ flex: 4 }}>{pdfText(n.reason)}</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>-{fcfa(n.amount)}</Text></View>
       </View>
       <View style={s.totals}>
@@ -222,7 +250,7 @@ export interface QuotePdfData {
   customer: { name: string; phone: string | null; email: string | null }; vehicle: string | null;
   lines: { typeLabel: string; description: string; quantity: string; unitPrice: bigint; lineTotal: bigint }[];
   subtotalLabor: bigint; subtotalParts: bigint; subtotalFees: bigint; discountTotal: bigint; grandTotal: bigint;
-  taxRateBps: number | null; taxTotal: bigint; notesToCustomer: string | null;
+  taxRateBps: number | null; taxTotal: bigint; pricesIncludeTax: boolean; notesToCustomer: string | null;
 }
 
 export function renderQuotePdf(q: QuotePdfData): Promise<Buffer> {
@@ -242,7 +270,7 @@ export function renderQuotePdf(q: QuotePdfData): Promise<Buffer> {
       <View style={s.table}>
         <View style={s.th}>
           <Text style={{ flex: 1.2 }}>Type</Text><Text style={{ flex: 4 }}>Désignation</Text><Text style={{ flex: 1, textAlign: 'right' }}>Qté</Text>
-          <Text style={{ flex: 1.5, textAlign: 'right' }}>Prix unitaire TTC</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Total TTC</Text>
+          <Text style={{ flex: 1.5, textAlign: 'right' }}>Prix unitaire{priceSuffix(q)}</Text><Text style={{ flex: 1.5, textAlign: 'right' }}>Total{priceSuffix(q)}</Text>
         </View>
         {q.lines.map((l, i) => (
           <View key={i} style={s.tr} wrap={false}>
@@ -259,8 +287,7 @@ export function renderQuotePdf(q: QuotePdfData): Promise<Buffer> {
         {q.subtotalParts > 0n && <Row label="Pièces" value={fcfa(q.subtotalParts)} />}
         {q.subtotalFees > 0n && <Row label="Frais" value={fcfa(q.subtotalFees)} />}
         {q.discountTotal > 0n && <Row label="Remise" value={`-${fcfa(q.discountTotal)}`} />}
-        <View style={s.grandTotal}><Text>Total TTC</Text><Text>{fcfa(q.grandTotal)}</Text></View>
-        {taxLine(q.taxRateBps, q.taxTotal)}
+        <TaxTotals d={q} />
       </View>
       {q.notesToCustomer && <Text style={s.note}>{pdfText(q.notesToCustomer)}</Text>}
       <Text style={s.note}>Devis valable jusqu’au {dateFmt.format(q.validUntil)}. Les travaux ne commencent qu’après votre accord. Toute pièce ou opération supplémentaire fera l’objet d’un nouveau devis.</Text>

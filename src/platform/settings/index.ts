@@ -41,6 +41,16 @@ export async function getSetting<K extends SettingKey>(
   return 'default' in definition ? (definition.default as SettingValue<K>) : null;
 }
 
+/**
+ * Taux de TVA à appliquer maintenant, en points de base (1800 = 18 %), ou `null` quand la TVA est désactivée.
+ * Les prix saisis sont hors taxes : ce taux s'ajoute aux totaux des nouveaux documents.
+ */
+export async function getVatRateBps(executor: Executor = getDb()): Promise<number | null> {
+  if ((await getSetting('billing.vat_enabled', executor)) !== true) return null;
+  const rate = await getSetting('billing.vat_rate', executor);
+  return rate ? rate * 100 : null;
+}
+
 /** Liste complète pour l'écran « Paramètres » du back-office, avec l'état de chaque clé. */
 export async function listSettings(executor: Executor = getDb()): Promise<SettingView[]> {
   const rows = await executor.select().from(siteSettings);

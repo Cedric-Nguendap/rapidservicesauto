@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, lt, or } from 'drizzle-orm';
-import { renderQuote, sellerSnapshot, taxFromInclusive } from '@/modules/billing';
+import { renderQuote, sellerSnapshot } from '@/modules/billing';
 import { createWebCustomer, getBillingIdentity, listCustomerVehicles } from '@/modules/customers';
 import { customerVehicles } from '@/modules/customers/infra/schema';
 import { getVariantOptions } from '@/modules/catalog';
@@ -16,10 +16,11 @@ import { getDb, type Transaction } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { format, money } from '@/platform/money';
+import { taxedTotal } from '@/platform/money/tax';
 import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { checkToken, deriveToken } from '@/platform/security/derive';
 import { nextNumber } from '@/platform/sequences';
-import { getSetting } from '@/platform/settings';
+import { getSetting, getVatRateBps } from '@/platform/settings';
 import {
   checkLines, isExpired, LINE_TYPES, lineTotal, quantityHundredths, QUOTE_STATUSES, quoteTotals, REVISABLE,
   type DecisionChannel, type QuoteKind, type QuoteLineInput, type QuoteStatus,
@@ -81,12 +82,14 @@ async function writeLines(tx: Transaction, revisionId: string, lines: QuoteLineI
       unitPrice: l.unitPrice, lineTotal: lineTotal(l), serviceId: l.lineType === 'part' ? null : l.serviceId, variantId: l.variantId,
     })));
   }
-  const taxRateBps = (await getSetting('billing.tax_rate_bps', tx)) ?? null;
+  // Lignes hors taxes : la TVA du moment s'ajoute (recalculée à l'envoi, puis figée avec la version).
+  const taxRateBps = await getVatRateBps(tx);
+  const taxed = taxedTotal(totals.grandTotal, taxRateBps);
   await tx.update(quoteRevisions).set({
-    subtotalLabor: totals.labor, subtotalParts: totals.parts, subtotalFees: totals.fees, discountTotal: totals.discount, grandTotal: totals.grandTotal,
-    taxRateBps, taxTotal: taxFromInclusive(totals.grandTotal, taxRateBps),
+    subtotalLabor: totals.labor, subtotalParts: totals.parts, subtotalFees: totals.fees, discountTotal: totals.discount, grandTotal: taxed.total,
+    taxRateBps, taxTotal: taxed.tax, pricesIncludeTax: false,
   }).where(eq(quoteRevisions.id, revisionId));
-  return totals;
+  return { ...totals, grandTotal: taxed.total, taxTotal: taxed.tax };
 }
 
 function checkValidUntil(validUntil: string) {
@@ -183,10 +186,14 @@ export async function sendQuote(actor: Actor, id: string): Promise<void> {
     const [lines] = await tx.select({ n: count() }).from(quoteLines).where(eq(quoteLines.revisionId, rev.id));
     if (!lines?.n) throw new AppError('PRECONDITION_FAILED', 'Ajoutez au moins une ligne avant d’envoyer le devis.');
     if (rev.validUntil < today()) throw new AppError('PRECONDITION_FAILED', 'La date de validité est passée : modifiez-la avant d’envoyer.');
-    const taxRateBps = (await getSetting('billing.tax_rate_bps', tx)) ?? null;
+    // Taux en vigueur à l'envoi, figé avec la version. Version antérieure saisie TTC : taxe extraite, total inchangé.
+    const base = rev.subtotalLabor + rev.subtotalParts + rev.subtotalFees - rev.discountTotal;
+    const taxRateBps = rev.pricesIncludeTax ? rev.taxRateBps : await getVatRateBps(tx);
+    const taxed = taxedTotal(base, taxRateBps, rev.pricesIncludeTax);
+    rev.grandTotal = taxed.total;
     const now = new Date();
     await tx.update(quoteRevisions).set({
-      seller: await sellerSnapshot(tx), taxRateBps, taxTotal: taxFromInclusive(rev.grandTotal, taxRateBps), sentAt: now, frozenAt: now,
+      seller: await sellerSnapshot(tx), taxRateBps, taxTotal: taxed.tax, grandTotal: taxed.total, sentAt: now, frozenAt: now,
     }).where(eq(quoteRevisions.id, rev.id));
     await tx.update(quotes).set({ status: 'sent' }).where(eq(quotes.id, id));
     await recordAudit(tx, {
@@ -414,7 +421,7 @@ export async function renderQuoteRevision(revisionId: string, access: { staff: b
     vehicle: await vehicleLabel(q),
     lines: lines.map((l) => ({ typeLabel: LINE_TYPES[l.lineType], description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.lineTotal })),
     subtotalLabor: r.subtotalLabor, subtotalParts: r.subtotalParts, subtotalFees: r.subtotalFees, discountTotal: r.discountTotal, grandTotal: r.grandTotal,
-    taxRateBps: r.taxRateBps, taxTotal: r.taxTotal, notesToCustomer: r.notesToCustomer,
+    taxRateBps: r.taxRateBps, taxTotal: r.taxTotal, pricesIncludeTax: r.pricesIncludeTax, notesToCustomer: r.notesToCustomer,
   });
   return { filename: `${q.number}${r.revisionNumber > 1 ? `-v${r.revisionNumber}` : ''}.pdf`, pdf };
 }

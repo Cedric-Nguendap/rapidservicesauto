@@ -139,10 +139,15 @@ export const settingsRegistry = {
     schema: z.number().int().min(1).max(365), input: 'number', group: 'garage',
     label: 'Validité des devis (jours)', description: 'Durée proposée par défaut à la création d’un devis.',
   }),
-  'billing.tax_rate_bps': define({
-    schema: z.number().int().min(0).max(10_000), input: 'number', group: 'facturation',
-    label: 'Taux de taxe inclus dans les prix (points de base)',
-    description: 'Les prix sont affichés toutes taxes comprises. 1800 = 18 %. Vide = aucune taxe imprimée. À valider avec le conseil comptable.',
+  'billing.vat_enabled': define({
+    schema: z.boolean(), input: 'switch', group: 'facturation', default: false,
+    label: 'Appliquer la TVA',
+    description: 'Les prix saisis sont hors taxes. Activée : la TVA est ajoutée aux commandes, devis et factures, et la boutique affiche les prix TTC. Désactivée : le client paie le prix saisi, sans TVA.',
+  }),
+  'billing.vat_rate': define({
+    // Taux légal gabonais (CGI) : valeur neutre tant que la TVA reste désactivée.
+    schema: z.number().int().min(1).max(100), input: 'number', group: 'facturation', default: 18,
+    label: 'Taux de TVA (%)', description: 'Taux appliqué quand la TVA est activée. Les documents déjà envoyés gardent le taux de leur émission.',
   }),
   'billing.legal_mentions': define({
     schema: longText, input: 'textarea', group: 'facturation',

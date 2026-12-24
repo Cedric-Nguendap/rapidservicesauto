@@ -36,7 +36,7 @@ export function PartPicker({ interventionId, allowCustom }: { interventionId: st
         <TextField label="Pièce hors catalogue" name="description" required />
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Quantité" name="quantity" type="number" min={1} max={999} defaultValue={1} required />
-          <TextField label="Prix unitaire TTC (FCFA)" name="unitPrice" inputMode="numeric" required />
+          <TextField label="Prix unitaire HT (FCFA)" name="unitPrice" inputMode="numeric" required />
         </div>
         <div className="flex flex-wrap gap-2">
           <SubmitButton size="sm" variant="outline">Ajouter la pièce</SubmitButton>

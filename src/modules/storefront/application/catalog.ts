@@ -11,7 +11,15 @@ import type { VehicleSelection } from '@/modules/vehicles';
 import { vehicleEngines, vehicleMakes, vehicleModels } from '@/modules/vehicles/infra/schema';
 import { getDb } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
+import { withVat } from '@/platform/money/tax';
+import { getVatRateBps } from '@/platform/settings';
 import { applyListing, toPrefixQuery, type AvailabilityBucket, type Compat, type ListingFilters, type ListingRow, type Sort } from '../domain/facets';
+
+/**
+ * Prix affichés en boutique : prix saisis (hors taxes) + TVA quand elle est activée.
+ * Le panier et la commande repartent des prix hors taxes et ajoutent la TVA au total.
+ */
+const displayPrice = (amount: bigint, rateBps: number | null) => withVat(amount, rateBps);
 
 export interface ProductCardData {
   id: string; slug: string; name: string; brand: string | null; condition: 'new' | 'used' | 'refurbished'; sku: string; oem: string | null;
@@ -72,11 +80,13 @@ export async function searchCatalog({ q, categoryId, vehicle, filters, sort, pag
     return { cards: [], total: 0, pageCount: 0, facets: applyListing([], filters, sort).facets };
   }
   if (vehicle) where.push(sql`(${compatSql(vehicle)}) <> 'none'`);
+  // Filtre et tri sur le prix affiché (TTC quand la TVA est activée), arrondi comme `withVat`.
+  const rate = (await getVatRateBps()) ?? 0;
 
   const rows = await getDb()
     .select({
       id: products.id, brand: productBrands.slug, brandName: productBrands.name, condition: products.condition, axle: products.axle,
-      bucket: bucketSql, compat: sql<Compat>`${compatSql(vehicle)}`, price: sql<number>`${variantOffers.finalPrice}::float8`,
+      bucket: bucketSql, compat: sql<Compat>`${compatSql(vehicle)}`, price: sql<number>`round(${variantOffers.finalPrice} * (10000 + ${rate})::numeric / 10000)::float8`,
       rank: sql<number>`(${rank})::float8`, createdAt: sql<number>`extract(epoch from ${products.publishedAt})::float8`,
     })
     .from(products)
@@ -95,6 +105,7 @@ export async function searchCatalog({ q, categoryId, vehicle, filters, sort, pag
 /** Données des cartes produit, dans l'ordre demandé. */
 export async function getProductCards(ids: string[], vehicle: VehicleSelection | null): Promise<ProductCardData[]> {
   if (!ids.length) return [];
+  const rate = await getVatRateBps();
   const rows = await getDb()
     .select({
       id: products.id, slug: products.slug, name: products.name, brand: productBrands.name, condition: products.condition, newUntil: products.newUntil,
@@ -116,7 +127,7 @@ export async function getProductCards(ids: string[], vehicle: VehicleSelection |
     if (!r) return [];
     return [{
       id: r.id, slug: r.slug, name: r.name, brand: r.brand, condition: r.condition, sku: r.sku, oem: r.oem, imageUrl: publicMediaUrl(r.imageKey),
-      listPrice: r.listPrice, finalPrice: r.finalPrice, discount: discountPercent(r.listPrice, r.finalPrice), available: r.available, bucket: r.bucket,
+      listPrice: displayPrice(r.listPrice, rate), finalPrice: displayPrice(r.finalPrice, rate), discount: discountPercent(r.listPrice, r.finalPrice), available: r.available, bucket: r.bucket,
       lowStock: r.bucket === 'stock' && r.threshold !== null && r.available <= r.threshold, isNew: !!r.newUntil && r.newUntil > new Date(),
       compat: r.compat, variantId: r.variantId, variantCount: r.variantCount, leadTimeDays: r.leadTimeDays,
     }];
@@ -168,6 +179,7 @@ export async function getProductPage(slug: string, vehicle: VehicleSelection | n
       .where(sql`${categories.id} in (select unnest(path) from categories where id = ${product.product.categoryId})`).orderBy(sql`array_length(${categories.path}, 1)`),
   ]);
   if (!variants.length) return null;
+  const rate = await getVatRateBps();
   const related = await db.select({ id: productRelations.relatedId }).from(productRelations)
     .innerJoin(products, eq(products.id, productRelations.relatedId)).where(and(eq(productRelations.productId, id), eq(products.status, 'published'))).limit(4);
   const relatedIds = related.length ? related.map((r) => r.id) : (await db.select({ id: products.id }).from(products)
@@ -175,12 +187,16 @@ export async function getProductPage(slug: string, vehicle: VehicleSelection | n
 
   return {
     ...product.product,
+    /** TVA comprise dans les prix affichés (null : TVA désactivée). */
+    vatRateBps: rate,
     brand: product.brand,
     compat: product.compat,
     trail,
     oem: oem.map((o) => o.number),
     images: images.map((i) => ({ alt: i.alt, url: publicMediaUrl(i.key)!, width: i.width, height: i.height })),
-    variants: variants.map((v) => ({ ...v, discount: discountPercent(v.listPrice, v.finalPrice), lowStock: v.bucket === 'stock' && v.threshold !== null && v.available <= v.threshold })),
+    variants: variants.map((v) => ({
+      ...v, listPrice: displayPrice(v.listPrice, rate), finalPrice: displayPrice(v.finalPrice, rate), salePrice: v.salePrice === null ? null : displayPrice(v.salePrice, rate),
+      discount: discountPercent(v.listPrice, v.finalPrice), lowStock: v.bucket === 'stock' && v.threshold !== null && v.available <= v.threshold })),
     compatibilities: compat.map((c): CompatibilityLine => ({
       vehicle: [c.make, c.model ?? 'tous modèles', c.engine].filter(Boolean).join(' '),
       years: c.yearFrom || c.yearTo ? `${c.yearFrom ?? '…'} – ${c.yearTo ?? 'aujourd’hui'}` : 'toutes années', notes: c.notes, verified: c.status === 'verified',

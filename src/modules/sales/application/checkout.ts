@@ -15,8 +15,9 @@ import { logger } from '@/platform/logger';
 import { format, money } from '@/platform/money';
 import { deriveToken } from '@/platform/security/derive';
 import { nextNumber } from '@/platform/sequences';
-import { getSetting } from '@/platform/settings';
-import { allowedPaymentMethods, includedTax, type FulfillmentMethod, type OrderPaymentMethod } from '../domain/order-status';
+import { vatOn } from '@/platform/money/tax';
+import { getSetting, getVatRateBps } from '@/platform/settings';
+import { allowedPaymentMethods, type FulfillmentMethod, type OrderPaymentMethod } from '../domain/order-status';
 import { carts, deliveries, orderItems, orders, orderStatusHistory, type ShippingAddress } from '../infra/schema';
 import { getCart, getCartItems, type CartOwner } from './cart';
 
@@ -66,6 +67,8 @@ export interface OrderDraft {
   alertTeam: boolean;
   /** Confirmation au client (faux pour une vente remise sur place). */
   notifyCustomer?: boolean;
+  /** TVA déjà annoncée au client (vente hors ligne). Absente : taux en vigueur. */
+  taxRateBps?: number | null;
 }
 
 /**
@@ -75,7 +78,10 @@ export interface OrderDraft {
 export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{ id: string; number: string; customerId: string }> {
   const { lines, subtotal, discount, coupon, shipping, shippingAddress, customerId, input, source, by, alertTeam, notifyCustomer = true } = draft;
 
-  const grandTotal = subtotal - discount + shipping;
+  // Prix hors taxes : la TVA du moment s'ajoute à la base (articles - remise + livraison) et le taux est figé.
+  const taxRateBps = draft.taxRateBps === undefined ? await getVatRateBps(tx) : draft.taxRateBps || null;
+  const tax = vatOn(subtotal - discount + shipping, taxRateBps);
+  const grandTotal = subtotal - discount + shipping + tax;
   const hours = await getSetting('stock.offline_payment_reservation_hours', tx);
   const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
   const online = input.paymentMethod === 'mobile_money_online';
@@ -87,7 +93,7 @@ export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{
     number, customerId, status, contactName: input.contactName, contactPhone: input.contactPhone, contactEmail: input.contactEmail,
     fulfillmentMethod: input.fulfillmentMethod, pickupLocationId: input.fulfillmentMethod === 'pickup' ? await defaultLocationId(tx) : null,
     shippingAddress, deliveryZoneId: input.fulfillmentMethod === 'delivery' ? input.zoneId : null, paymentMethod: input.paymentMethod,
-    subtotal, discountTotal: discount, shippingTotal: shipping, grandTotal, taxIncluded: includedTax(grandTotal, await getSetting('billing.tax_rate_bps', tx)),
+    subtotal, discountTotal: discount, shippingTotal: shipping, grandTotal, taxIncluded: tax, taxRateBps, pricesIncludeTax: false,
     couponId: coupon?.id ?? null, couponCode: coupon?.code ?? null, customerNote: input.customerNote, source,
     reservedUntil: holdMs ? new Date(Date.now() + holdMs) : null, createdBy: by.userId,
   }).returning();

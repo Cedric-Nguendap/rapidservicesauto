@@ -8,6 +8,7 @@ import {
   customerCanCancel, customerReturnWindow, FULFILLMENT_LABELS, getOrderForCustomer, listReturnsForOrder, RETURN_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
 } from '@/modules/sales';
 import { RETURN_TONES } from '@/app/_shared/returns';
+import { priceBasis, taxBreakdown } from '@/platform/money/tax';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Card, Details, fcfa, formatDateTime, Pill } from '@/ui/display';
 import { BackButton } from '@/ui/back-button';
@@ -33,6 +34,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const { customerId } = await getCartOwner();
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: query.t ?? null });
   if (!order) notFound();
+  const tax = taxBreakdown({ grandTotal: order.grandTotal, taxTotal: order.taxIncluded, taxRateBps: order.taxRateBps, pricesIncludeTax: order.pricesIncludeTax });
   const [shop, documents, returns, returnWindow] = await Promise.all([getShopInfo(), listOrderDocuments(order.id), listReturnsForOrder(order.id), customerReturnWindow(order)]);
   const docUrl = (kind: string, id: string) => `/api/documents/${kind}/${id}?t=${order.token}`;
   const docs = [
@@ -101,16 +103,18 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <ul className="flex flex-col divide-y divide-steel-100">
             {order.items.map((i) => (
               <li key={i.id} className="flex justify-between gap-3 py-3 text-sm">
-                <span className="min-w-0"><span className="font-semibold">{i.productName}</span><br /><span className="font-mono text-xs text-steel-500">{i.sku}</span> · {i.quantity} × {fcfa(i.unitPrice)}</span>
+                <span className="min-w-0"><span className="font-semibold">{i.productName}</span><br /><span className="font-mono text-xs text-steel-500">{i.sku}</span> · {i.quantity} × {fcfa(i.unitPrice)}{priceBasis(order)}</span>
                 <span className="font-semibold tabular-nums">{fcfa(i.lineTotal)}</span>
               </li>
             ))}
           </ul>
           <dl className="flex flex-col gap-2 border-t border-steel-200 pt-3 text-sm">
-            <div className="flex justify-between"><dt>Sous-total</dt><dd className="tabular-nums">{fcfa(order.subtotal)}</dd></div>
+            <div className="flex justify-between"><dt>Sous-total{priceBasis(order)}</dt><dd className="tabular-nums">{fcfa(order.subtotal)}</dd></div>
             {order.discountTotal > 0n && <div className="flex justify-between text-success-700"><dt>Code {order.couponCode}</dt><dd className="tabular-nums">−{fcfa(order.discountTotal)}</dd></div>}
             <div className="flex justify-between"><dt>{FULFILLMENT_LABELS[order.fulfillmentMethod]}</dt><dd className="tabular-nums">{order.shippingTotal > 0n ? fcfa(order.shippingTotal) : 'Gratuit'}</dd></div>
-            <div className="flex items-baseline justify-between border-t border-steel-200 pt-2"><dt className="font-semibold">Total</dt><dd className="font-display text-2xl font-bold tabular-nums">{fcfa(order.grandTotal)}</dd></div>
+            {tax.before.map(([label, amount]) => <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="tabular-nums">{fcfa(amount)}</dd></div>)}
+            <div className="flex items-baseline justify-between border-t border-steel-200 pt-2"><dt className="font-semibold">{tax.totalLabel}</dt><dd className="font-display text-2xl font-bold tabular-nums">{fcfa(order.grandTotal)}</dd></div>
+            {tax.after.map(([label, amount]) => <div key={label} className="flex justify-between text-steel-500"><dt>{label}</dt><dd className="tabular-nums">{fcfa(amount)}</dd></div>)}
           </dl>
           {(returns.length > 0 || returnWindow.open) && (
             <div className="flex flex-col gap-2 border-t border-steel-200 pt-3">

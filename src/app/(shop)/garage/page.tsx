@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { CalendarCheck, ClipboardCheck, Clock, Wrench } from 'lucide-react';
 import { formatDuration, getBookingRules, getOpeningHours, listPublicServices } from '@/modules/garage';
 import { priceLabel } from '@/app/_shared/garage';
+import { getVatRateBps } from '@/platform/settings';
 import { ButtonLink } from '@/ui/button';
 import { Breadcrumbs, EmptyState } from '@/ui/display';
 import { OpeningHours } from './hours';
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 
 export default async function GaragePage() {
   const services = await listPublicServices();
+  const vat = await getVatRateBps();
   const hours = await getOpeningHours();
   const rules = await getBookingRules();
   const booking = rules.enabled && !rules.missing.length && services.some((s) => s.bookableOnline);
@@ -56,7 +58,7 @@ export default async function GaragePage() {
                       </h3>
                       {s.shortDescription && <p className="text-sm text-steel-700">{s.shortDescription}</p>}
                       <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 text-sm">
-                        <span className="font-mono font-bold text-blue-900">{priceLabel(s)}</span>
+                        <span className="font-mono font-bold text-blue-900">{priceLabel(s, vat)}</span>
                         {formatDuration(s.durationMinutes) && <span className="inline-flex items-center gap-1 text-steel-500"><Clock size={16} strokeWidth={1.75} aria-hidden="true" />{formatDuration(s.durationMinutes)}</span>}
                       </p>
                     </div>

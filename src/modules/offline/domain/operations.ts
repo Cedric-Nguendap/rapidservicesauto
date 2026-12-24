@@ -2,6 +2,7 @@
  * Opérations possibles sans connexion. Partagé par le serveur et le navigateur (pas de `server-only`).
  */
 import { z } from 'zod';
+import { vatOn } from '@/platform/money/tax';
 
 /** Étapes d'atelier franchissables hors ligne : aucune ne demande l'accord du client, une facture ou un motif. */
 export const OFFLINE_PHASES = ['diagnosis', 'awaiting_parts', 'in_progress', 'done'] as const;
@@ -22,6 +23,8 @@ const saleSchema = z.object({
   })).min(1).max(50),
   method: z.enum(OFFLINE_METHODS),
   note: optionalText(300),
+  /** TVA annoncée au client (copie locale) ; absente des saisies plus anciennes = pas de TVA. */
+  vatRateBps: z.number().int().min(0).max(10_000).nullable().default(null),
 });
 const stockSchema = z.object({
   variantId: z.uuid(),
@@ -69,8 +72,11 @@ export interface OperationResult {
 /** Numéro court imprimé sur le bon provisoire, retrouvé ensuite dans la note de la commande. */
 export const provisionalReference = (id: string) => `HL-${id.replaceAll('-', '').slice(0, 8).toUpperCase()}`;
 
-export const saleTotal = (lines: { unitPrice: string; quantity: number }[]) =>
-  lines.reduce((sum, line) => sum + BigInt(line.unitPrice) * BigInt(line.quantity), 0n);
+/** Total payé par le client : prix hors taxes + TVA au taux de la copie locale. */
+export function saleTotal(lines: { unitPrice: string; quantity: number }[], vatRateBps: number | null = null): bigint {
+  const net = lines.reduce((sum, line) => sum + BigInt(line.unitPrice) * BigInt(line.quantity), 0n);
+  return net + vatOn(net, vatRateBps);
+}
 
 /** Une copie locale plus ancienne ne s'ouvre plus : un compte désactivé ne peut pas continuer indéfiniment hors ligne. */
 export const OFFLINE_MAX_AGE_DAYS = 7;
@@ -122,6 +128,8 @@ export interface OfflineSnapshot {
   user: { id: string; name: string };
   /** Ce que la personne peut faire ; revérifié par le serveur à l'envoi. */
   allowed: { sale: boolean; stock: boolean; workshop: boolean };
+  /** TVA ajoutée aux prix (hors taxes) des articles ; null ou absente : pas de TVA. */
+  vatRateBps?: number | null;
   products: OfflineProduct[];
   customers: OfflineCustomer[];
   appointments: OfflineAppointment[];

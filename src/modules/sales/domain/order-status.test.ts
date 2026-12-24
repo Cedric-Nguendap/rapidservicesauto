@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedPaymentMethods, customerCanCancel, includedTax, orderSteps, transitionError } from './order-status';
+import { allowedPaymentMethods, customerCanCancel, orderSteps, transitionError } from './order-status';
 
 describe('machine à états de la commande', () => {
   const pickup = { method: 'pickup' as const, paymentStatus: 'unpaid' as const };
@@ -32,10 +32,5 @@ describe('machine à états de la commande', () => {
     const all = { mobileMoneyOnline: true, cashAtCounter: true, cashOnDelivery: true };
     expect(allowedPaymentMethods('pickup', all, false)).toEqual(['cash_counter']);
     expect(allowedPaymentMethods('delivery', all, true)).toEqual(['mobile_money_online', 'cash_on_delivery']);
-  });
-
-  it('calcule la taxe comprise', () => {
-    expect(includedTax(11_800n, 1800)).toBe(1800n);
-    expect(includedTax(10_000n, null)).toBe(0n);
   });
 });

@@ -23,7 +23,7 @@ function ServiceForm({ service }: { service?: GarageService }) {
       <TextArea label="Description" name="description" rows={5} defaultValue={service?.description ?? ''} hint="Texte simple ; laissez une ligne vide entre deux paragraphes." />
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField label="Tarification" name="pricingType" defaultValue={service?.pricingType ?? 'on_quote'} options={options(PRICING_TYPES)} />
-        <TextField label="Prix (FCFA)" name="price" inputMode="numeric" defaultValue={service?.price?.toString() ?? ''} hint="Vide si la prestation est sur devis." />
+        <TextField label="Prix HT (FCFA)" name="price" inputMode="numeric" defaultValue={service?.price?.toString() ?? ''} hint="Vide si la prestation est sur devis. La TVA s’ajoute si elle est activée (Paramètres › Facturation)." />
         <TextField label="Durée (minutes)" name="durationMinutes" type="number" min={5} step={5} defaultValue={service?.durationMinutes ?? ''} hint="Obligatoire pour la réservation en ligne." />
         <SelectField label="Poste nécessaire" name="requiredResourceType" defaultValue={service?.requiredResourceType ?? ''} placeholder="Indifférent" options={options(RESOURCE_TYPES)} />
       </div>

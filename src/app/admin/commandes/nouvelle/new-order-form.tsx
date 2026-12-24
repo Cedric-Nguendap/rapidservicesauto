@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Search, Trash2, UserRound, X } from 'lucide-react';
+import { vatOn, vatRateLabel } from '@/platform/money/tax';
 import { Card } from '@/ui/display';
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import { createBackofficeOrderAction, searchCustomersForOrder, searchVariantsForOrder } from '../actions';
@@ -30,7 +31,7 @@ function useSearch<T>(fetcher: (q: string) => Promise<T[]>, q: string) {
   return q.trim().length < 2 ? [] : results.rows;
 }
 
-export function NewOrderForm({ onlineAvailable, canCollect }: { onlineAvailable: boolean; canCollect: boolean }) {
+export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onlineAvailable: boolean; canCollect: boolean; vatRateBps: number | null }) {
   const [customerQ, setCustomerQ] = useState('');
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [productQ, setProductQ] = useState('');
@@ -39,7 +40,9 @@ export function NewOrderForm({ onlineAvailable, canCollect }: { onlineAvailable:
   const [collect, setCollect] = useState('');
   const customers = useSearch(searchCustomersForOrder, customer ? '' : customerQ);
   const variants = useSearch(searchVariantsForOrder, productQ);
-  const total = useMemo(() => lines.reduce((s, l) => s + BigInt(l.variant.price) * BigInt(l.quantity), 0n), [lines]);
+  const net = useMemo(() => lines.reduce((s, l) => s + BigInt(l.variant.price) * BigInt(l.quantity), 0n), [lines]);
+  const tax = vatOn(net, vatRateBps);
+  const total = net + tax;
 
   const add = (variant: Variant) => {
     setLines((current) => {
@@ -146,10 +149,16 @@ export function NewOrderForm({ onlineAvailable, canCollect }: { onlineAvailable:
           )}
           {handOverAllowed && <CheckboxField name="handOver" label="Remettre les articles maintenant (vente au comptoir)" hint="Le stock est sorti et la commande terminée." />}
           <TextField label="Note interne ou demande du client" name="note" />
+          {vatRateBps ? (
+            <dl className="flex flex-col gap-1 border-t border-steel-200 pt-3 text-sm">
+              <div className="flex justify-between"><dt>Total HT</dt><dd className="tabular-nums">{fcfa(net)}</dd></div>
+              <div className="flex justify-between"><dt>TVA {vatRateLabel(vatRateBps)}</dt><dd className="tabular-nums">{fcfa(tax)}</dd></div>
+            </dl>
+          ) : null}
           <div className="flex items-baseline justify-between border-t border-steel-200 pt-3">
-            <span className="font-semibold">Total TTC</span><span className="font-display text-2xl font-bold tabular-nums">{fcfa(total)}</span>
+            <span className="font-semibold">{vatRateBps ? 'Total TTC' : 'Total'}</span><span className="font-display text-2xl font-bold tabular-nums">{fcfa(total)}</span>
           </div>
-          <p className="text-xs text-steel-500">Retrait au garage. Les prix sont relus au moment de l’enregistrement.</p>
+          <p className="text-xs text-steel-500">Retrait au garage. Prix{vatRateBps ? ' hors taxes' : ''} relus au moment de l’enregistrement.</p>
           <SubmitButton size="lg" disabled={!lines.length} pendingLabel="Enregistrement…">Enregistrer la commande</SubmitButton>
         </Card>
       </div>

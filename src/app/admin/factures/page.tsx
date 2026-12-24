@@ -27,10 +27,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Factures" subtitle={`${count} facture(s) · ${fcfa(total)} TTC`} />
+      <PageHeader title="Factures" subtitle={`${count} facture(s) · ${fcfa(total)}`} />
       {!enabled && (
         <Alert tone="info" title="Facturation désactivée">
-          Seuls les reçus de paiement sont émis. Activez les factures dans Paramètres › Facturation une fois la numérotation, les mentions légales et le taux de taxe validés avec votre conseil comptable.
+          Seuls les reçus de paiement sont émis. Activez les factures dans Paramètres › Facturation une fois la numérotation, les mentions légales et la TVA validées avec votre conseil comptable.
         </Alert>
       )}
       <form className="flex flex-wrap items-end gap-2">
@@ -44,8 +44,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         { header: 'Date', cell: (r) => formatDateTime(r.issuedAt) },
         { header: 'Client', cell: (r) => r.customerName },
         { header: 'Référence', cell: (r) => (r.orderId ? <Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono">{r.reference}</Link> : r.reference ?? '—') },
-        { header: 'Total TTC', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
-        { header: 'Dont taxe', align: 'right', cell: (r) => (r.taxTotal > 0n ? fcfa(r.taxTotal) : '—') },
+        { header: 'Total', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
+        { header: 'Dont TVA', align: 'right', cell: (r) => (r.taxTotal > 0n ? fcfa(r.taxTotal) : '—') },
         { header: 'Avoirs', cell: (r) => (r.credited === 0n ? '—' : <Pill tone={r.credited >= r.grandTotal ? 'neutral' : 'warning'}>{r.credited >= r.grandTotal ? 'Annulée par avoir' : `−${fcfa(r.credited)}`}</Pill>) },
       ]} />
       <Pagination page={page} pageCount={pageCount} hrefFor={query} />

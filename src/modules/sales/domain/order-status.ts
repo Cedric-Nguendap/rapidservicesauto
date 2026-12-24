@@ -98,6 +98,3 @@ export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, 'neutral' | 'info' | 
   pending: 'warning', assigned: 'info', in_transit: 'info', delivered: 'success', failed: 'danger',
 };
 
-/** Part de taxe comprise dans un montant TTC (taux en points de base). */
-export const includedTax = (total: bigint, rateBps: number | null): bigint =>
-  rateBps ? (total * BigInt(rateBps) * 2n + BigInt(10_000 + rateBps)) / (2n * BigInt(10_000 + rateBps)) : 0n;

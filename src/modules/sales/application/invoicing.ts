@@ -38,6 +38,7 @@ export async function invoiceOrder(actor: Actor, orderId: string): Promise<strin
         phone: order.contactPhone, email: order.contactEmail, address: formatAddress(order.shippingAddress),
       },
       lines, subtotal: order.subtotal, discountTotal: order.discountTotal, shippingTotal: order.shippingTotal, grandTotal: order.grandTotal,
+      tax: { rateBps: order.taxRateBps, pricesIncludeTax: order.pricesIncludeTax },
       notifyTo: { email: order.contactEmail, phone: order.contactPhone, url: orderUrl(order.number, order.id) },
     });
     return id;

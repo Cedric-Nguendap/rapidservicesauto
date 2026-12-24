@@ -15,7 +15,7 @@ reste masquée côté client. Aucune valeur n'est inventée par le logiciel.
 | Commande et réception | Commande sans compte, retrait au garage, livraison (puis zones et tarifs dans **Ventes → Livraisons**) |
 | Paiement | Moyens proposés : Mobile Money en ligne (PawaPay), caisse du garage, paiement à la livraison |
 | Stock | Durée de réservation pendant un paiement en ligne (minutes) et pour un paiement à la caisse ou à la livraison (heures) |
-| Facturation | Taux de taxe inclus dans les prix, mentions légales, puis **Émission de factures** (après validation par le comptable) |
+| Facturation | **Appliquer la TVA** et son taux (18 % par défaut), mentions légales, puis **Émission de factures** (après validation par le comptable) |
 | Notifications | Activer l'envoi des e-mails et des SMS une fois les comptes SMTP et Twilio configurés |
 
 Chaque modification est enregistrée dans le **journal d'audit**.
@@ -168,6 +168,23 @@ Points clés :
 - Un **avoir** (`AV-…`) corrige une facture, dans la limite du montant restant. Une alerte signale un
   remboursement non couvert par un avoir.
 - Les PDF sont disponibles depuis la commande, **Garage → Factures**, et l'espace client.
+
+### TVA
+
+Les prix saisis dans le back-office (articles, prestations, lignes de devis et de facture) sont **hors taxes**.
+Le réglage **Paramètres → Facturation → Appliquer la TVA** décide de la suite :
+
+| | TVA désactivée (par défaut) | TVA activée |
+|---|---|---|
+| Boutique | Prix saisis affichés tels quels | Prix affichés **TTC** (fiches, cartes, filtre de prix, prestations du garage) |
+| Panier, commande, comptoir, vente hors ligne | Le client paie le prix saisi | Sous-total HT, ligne **TVA**, total **TTC** à payer |
+| Devis et factures | « Total » sans mention de taxe | Colonnes **HT**, puis Total HT, TVA et Total TTC |
+
+- Le taux est **figé** sur chaque document : une commande garde le taux du moment où elle est passée, un devis celui
+  de son envoi, une facture celui de sa commande (ou, pour une intervention, celui du jour de la facture).
+  Changer le taux ne modifie aucun document existant.
+- Les documents émis avant cette version gardent leur présentation d'origine (prix TTC, « dont taxe incluse »).
+- Le montant dû (paiement en ligne, encaissement, remboursement d'un retour) est toujours le total TTC.
 
 ## 7. Notifications
 
@@ -330,8 +347,8 @@ des bons (vide = sans expiration).
   sur le même créneau (contrôle en base). Rendez-vous pris par téléphone ou au comptoir : **Créer → Rendez-vous**.
 - **Devis** : à ouvrir depuis une demande client (« Établir un devis »), un rendez-vous (ses prestations deviennent
   les premières lignes), une fiche client ou **Créer → Devis**. Lignes de main-d'œuvre (quantité décimale, ex. 1,5 h),
-  pièces du catalogue ou hors catalogue, frais et remise ; les totaux sont TTC et la taxe incluse est imprimée selon
-  **Paramètres → Facturation**. « Enregistrer et envoyer » fige la version (elle ne peut plus être modifiée, même en
+  pièces du catalogue ou hors catalogue, frais et remise ; les prix sont hors taxes et la TVA s'ajoute si elle est
+  activée dans **Paramètres → Facturation** (taux figé à l'envoi). « Enregistrer et envoyer » fige la version (elle ne peut plus être modifiée, même en
   base) et envoie au client un lien pour accepter ou refuser en ligne. Un accord donné au comptoir ou par téléphone
   s'enregistre sur la fiche du devis. Après un refus ou une expiration, « Créer une nouvelle version » reprend les lignes.
   Les devis envoyés passent « Expiré » chaque nuit après leur date de validité (durée par défaut :

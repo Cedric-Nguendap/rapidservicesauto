@@ -9,7 +9,7 @@ import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { nextNumber } from '@/platform/sequences';
 import { getSetting } from '@/platform/settings';
 import {
-  checkInvoiceTotals, creditableAmount, taxFromInclusive, type BillToSnapshot, type InvoiceLineInput, type SellerSnapshot,
+  checkInvoiceTotals, creditableAmount, invoiceTax, taxFromInclusive, type BillToSnapshot, type DocumentTax, type InvoiceLineInput, type SellerSnapshot,
 } from '../domain/documents';
 import { payments } from '@/modules/payments/infra/schema';
 import { creditNotes, invoiceLines, invoices, receipts } from '../infra/schema';
@@ -72,7 +72,10 @@ export interface InvoiceInput {
   subtotal: bigint;
   discountTotal: bigint;
   shippingTotal: bigint;
+  /** Total dû, TVA comprise : doit égaler lignes + TVA. */
   grandTotal: bigint;
+  /** TVA figée par le document d'origine (commande, devis accepté) ou taux du moment. */
+  tax: DocumentTax;
   notifyTo?: { email: string | null; phone: string | null; url: string };
 }
 
@@ -91,20 +94,20 @@ export async function issueInvoice(tx: Transaction, actor: Actor, input: Invoice
   const legalName = await getSetting('company.legal_name', tx);
   const mentions = await getSetting('billing.legal_mentions', tx);
   if (!legalName || !mentions) throw new AppError('CONFLICT', 'Renseignez la raison sociale et les mentions légales des factures avant d’émettre une facture.');
-  const problem = checkInvoiceTotals(input.lines, input.grandTotal);
+  const problem = checkInvoiceTotals(input.lines, input.grandTotal, input.tax);
   if (problem) throw new AppError('VALIDATION_FAILED', problem);
   if (input.orderId) {
     const [existing] = await tx.select({ number: invoices.number }).from(invoices).where(eq(invoices.orderId, input.orderId));
     if (existing) throw new AppError('CONFLICT', `Cette commande a déjà la facture ${existing.number}.`);
   }
 
-  const taxRateBps = (await getSetting('billing.tax_rate_bps', tx)) ?? null;
+  const { tax } = invoiceTax(input.lines, input.tax);
   const number = await nextNumber(tx, 'FAC');
   const [invoice] = await tx.insert(invoices).values({
     number, type: input.type, customerId: input.customerId, orderId: input.orderId ?? null, interventionId: input.interventionId ?? null,
     seller: await sellerSnapshot(tx), billTo: input.billTo, reference: input.reference,
     subtotal: input.subtotal, discountTotal: input.discountTotal, shippingTotal: input.shippingTotal, grandTotal: input.grandTotal,
-    taxRateBps, taxTotal: taxFromInclusive(input.grandTotal, taxRateBps), legalMentions: mentions, issuedBy: actor.type === 'user' ? actor.userId : null,
+    taxRateBps: input.tax.rateBps, taxTotal: tax, pricesIncludeTax: input.tax.pricesIncludeTax, legalMentions: mentions, issuedBy: actor.type === 'user' ? actor.userId : null,
   }).returning({ id: invoices.id });
   await tx.insert(invoiceLines).values(input.lines.map((line, position) => ({ ...line, invoiceId: invoice!.id, position })));
   await recordAudit(tx, { actor: toAuditActor(actor), action: 'invoice.issued', entityType: 'invoice', entityId: invoice!.id, after: { number, grandTotal: input.grandTotal.toString(), reference: input.reference } });

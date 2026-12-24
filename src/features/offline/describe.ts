@@ -8,8 +8,8 @@ export const METHOD_LABELS = { cash_counter: 'Espèces', card_terminal: 'Carte (
 export function describeOperation(operation: OfflineOperation): string {
   switch (operation.type) {
     case 'sale': {
-      const { lines, method, contactName } = operation.payload;
-      return `${lines.map((l) => `${l.quantity} × ${l.name}`).join(', ')} · ${fcfa(saleTotal(lines))} en ${METHOD_LABELS[method].toLowerCase()}${contactName ? ` · ${contactName}` : ''}`;
+      const { lines, method, contactName, vatRateBps } = operation.payload;
+      return `${lines.map((l) => `${l.quantity} × ${l.name}`).join(', ')} · ${fcfa(saleTotal(lines, vatRateBps))} en ${METHOD_LABELS[method].toLowerCase()}${contactName ? ` · ${contactName}` : ''}`;
     }
     case 'stock':
       return `${operation.payload.name} : ${operation.payload.quantity > 0 ? '+' : '−'}${Math.abs(operation.payload.quantity)} · ${operation.payload.reason}`;

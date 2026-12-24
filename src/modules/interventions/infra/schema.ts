@@ -135,7 +135,7 @@ export const interventionParts = pgTable('intervention_parts', {
   sku: text(),
   quantity: integer().notNull(),
   status: partStatus().notNull().default('planned'),
-  /** Prix facturé TTC (celui du devis accepté, sinon le prix de vente au moment de l'ajout). */
+  /** Prix facturé hors taxes (celui du devis accepté, sinon le prix de vente au moment de l'ajout). */
   unitPrice: amount().notNull(),
   unitCost: amount(),
   addedBy: uuid().references(() => users.id),

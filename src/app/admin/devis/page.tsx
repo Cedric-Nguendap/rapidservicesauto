@@ -41,7 +41,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
         ) },
         { header: 'Client', cell: (r) => <span className="flex flex-col"><span>{r.contactName}</span><span className="text-xs text-steel-500">{r.contactPhone ?? ''}</span></span> },
         { header: 'Véhicule', cell: (r) => r.vehicleText ?? '—' },
-        { header: 'Montant TTC', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
+        { header: 'Montant', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
         { header: 'Validité', cell: (r) => formatValidUntil(r.validUntil) },
         { header: 'Statut', cell: (r) => <Pill tone={QUOTE_TONES[r.status]}>{QUOTE_STATUSES[r.status]}</Pill> },
       ]} />

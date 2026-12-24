@@ -12,7 +12,7 @@ export interface BillableLine {
   sku: string | null;
   /** Quantité décimale (« 1.5 » heure). */
   quantity: string;
-  /** Prix unitaire TTC, positif ; une remise est soustraite. */
+  /** Prix unitaire hors taxes, positif ; une remise est soustraite. La TVA s’ajoute au total. */
   unitPrice: bigint;
   /** D'où vient la ligne : devis accepté, pièce posée, saisie au moment de facturer. */
   origin: 'quote' | 'part' | 'extra';

@@ -13,6 +13,7 @@ import {
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { createReturnAction } from '../../retours/actions';
 import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
+import { priceBasis, taxBreakdown } from '@/platform/money/tax';
 import { can } from '@/platform/rbac';
 import { Breadcrumbs, Alert, Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { buttonClass } from '@/ui/button';
@@ -30,6 +31,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const actor = await requireStaff('orders.read');
   const order = await getOrderForStaff(actor, (await params).id);
   if (!order) notFound();
+  const tax = taxBreakdown({ grandTotal: order.grandTotal, taxTotal: order.taxIncluded, taxRateBps: order.taxRateBps, pricesIncludeTax: order.pricesIncludeTax });
   const manage = can(actor, 'orders.manage');
   const collect = can(actor, 'payments.collect');
   const fields = { orderId: order.id };
@@ -82,13 +84,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <DataTable rows={order.items} rowKey={(i) => i.id} columns={[
               { header: 'Article', primary: true, cell: (i) => <span className="flex flex-col"><span className="font-semibold">{i.productName}</span><span className="font-mono text-xs text-steel-500">{i.sku}{i.availability !== 'stock' && ' · sur commande'}</span></span> },
               { header: 'Qté', align: 'right', cell: (i) => i.quantity },
-              { header: 'Prix', align: 'right', cell: (i) => fcfa(i.unitPrice) },
-              { header: 'Total', align: 'right', cell: (i) => <span className="font-semibold">{fcfa(i.lineTotal)}</span> },
+              { header: `Prix${priceBasis(order)}`, align: 'right', cell: (i) => fcfa(i.unitPrice) },
+              { header: `Total${priceBasis(order)}`, align: 'right', cell: (i) => <span className="font-semibold">{fcfa(i.lineTotal)}</span> },
             ]} />
             <Details items={[
               ['Sous-total', fcfa(order.subtotal)], ['Remise', order.discountTotal > 0n ? `−${fcfa(order.discountTotal)} (${order.couponCode})` : null],
-              ['Livraison', order.fulfillmentMethod === 'delivery' ? fcfa(order.shippingTotal) : null], ['Total TTC', <strong key="t">{fcfa(order.grandTotal)}</strong>],
-              ['Dont taxe', order.taxIncluded > 0n ? fcfa(order.taxIncluded) : null], ['Payé', fcfa(order.amountPaid)],
+              ['Livraison', order.fulfillmentMethod === 'delivery' ? fcfa(order.shippingTotal) : null],
+              ...tax.before.map(([label, amount]): [string, string] => [label, fcfa(amount)]), [tax.totalLabel, <strong key="t">{fcfa(order.grandTotal)}</strong>],
+              ...tax.after.map(([label, amount]): [string, string] => [label, fcfa(amount)]), ['Payé', fcfa(order.amountPaid)],
             ]} />
           </Card>
           {(returns.length > 0 || returnableOrder) && (

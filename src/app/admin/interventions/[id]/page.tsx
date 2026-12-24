@@ -149,7 +149,7 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                     <Pill tone={i.invoice.due > 0n ? 'warning' : 'success'}>{i.invoice.due > 0n ? `Reste ${fcfa(i.invoice.due)}` : 'Réglée'}</Pill>
                   </div>
                   <Details items={[
-                    ['Total TTC', fcfa(i.invoice.grandTotal)],
+                    ['Total', fcfa(i.invoice.grandTotal)],
                     ['Encaissé', fcfa(i.invoice.paid)],
                     ...(i.invoice.credited > 0n ? [['Avoirs', fcfa(i.invoice.credited)] as [string, string]] : []),
                   ]} />
@@ -188,8 +188,8 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                     <p className="text-sm text-steel-500">Aucune ligne reprise : sans devis accepté ni pièce posée, ajoutez la main-d’œuvre ci-dessous.</p>
                   )}
                   {draft.invoiceable
-                    ? <InvoiceForm interventionId={i.id} baseTotal={draft.totals.grandTotal.toString()} />
-                    : <p className="text-sm text-steel-500">La facture s’émet une fois les travaux terminés. Aperçu : {fcfa(draft.totals.grandTotal)}.</p>}
+                    ? <InvoiceForm interventionId={i.id} baseTotal={draft.totals.grandTotal.toString()} rateBps={draft.tax.rateBps} pricesIncludeTax={draft.tax.pricesIncludeTax} />
+                    : <p className="text-sm text-steel-500">La facture s’émet une fois les travaux terminés. Aperçu : {fcfa(draft.totals.total)}{draft.totals.tax > 0n ? ` dont TVA ${fcfa(draft.totals.tax)}` : ''}.</p>}
                 </>
               ) : (
                 <p className="text-sm text-steel-500">Pas encore de facture.</p>

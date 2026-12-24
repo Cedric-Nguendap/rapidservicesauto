@@ -5,6 +5,7 @@ import { getOrCreateCustomerForUser } from '@/modules/customers';
 import { getSessionUser } from '@/modules/identity/session';
 import { formatValidUntil, getQuoteForCustomer, LINE_TYPES, QUOTE_STATUSES } from '@/modules/quotes';
 import { formatQuantity, QUOTE_TONES, quotePdfHref } from '@/app/_shared/quotes';
+import { priceBasis, taxBreakdown } from '@/platform/money/tax';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Breadcrumbs, Card, fcfa, Pill } from '@/ui/display';
 import { ActionForm, SubmitButton, TextArea } from '@/ui/form';
@@ -21,6 +22,7 @@ export default async function CustomerQuotePage({ params, searchParams }: Props)
   const q = await getQuoteForCustomer(number, { customerId, token: query.t ?? null });
   if (!q) notFound();
   const r = q.revision;
+  const tax = taxBreakdown(r);
   const subtotals = [
     ['Main-d’œuvre', r.subtotalLabor], ['Pièces', r.subtotalParts], ['Frais', r.subtotalFees],
   ].filter(([, v]) => (v as bigint) > 0n) as [string, bigint][];
@@ -52,7 +54,7 @@ export default async function CustomerQuotePage({ params, searchParams }: Props)
             <li key={l.id} className="flex items-start justify-between gap-4 py-3">
               <span className="flex min-w-0 flex-col">
                 <span className="font-semibold">{l.description}</span>
-                <span className="text-sm text-steel-500">{LINE_TYPES[l.lineType]} · {formatQuantity(l.quantity)} × {fcfa(l.unitPrice)}</span>
+                <span className="text-sm text-steel-500">{LINE_TYPES[l.lineType]} · {formatQuantity(l.quantity)} × {fcfa(l.unitPrice)}{priceBasis(r)}</span>
               </span>
               <span className={`shrink-0 font-semibold tabular-nums ${l.lineTotal < 0n ? 'text-success-700' : ''}`}>
                 {l.lineTotal < 0n ? `−${fcfa(-l.lineTotal)}` : fcfa(l.lineTotal)}
@@ -65,10 +67,11 @@ export default async function CustomerQuotePage({ params, searchParams }: Props)
             <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="tabular-nums">{fcfa(value)}</dd></div>
           ))}
           {r.discountTotal > 0n && <div className="flex justify-between"><dt>Remise</dt><dd className="tabular-nums">−{fcfa(r.discountTotal)}</dd></div>}
+          {tax.before.map(([label, amount]) => <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="tabular-nums">{fcfa(amount)}</dd></div>)}
           <div className="mt-1 flex items-baseline justify-between bg-blue-900 px-3 py-2 text-white">
-            <dt className="font-semibold">Total TTC</dt><dd className="font-display text-2xl font-bold tabular-nums">{fcfa(r.grandTotal)}</dd>
+            <dt className="font-semibold">{tax.totalLabel}</dt><dd className="font-display text-2xl font-bold tabular-nums">{fcfa(r.grandTotal)}</dd>
           </div>
-          {r.taxRateBps ? <div className="flex justify-between text-steel-500"><dt>Dont taxe ({r.taxRateBps / 100} %)</dt><dd className="tabular-nums">{fcfa(r.taxTotal)}</dd></div> : null}
+          {tax.after.map(([label, amount]) => <div key={label} className="flex justify-between text-steel-500"><dt>{label}</dt><dd className="tabular-nums">{fcfa(amount)}</dd></div>)}
         </dl>
         {r.notesToCustomer && <p className="rounded-sm bg-steel-100 p-3 text-sm whitespace-pre-line">{r.notesToCustomer}</p>}
       </Card>

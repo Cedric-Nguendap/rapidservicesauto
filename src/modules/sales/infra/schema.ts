@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgEnum, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { productVariants } from '@/modules/catalog/infra/schema';
 import { customers, customerVehicles } from '@/modules/customers/infra/schema';
 import { deliveryZones } from '@/modules/fulfillment/infra/schema';
@@ -54,7 +54,8 @@ export interface ShippingAddress {
 
 /**
  * Commande. Les montants et les coordonnées sont des instantanés : modifier un prix ou une fiche
- * client ne change jamais une commande passée. Les prix sont TTC ; `taxIncluded` est informatif.
+ * client ne change jamais une commande passée. Les prix des lignes sont hors taxes ; `taxIncluded` est la TVA
+ * contenue dans `grandTotal` (ajoutée au total). Commandes antérieures (`pricesIncludeTax`) : prix TTC, taxe informative.
  */
 export const orders = pgTable(
   'orders',
@@ -78,6 +79,10 @@ export const orders = pgTable(
     shippingTotal: amount().notNull().default(sql`0`),
     grandTotal: amount().notNull(),
     taxIncluded: amount().notNull().default(sql`0`),
+    /** Taux de TVA figé à la commande (points de base). Null : pas de TVA. */
+    taxRateBps: integer(),
+    /** Vrai pour les commandes passées avant la TVA ajoutée : prix TTC. */
+    pricesIncludeTax: boolean().notNull().default(false),
     amountPaid: amount().notNull().default(sql`0`),
     amountRefunded: amount().notNull().default(sql`0`),
     couponId: uuid().references(() => coupons.id),
@@ -97,7 +102,7 @@ export const orders = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    check('orders_total_check', sql`${t.grandTotal} = ${t.subtotal} - ${t.discountTotal} + ${t.shippingTotal}`),
+    check('orders_total_check', sql`${t.grandTotal} = ${t.subtotal} - ${t.discountTotal} + ${t.shippingTotal} + case when ${t.pricesIncludeTax} then 0 else ${t.taxIncluded} end`),
     check('orders_amounts_check', sql`${t.subtotal} >= 0 and ${t.discountTotal} >= 0 and ${t.shippingTotal} >= 0 and ${t.grandTotal} >= 0`),
     index('orders_customer_idx').on(t.customerId, t.placedAt),
     index('orders_status_idx').on(t.status, t.placedAt),

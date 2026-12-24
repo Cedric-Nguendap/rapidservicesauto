@@ -9,6 +9,7 @@ const performedAt = '2026-12-20T10:00:00.000Z';
 describe('opérations hors ligne', () => {
   it('calcule le total et le numéro provisoire d’une vente', () => {
     expect(saleTotal([{ unitPrice: '6500', quantity: 2 }, { unitPrice: '1000', quantity: 1 }])).toBe(14_000n);
+    expect(saleTotal([{ unitPrice: '6500', quantity: 2 }, { unitPrice: '1000', quantity: 1 }], 1800)).toBe(16_520n); // + TVA 18 %
     expect(provisionalReference(A)).toBe('HL-0190A000');
   });
 
@@ -29,7 +30,7 @@ describe('opérations hors ligne', () => {
 
   it('corrige le stock et les interventions affichés avec les opérations en attente', () => {
     const waiting: OfflineOperation[] = [
-      { id: A, type: 'sale', performedAt, payload: { customerId: null, contactName: 'A', contactPhone: null, method: 'cash_counter', note: null, lines: [{ variantId: A, name: 'x', quantity: 2, unitPrice: '1' }, { variantId: 'disparu', name: 'x', quantity: 1, unitPrice: '1' }] } },
+      { id: A, type: 'sale', performedAt, payload: { customerId: null, contactName: 'A', contactPhone: null, method: 'cash_counter', note: null, vatRateBps: null, lines: [{ variantId: A, name: 'x', quantity: 2, unitPrice: '1' }, { variantId: 'disparu', name: 'x', quantity: 1, unitPrice: '1' }] } },
       { id: B, type: 'stock', performedAt, payload: { variantId: A, name: 'x', quantity: 5, reason: 'Réassort' } },
       { id: A, type: 'intervention.phase', performedAt, payload: { interventionId: B, number: 'INT-1', to: 'diagnosis' } },
       { id: B, type: 'intervention.task', performedAt, payload: { interventionId: B, number: 'INT-1', taskId: 't', description: 'x', status: 'done' } },

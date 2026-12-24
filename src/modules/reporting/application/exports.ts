@@ -81,7 +81,7 @@ export async function exportReport(actor: Actor, code: ReportCode, range: Report
       { header: 'Mode', value: (r) => (r.fulfillmentMethod === 'pickup' ? 'Retrait' : 'Livraison') }, { header: 'Moyen de paiement', value: (r) => METHOD[r.paymentMethod] },
       { header: 'Statut', value: (r) => ORDER_STATUS[r.status] }, { header: 'Paiement', value: (r) => PAY_STATUS[r.paymentStatus] },
       { header: 'Sous-total', value: (r) => r.subtotal }, { header: 'Remise', value: (r) => r.discountTotal }, { header: 'Code promo', value: (r) => r.couponCode },
-      { header: 'Livraison', value: (r) => r.shippingTotal }, { header: 'Total TTC', value: (r) => r.grandTotal }, { header: 'Dont taxe', value: (r) => r.taxIncluded },
+      { header: 'Livraison', value: (r) => r.shippingTotal }, { header: 'TVA', value: (r) => r.taxIncluded }, { header: 'Total', value: (r) => r.grandTotal },
       { header: 'Payé', value: (r) => r.amountPaid }, { header: 'Remboursé', value: (r) => r.amountRefunded },
     ], rows, format);
   }
@@ -131,7 +131,7 @@ export async function exportReport(actor: Actor, code: ReportCode, range: Report
   return writeSpreadsheet('Factures', [
     { header: 'Numéro', value: (r) => r.i.number }, { header: 'Émise le', value: (r) => local(r.i.issuedAt) }, { header: 'Référence', value: (r) => r.i.reference },
     { header: 'Client', width: 28, value: (r) => r.i.billTo.companyName ?? r.i.billTo.name }, { header: 'NIF client', value: (r) => r.i.billTo.taxId },
-    { header: 'Total TTC', value: (r) => r.i.grandTotal }, { header: 'Taux (%)', value: (r) => (r.i.taxRateBps ? r.i.taxRateBps / 100 : null) }, { header: 'Dont taxe', value: (r) => r.i.taxTotal },
+    { header: 'Taux TVA (%)', value: (r) => (r.i.taxRateBps ? r.i.taxRateBps / 100 : null) }, { header: 'TVA', value: (r) => r.i.taxTotal }, { header: 'Total', value: (r) => r.i.grandTotal },
     { header: 'Avoirs', value: (r) => BigInt(r.credited) }, { header: 'Numéros des avoirs', value: (r) => r.notes },
   ], rows, format);
 }

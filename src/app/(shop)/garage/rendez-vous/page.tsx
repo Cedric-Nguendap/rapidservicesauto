@@ -5,6 +5,7 @@ import { getOrCreateCustomerForUser, listCustomerVehicles } from '@/modules/cust
 import { addDays, formatDuration, getAvailability, getBookingRules, listPublicServices, localDay } from '@/modules/garage';
 import { getSessionUser } from '@/modules/identity/session';
 import { priceLabel } from '@/app/_shared/garage';
+import { getVatRateBps } from '@/platform/settings';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Breadcrumbs, EmptyState } from '@/ui/display';
 import { ActionForm, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
@@ -23,6 +24,7 @@ type Search = { prestation?: string | string[]; semaine?: string };
 export default async function BookingPage({ searchParams }: { searchParams: Promise<Search> }) {
   const query = await searchParams;
   const rules = await getBookingRules();
+  const vat = await getVatRateBps();
   const bookable = (await listPublicServices()).filter((s) => s.bookableOnline && s.durationMinutes);
   const chosenSlugs = asList(query.prestation);
   const chosen = bookable.filter((s) => chosenSlugs.includes(s.slug));
@@ -72,7 +74,7 @@ export default async function BookingPage({ searchParams }: { searchParams: Prom
                     <input type="checkbox" name="prestation" value={s.slug} defaultChecked={chosenSlugs.includes(s.slug)} className="mt-1 size-5 accent-blue-600" />
                     <span className="flex flex-col">
                       <span className="font-semibold">{s.name}</span>
-                      <span className="text-sm text-steel-700">{priceLabel(s)} · {formatDuration(s.durationMinutes)}</span>
+                      <span className="text-sm text-steel-700">{priceLabel(s, vat)} · {formatDuration(s.durationMinutes)}</span>
                     </span>
                   </label>
                 </li>

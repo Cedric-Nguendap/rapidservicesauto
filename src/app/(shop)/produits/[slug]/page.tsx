@@ -137,7 +137,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               <Price amount={variant.finalPrice} was={saving > 0n ? variant.listPrice : null} size="lg" />
               {saving > 0n && <span className="rounded-sm bg-yellow-50 px-2 py-1 text-sm font-semibold text-yellow-800">Vous économisez {fcfa(saving)}</span>}
             </div>
-            <p className="text-sm text-steel-500">Prix TTC{promoEnd && ` · Promotion valable jusqu’au ${formatDate(promoEnd)}`}</p>
+            <p className="text-sm text-steel-500">{product.vatRateBps ? 'Prix TTC' : 'Prix'}{promoEnd && ` · Promotion valable jusqu’au ${formatDate(promoEnd)}`}</p>
           </div>
 
           <StockStatus bucket={variant.bucket} available={variant.available} lowStock={variant.lowStock} leadTimeDays={variant.leadTimeDays} className="text-base"

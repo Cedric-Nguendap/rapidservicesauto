@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, localDay } from '@/modules/garage';
 import { getRequest, submitRequest } from '@/modules/requests';
@@ -32,11 +32,12 @@ const walkIn = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  await updateSetting('billing.tax_rate_bps', 1800, toAuditActor(root));
+  await updateSetting('billing.vat_enabled', true, toAuditActor(root));
+  await updateSetting('billing.vat_rate', 18, toAuditActor(root));
 });
 
 afterAll(async () => {
-  await getDb().delete(siteSettings).where(eq(siteSettings.key, 'billing.tax_rate_bps'));
+  await getDb().delete(siteSettings).where(inArray(siteSettings.key, ['billing.vat_enabled', 'billing.vat_rate']));
 });
 
 describe('création et brouillon', () => {
@@ -46,14 +47,14 @@ describe('création et brouillon', () => {
     await expect(createQuote(viewer, walkIn())).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('calcule les totaux et la taxe incluse, et signale la ligne invalide', async () => {
+  it('calcule les totaux hors taxes, ajoute la TVA, et signale la ligne invalide', async () => {
     const { id, number } = await createQuote(root, walkIn());
     expect(number).toMatch(/^DEV-\d{4}-\d{6}$/);
     await saveQuoteDraft(root, id, { lines: LINES, validUntil: in15, notesToCustomer: 'Pièces disponibles sous 48 h.' });
     const q = (await getQuote(root, id))!;
     expect(q.status).toBe('draft');
-    expect(q.current).toMatchObject({ subtotalLabor: 15_000n, subtotalParts: 25_000n, discountTotal: 5_000n, grandTotal: 35_000n, taxRateBps: 1800 });
-    expect(q.current.taxTotal).toBe(5_339n); // 35 000 × 18 / 118, arrondi
+    // 35 000 HT + TVA 18 % (6 300) = 41 300 TTC.
+    expect(q.current).toMatchObject({ subtotalLabor: 15_000n, subtotalParts: 25_000n, discountTotal: 5_000n, grandTotal: 41_300n, taxTotal: 6_300n, taxRateBps: 1800, pricesIncludeTax: false });
     expect(q.lines.map((l) => [l.quantity, l.lineTotal])).toEqual([['1.50', 15_000n], ['2.00', 25_000n], ['1.00', -5_000n]]);
 
     await expect(saveQuoteDraft(root, id, { lines: [line(), line({ description: ' ' })], validUntil: in15, notesToCustomer: null }))
@@ -91,6 +92,7 @@ describe('envoi, versions et décisions', () => {
     expect(q.status).toBe('sent');
     expect(q.current.frozenAt).toBeInstanceOf(Date);
     expect(q.current.seller?.legalName).toBeTruthy();
+    expect(q.current).toMatchObject({ grandTotal: 41_300n, taxTotal: 6_300n, taxRateBps: 1800 });
 
     await expect(saveQuoteDraft(root, id, { lines: LINES, validUntil: in15, notesToCustomer: null })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     // La base elle-même refuse toute modification d'une version figée.
@@ -128,7 +130,7 @@ describe('envoi, versions et décisions', () => {
     q = (await getQuote(root, id))!;
     expect(q.status).toBe('accepted');
     expect(q.acceptedRevisionId).toBe(q.current.id);
-    expect(q.current.grandTotal).toBe(40_000n);
+    expect(q.current.grandTotal).toBe(47_200n); // 40 000 HT + 7 200 de TVA
     const decisions = await getDb().select().from(quoteDecisions).where(eq(quoteDecisions.quoteId, id));
     expect(decisions.map((d) => `${d.decision}/${d.channel}`).sort()).toEqual(['accepted/counter', 'rejected/online']);
   });

@@ -36,13 +36,13 @@ async function perform(tx: Transaction, actor: Actor, operation: OfflineOperatio
   const origin = `Hors ligne ${provisionalReference(operation.id)}, saisi le ${when.format(new Date(operation.performedAt))}`;
   switch (operation.type) {
     case 'sale': {
-      const { customerId, contactName, contactPhone, lines, method, note } = operation.payload;
+      const { customerId, contactName, contactPhone, lines, method, note, vatRateBps } = operation.payload;
       const phone = contactPhone ? normalizePhone(contactPhone) : null;
       if (contactPhone && !phone) throw new AppError('VALIDATION_FAILED', 'Numéro de téléphone du client invalide.');
       const order = await placeBackofficeOrder(actor, {
         customerId, contactName, contactPhone: phone, contactEmail: null, lines,
         paymentMethod: 'cash_counter', collect: method, handOver: true, note: [origin, note].filter(Boolean).join(' · '),
-        agreed: { prices: new Map(lines.map((l) => [l.variantId, BigInt(l.unitPrice)])), accept: acceptPrices },
+        agreed: { prices: new Map(lines.map((l) => [l.variantId, BigInt(l.unitPrice)])), accept: acceptPrices, vatRateBps },
       }, tx);
       return order.number;
     }

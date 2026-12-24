@@ -5,6 +5,7 @@ import { notify } from '@/modules/notifications';
 import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
 import { getDb, type Executor, type Transaction } from '@/platform/db/client';
+import { withVat } from '@/platform/money/tax';
 import { getSetting } from '@/platform/settings';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
@@ -165,10 +166,12 @@ export async function receiveReturn(actor: Actor, id: string, restock: Map<strin
 }
 
 /** Montant proposé au remboursement : prix payés des articles retournés. */
-async function returnValue(executor: Transaction | ReturnType<typeof getDb>, id: string): Promise<bigint> {
+/** Valeur des articles retournés, TVA de la commande comprise (prix des lignes hors taxes, sauf commandes antérieures). */
+async function returnValue(executor: Transaction | ReturnType<typeof getDb>, id: string, order: Pick<typeof orders.$inferSelect, 'taxRateBps' | 'pricesIncludeTax'>): Promise<bigint> {
   const [row] = await executor.select({ total: sql<string>`coalesce(sum(${returnRequestLines.quantity} * ${orderItems.unitPrice}), 0)::text` })
     .from(returnRequestLines).innerJoin(orderItems, eq(orderItems.id, returnRequestLines.orderItemId)).where(eq(returnRequestLines.returnRequestId, id));
-  return BigInt(row?.total ?? '0');
+  const lines = BigInt(row?.total ?? '0');
+  return order.pricesIncludeTax ? lines : withVat(lines, order.taxRateBps);
 }
 
 /** Remboursement (Mobile Money ou manuel selon le paiement d'origine), puis retour « remboursé ». */
@@ -226,7 +229,7 @@ export async function getReturn(actor: Actor, id: string) {
   const lines = await db.select({ line: returnRequestLines, item: orderItems }).from(returnRequestLines)
     .innerJoin(orderItems, eq(orderItems.id, returnRequestLines.orderItemId)).where(eq(returnRequestLines.returnRequestId, id));
   return {
-    ...row.request, order: row.order, value: await returnValue(db, id), refundable: row.order.amountPaid - row.order.amountRefunded,
+    ...row.request, order: row.order, value: await returnValue(db, id, row.order), refundable: row.order.amountPaid - row.order.amountRefunded,
     lines: lines.map(({ line, item }) => ({ ...line, description: item.variantLabel ? `${item.productName} — ${item.variantLabel}` : item.productName, sku: item.sku, unitPrice: item.unitPrice })),
   };
 }

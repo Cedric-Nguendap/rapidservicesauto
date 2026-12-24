@@ -5,6 +5,7 @@ import { Package } from 'lucide-react';
 import { listAddresses } from '@/modules/customers';
 import { getSessionUser } from '@/modules/identity/session';
 import { getCheckoutContext, PAYMENT_METHOD_LABELS } from '@/modules/sales';
+import { withVat } from '@/platform/money/tax';
 import { ButtonLink } from '@/ui/button';
 import { Alert, Breadcrumbs, fcfa } from '@/ui/display';
 import { getCartOwner, getShopInfo } from '../context';
@@ -34,7 +35,7 @@ export default async function CheckoutPage() {
         </Alert>
       ) : (
         <CheckoutForm
-          modes={context.modes} methodLabels={PAYMENT_METHOD_LABELS} subtotal={cart.subtotal.toString()} discount={cart.discount.toString()}
+          modes={context.modes} methodLabels={PAYMENT_METHOD_LABELS} subtotal={cart.subtotal.toString()} discount={cart.discount.toString()} vatRateBps={cart.vatRateBps}
           couponCode={cart.coupon?.ok ? cart.coupon.code ?? null : null} freeShipping={!!cart.coupon?.ok && cart.coupon.freeShipping}
           zones={context.zones.map((z) => ({ ...z, fee: z.fee?.toString() ?? null, freeAbove: z.freeAbove?.toString() ?? null }))}
           contact={{ name: user?.name ?? '', phone: user?.phone ?? '', email: user && !user.email.endsWith('.invalid') ? user.email : '' }}
@@ -48,7 +49,7 @@ export default async function CheckoutPage() {
                     <span className="absolute -top-0 -right-0 rounded-bl-sm bg-blue-900 px-1.5 text-xs font-bold text-white">{l.quantity}</span>
                   </span>
                   <span className="min-w-0 flex-1"><span className="line-clamp-2 font-semibold">{l.name}</span><span className="font-mono text-xs text-steel-500">{l.sku}</span></span>
-                  <span className="font-semibold tabular-nums">{fcfa(l.lineTotal)}</span>
+                  <span className="font-semibold tabular-nums">{fcfa(withVat(l.lineTotal, cart.vatRateBps))}</span>
                 </li>
               ))}
             </ul>

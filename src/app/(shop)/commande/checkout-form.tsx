@@ -5,6 +5,7 @@ import { Bike, Store } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm, CheckboxField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { cn } from '@/ui/cn';
+import { vatOn, vatRateLabel } from '@/platform/money/tax';
 import { placeOrderAction } from './actions';
 
 type Mode = 'pickup' | 'delivery';
@@ -25,7 +26,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, couponCode, freeShipping, contact, addresses, loggedIn, pickupInfo, holdHours, summary }: {
+export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, vatRateBps, couponCode, freeShipping, contact, addresses, loggedIn, pickupInfo, holdHours, summary }: {
+  /** TVA ajoutée aux montants HT (null : TVA désactivée). Aperçu : le serveur recalcule à la validation. */
+  vatRateBps: number | null;
   modes: Record<Mode, string[]>; zones: Zone[]; methodLabels: Record<string, string>; subtotal: string; discount: string; couponCode: string | null; freeShipping: boolean;
   contact: { name: string; phone: string; email: string }; addresses: Address[]; loggedIn: boolean; pickupInfo: { address: string | null; hours: string | null };
   holdHours: number | null; summary: React.ReactNode;
@@ -37,7 +40,9 @@ export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, c
   const [zoneId, setZoneId] = useState(preferred?.deliveryZoneId ?? '');
   const zone = zones.find((z) => z.id === zoneId);
   const fee = mode === 'delivery' ? (zone?.fee ?? null) : '0';
-  const total = BigInt(subtotal) - BigInt(discount) + BigInt(fee ?? '0');
+  const base = BigInt(subtotal) - BigInt(discount) + BigInt(fee ?? '0');
+  const tax = vatOn(base, vatRateBps);
+  const total = base + tax;
 
   return (
     <ActionForm action={placeOrderAction} success="none" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -134,14 +139,15 @@ export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, c
         <h2 className="font-display text-2xl font-bold uppercase">Votre commande</h2>
         {summary}
         <dl className="flex flex-col gap-2 border-t border-steel-200 pt-3 text-sm">
-          <div className="flex justify-between"><dt>Sous-total</dt><dd className="font-semibold tabular-nums">{fmt(subtotal)}</dd></div>
+          <div className="flex justify-between"><dt>Sous-total{vatRateBps ? ' HT' : ''}</dt><dd className="font-semibold tabular-nums">{fmt(subtotal)}</dd></div>
           {BigInt(discount) > 0n && <div className="flex justify-between text-success-700"><dt>Code {couponCode}</dt><dd className="font-semibold tabular-nums">−{fmt(discount)}</dd></div>}
           <div className="flex justify-between">
             <dt>{mode === 'pickup' ? 'Retrait au garage' : 'Livraison'}</dt>
             <dd className="font-semibold tabular-nums">{mode === 'pickup' ? 'Gratuit' : fee === null ? 'Choisissez une zone' : fee === '0' ? (freeShipping ? 'Offerte (code)' : 'Offerte') : fmt(fee)}</dd>
           </div>
+          {vatRateBps ? <div className="flex justify-between"><dt>TVA {vatRateLabel(vatRateBps)}</dt><dd className="font-semibold tabular-nums">{fmt(tax.toString())}</dd></div> : null}
           <div className="mt-2 flex items-baseline justify-between border-t border-steel-200 pt-3">
-            <dt className="font-semibold">Total à payer</dt><dd className="font-display text-3xl font-bold tabular-nums">{fmt(total)}</dd>
+            <dt className="font-semibold">Total à payer{vatRateBps ? ' TTC' : ''}</dt><dd className="font-display text-3xl font-bold tabular-nums">{fmt(total)}</dd>
           </div>
         </dl>
         <CheckboxField name="terms" label={<>J’accepte les <Link href="/conditions-generales" target="_blank">conditions générales de vente</Link>.</>} />

@@ -1,9 +1,11 @@
 /**
  * Règles des documents comptables (architecture §3.13, A5, B5).
- * Les prix sont TTC : la taxe est extraite du total, jamais ajoutée.
+ * Les lignes sont hors taxes ; quand la TVA est activée, elle s'ajoute au total (platform/money/tax).
+ * Les documents antérieurs (`pricesIncludeTax`) gardent leurs lignes TTC et une taxe extraite du total.
  */
+import { taxedTotal } from '@/platform/money/tax';
 
-/** Taxe incluse dans un montant TTC, arrondie au franc (demi vers le haut). Sans taux : 0. */
+/** Taxe incluse dans un montant TTC, arrondie au franc (demi vers le haut). Sans taux : 0. Sert aux avoirs. */
 export function taxFromInclusive(total: bigint, rateBps: number | null | undefined): bigint {
   if (!rateBps || total <= 0n) return 0n;
   const rate = BigInt(rateBps);
@@ -61,11 +63,23 @@ export interface InvoiceLineInput {
   revenueCategory: RevenueCategory;
 }
 
-/** La somme des lignes doit égaler le total : une facture incohérente n'est jamais émise. */
-export function checkInvoiceTotals(lines: readonly InvoiceLineInput[], grandTotal: bigint): string | null {
+/** TVA d'un document : taux figé (null = pas de TVA) et mode des prix de ses lignes. */
+export interface DocumentTax {
+  rateBps: number | null;
+  /** Vrai pour un document antérieur dont les lignes étaient saisies TTC. */
+  pricesIncludeTax: boolean;
+}
+
+/** TVA d'un document à partir de ses lignes : `tax` est la part contenue dans `total`. */
+export function invoiceTax(lines: readonly InvoiceLineInput[], tax: DocumentTax) {
+  return taxedTotal(lines.reduce((s, l) => s + l.lineTotal, 0n), tax.rateBps, tax.pricesIncludeTax);
+}
+
+/** Lignes + TVA doivent égaler le total : une facture incohérente n'est jamais émise. */
+export function checkInvoiceTotals(lines: readonly InvoiceLineInput[], grandTotal: bigint, tax: DocumentTax): string | null {
   if (!lines.length) return 'Une facture doit comporter au moins une ligne.';
-  const total = lines.reduce((s, l) => s + l.lineTotal, 0n);
-  if (total !== grandTotal) return `Les lignes (${total}) ne correspondent pas au total (${grandTotal}).`;
+  const { total } = invoiceTax(lines, tax);
+  if (total !== grandTotal) return `Les lignes et la TVA (${total}) ne correspondent pas au total (${grandTotal}).`;
   if (grandTotal < 0n) return 'Le total d’une facture ne peut pas être négatif.';
   return null;
 }

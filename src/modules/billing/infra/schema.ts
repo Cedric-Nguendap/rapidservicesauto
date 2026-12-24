@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { customers } from '@/modules/customers/infra/schema';
 import { users } from '@/modules/identity/infra/schema';
 import { payments } from '@/modules/payments/infra/schema';
@@ -52,7 +52,10 @@ export const invoices = pgTable(
     shippingTotal: amount().notNull().default(sql`0`),
     grandTotal: amount().notNull(),
     taxRateBps: integer(),
+    /** TVA contenue dans `grandTotal`. */
     taxTotal: amount().notNull().default(sql`0`),
+    /** Vrai pour les factures antérieures saisies TTC ; sinon lignes HT et TVA ajoutée. */
+    pricesIncludeTax: boolean().notNull().default(false),
     legalMentions: text(),
     issuedAt: at().notNull().defaultNow(),
     issuedBy: uuid().references(() => users.id),
@@ -61,7 +64,7 @@ export const invoices = pgTable(
   (t) => [
     index('invoices_customer_idx').on(t.customerId, t.issuedAt),
     index('invoices_issued_idx').on(t.issuedAt),
-    check('invoices_total_check', sql`${t.grandTotal} = ${t.subtotal} - ${t.discountTotal} + ${t.shippingTotal} and ${t.grandTotal} >= 0`),
+    check('invoices_total_check', sql`${t.grandTotal} = ${t.subtotal} - ${t.discountTotal} + ${t.shippingTotal} + case when ${t.pricesIncludeTax} then 0 else ${t.taxTotal} end and ${t.grandTotal} >= 0`),
   ],
 );
 
@@ -99,3 +102,4 @@ export const creditNotes = pgTable(
   },
   (t) => [index('credit_notes_invoice_idx').on(t.invoiceId), check('credit_notes_amount_check', sql`${t.amount} > 0`)],
 );
+

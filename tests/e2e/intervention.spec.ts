@@ -56,7 +56,7 @@ test('intervention : réception, réparation, chronomètre, restitution, suivi c
   // Facture : pièce posée reprise, main-d'œuvre ajoutée, puis encaissement au comptoir.
   await admin.getByRole('button', { name: /Ajouter une ligne/ }).click();
   await admin.getByLabel('Désignation').fill('Remplacement roulement (fictif)');
-  await admin.getByLabel('Prix TTC').fill('15000');
+  await admin.getByLabel('Prix', { exact: true }).fill('15000');
   await admin.getByRole('button', { name: 'Émettre la facture' }).click();
   await expect(feedback(admin).filter({ hasText: /Facture FAC-\d{4}-\d{6} émise/ })).toBeVisible();
   await admin.getByRole('button', { name: /^Encaisser/ }).click();

@@ -14,7 +14,7 @@ import { invoices } from './infra/schema';
 
 const root = systemActor('test');
 const cashier: Actor = { type: 'user', userId: null as unknown as string, name: 'Caisse', isStaff: true, permissions: new Set(['payments.collect', 'invoices.read']) };
-const SETTINGS = ['payment.methods', 'billing.invoices_enabled', 'company.legal_name', 'billing.legal_mentions', 'billing.tax_rate_bps'] as const;
+const SETTINGS = ['payment.methods', 'billing.invoices_enabled', 'company.legal_name', 'billing.legal_mentions', 'billing.vat_enabled', 'billing.vat_rate'] as const;
 let variantId: string;
 
 async function paidOrder(quantity: number) {
@@ -72,27 +72,40 @@ describe('reçus, factures et avoirs', () => {
     await expect(invoiceOrder(cashier, order.id)).rejects.toThrow();
   });
 
-  it('facture une commande payée avec taxe incluse, une seule fois, puis limite les avoirs', async () => {
+  it('sans TVA, facture le prix saisi', async () => {
     const audit = toAuditActor(root);
     await updateSetting('billing.invoices_enabled', true, audit);
     await updateSetting('company.legal_name', 'Rapide Services Auto (test)', audit);
     await updateSetting('billing.legal_mentions', 'Mentions légales fictives de test.', audit);
-    await updateSetting('billing.tax_rate_bps', 1800, audit);
+    await updateSetting('billing.vat_rate', 18, audit); // taux renseigné, TVA désactivée : rien n'est ajouté
+
+    const order = await paidOrder(1);
+    const [placed] = await getDb().select().from(orders).where(eq(orders.id, order.id));
+    expect(placed).toMatchObject({ grandTotal: 11_800n, taxIncluded: 0n, taxRateBps: null, pricesIncludeTax: false });
+    const [invoice] = await getDb().select().from(invoices).where(eq(invoices.id, await invoiceOrder(root, order.id)));
+    expect(invoice).toMatchObject({ grandTotal: 11_800n, taxTotal: 0n, taxRateBps: null, pricesIncludeTax: false });
+  });
+
+  it('avec la TVA, l’ajoute à la commande et à la facture, une seule fois, puis limite les avoirs', async () => {
+    const audit = toAuditActor(root);
+    await updateSetting('billing.vat_enabled', true, audit);
 
     const order = await paidOrder(2);
+    const [placed] = await getDb().select().from(orders).where(eq(orders.id, order.id));
+    // 2 × 11 800 HT = 23 600 ; TVA 18 % = 4 248 ; le client paie 27 848.
+    expect(placed).toMatchObject({ subtotal: 23_600n, taxIncluded: 4_248n, grandTotal: 27_848n, amountPaid: 27_848n, taxRateBps: 1800, pricesIncludeTax: false });
     const invoiceId = await invoiceOrder(root, order.id);
     await expect(invoiceOrder(root, order.id)).rejects.toThrow(/déjà la facture/);
 
     const [invoice] = await getDb().select().from(invoices).where(eq(invoices.id, invoiceId));
     expect(invoice!.number).toMatch(/^FAC-\d{4}-\d{6}$/);
-    expect(invoice!.grandTotal).toBe(23_600n);
-    expect(invoice!.taxTotal).toBe(3_600n);
+    expect(invoice).toMatchObject({ subtotal: 23_600n, grandTotal: 27_848n, taxTotal: 4_248n, taxRateBps: 1800, pricesIncludeTax: false });
     expect(invoice!.billTo.name).toBe('Client Facture');
     expect(invoice!.seller.legalName).toBe('Rapide Services Auto (test)');
 
-    await expect(issueCreditNote(root, invoiceId, { amount: 30_000n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 23/);
+    await expect(issueCreditNote(root, invoiceId, { amount: 30_000n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 27848/);
     await issueCreditNote(root, invoiceId, { amount: 11_800n, reason: 'Retour d’un disque' });
-    await expect(issueCreditNote(root, invoiceId, { amount: 11_801n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 11/);
+    await expect(issueCreditNote(root, invoiceId, { amount: 16_049n, reason: 'Trop' })).rejects.toThrow(/entre 1 et 16048/);
     const docs = await listOrderDocuments(order.id);
     expect(docs.invoice!.credited).toBe(11_800n);
     expect(docs.creditNotes[0]!.number).toMatch(/^AV-\d{4}-\d{6}$/);

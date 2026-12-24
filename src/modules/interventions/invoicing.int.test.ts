@@ -93,7 +93,8 @@ describe('facture d’atelier', () => {
 
     const draft = (await getInvoiceDraft(root, id))!;
     expect(draft.lines.map((l) => [l.lineType, l.lineTotal])).toEqual([['labor', 15_000n], ['discount', -1_000n], ['part', 11_000n]]);
-    expect(draft.totals).toEqual({ subtotal: 26_000n, discountTotal: 1_000n, grandTotal: 25_000n });
+    expect(draft.totals).toEqual({ subtotal: 26_000n, discountTotal: 1_000n, grandTotal: 25_000n, net: 25_000n, tax: 0n, total: 25_000n }); // TVA désactivée
+    expect(draft.tax).toEqual({ rateBps: null, pricesIncludeTax: false });
 
     await expect(invoiceIntervention(root, id, [{ lineType: 'fee', description: '', quantity: '1', unitPrice: 500n }])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     const invoice = await invoiceIntervention(root, id, [{ lineType: 'fee', description: 'Recyclage huile', quantity: '1', unitPrice: 2_000n }]);

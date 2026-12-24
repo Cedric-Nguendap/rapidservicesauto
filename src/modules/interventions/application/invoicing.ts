@@ -1,14 +1,16 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
-import { interventionInvoice, invoiceBalance, invoiceReceipts, issueInvoice } from '@/modules/billing';
+import { interventionInvoice, invoiceBalance, invoiceReceipts, issueInvoice, type DocumentTax } from '@/modules/billing';
 import { invoices } from '@/modules/billing/infra/schema';
 import { getBillingIdentity, listCustomerVehicles } from '@/modules/customers';
 import { customerVehicles } from '@/modules/customers/infra/schema';
-import { quoteLines } from '@/modules/quotes/infra/schema';
+import { quoteLines, quoteRevisions } from '@/modules/quotes/infra/schema';
 import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { can, requirePermission, type Actor } from '@/platform/rbac';
+import { taxedTotal } from '@/platform/money/tax';
 import { checkToken } from '@/platform/security/derive';
+import { getVatRateBps } from '@/platform/settings';
 import { PHASES, type Phase } from '../domain/interventions';
 import { checkExtraLine, invoiceTotals, toInvoiceLines, type BillableLine } from '../domain/invoicing';
 import { interventionParts, interventions, interventionTasks } from '../infra/schema';
@@ -39,6 +41,19 @@ async function billableLines(executor: Executor, i: Pick<Intervention, 'id' | 'a
   ];
 }
 
+/**
+ * TVA de la facture d'atelier : taux en vigueur à la facturation, ajouté aux lignes hors taxes.
+ * Un devis accepté avant la TVA ajoutée (prix TTC) garde son mode et son taux, comme ses lignes reprises.
+ */
+async function interventionTax(executor: Executor, i: Pick<Intervention, 'acceptedRevisionId'>): Promise<DocumentTax> {
+  if (i.acceptedRevisionId) {
+    const [rev] = await executor.select({ rateBps: quoteRevisions.taxRateBps, inclusive: quoteRevisions.pricesIncludeTax })
+      .from(quoteRevisions).where(eq(quoteRevisions.id, i.acceptedRevisionId));
+    if (rev?.inclusive) return { rateBps: rev.rateBps, pricesIncludeTax: true };
+  }
+  return { rateBps: await getVatRateBps(executor), pricesIncludeTax: false };
+}
+
 /** Aperçu de la facture avant émission (back-office). */
 export async function getInvoiceDraft(actor: Actor, id: string) {
   requirePermission(actor, 'invoices.manage');
@@ -46,7 +61,9 @@ export async function getInvoiceDraft(actor: Actor, id: string) {
   const [i] = await db.select().from(interventions).where(eq(interventions.id, id));
   if (!i) return null;
   const lines = toInvoiceLines(await billableLines(db, i));
-  return { lines, totals: invoiceTotals(lines), invoiceable: INVOICEABLE_PHASES.includes(i.phase) };
+  const tax = await interventionTax(db, i);
+  const totals = invoiceTotals(lines);
+  return { lines, totals: { ...totals, ...taxedTotal(totals.grandTotal, tax.rateBps, tax.pricesIncludeTax) }, tax, invoiceable: INVOICEABLE_PHASES.includes(i.phase) };
 }
 
 export type ExtraLine = Pick<BillableLine, 'lineType' | 'description' | 'quantity' | 'unitPrice'>;
@@ -77,6 +94,7 @@ export async function invoiceIntervention(actor: Actor, id: string, extras: Extr
     if (!lines.length) throw new AppError('VALIDATION_FAILED', 'Rien à facturer : ajoutez la main-d’œuvre ou les frais.');
     const totals = invoiceTotals(lines);
     if (totals.grandTotal < 0n) throw new AppError('VALIDATION_FAILED', 'La remise dépasse le montant des travaux.');
+    const tax = await interventionTax(tx, i);
 
     const identity = await getBillingIdentity(tx, i.customerId);
     const email = i.contactEmail ?? identity?.email ?? null;
@@ -87,7 +105,7 @@ export async function invoiceIntervention(actor: Actor, id: string, extras: Extr
         name: identity?.name ?? i.contactName, companyName: identity?.companyName ?? null, taxId: identity?.taxId ?? null,
         tradeRegister: identity?.tradeRegister ?? null, phone, email, address: null,
       },
-      lines, subtotal: totals.subtotal, discountTotal: totals.discountTotal, shippingTotal: 0n, grandTotal: totals.grandTotal,
+      lines, subtotal: totals.subtotal, discountTotal: totals.discountTotal, shippingTotal: 0n, grandTotal: taxedTotal(totals.grandTotal, tax.rateBps, tax.pricesIncludeTax).total, tax,
       notifyTo: { email, phone, url: interventionUrl(i) },
     });
   });

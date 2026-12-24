@@ -5,6 +5,7 @@ import { Minus, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   OFFLINE_METHODS, provisionalReference, saleTotal, searchLocal, type OfflineCustomer, type OfflineOperation, type OfflineProduct, type OfflineSnapshot,
 } from '@/modules/offline/domain/operations';
+import { vatRateLabel } from '@/platform/money/tax';
 import { normalizePhone } from '@/platform/validation';
 import { Button } from '@/ui/button';
 import { Alert, Card, fcfa, formatDateTime } from '@/ui/display';
@@ -62,7 +63,7 @@ function SaleForm({ snapshot, stock, submit, onSold }: { snapshot: OfflineSnapsh
     setSaving(true);
     try {
       const operation = await submit('sale', {
-        customerId: customer?.id ?? null, contactName: text('contactName'), contactPhone: phone, lines: payloadLines,
+        customerId: customer?.id ?? null, contactName: text('contactName'), contactPhone: phone, lines: payloadLines, vatRateBps: snapshot.vatRateBps ?? null,
         method: form.get('method') as (typeof OFFLINE_METHODS)[number], note: text('note'),
       });
       onSold(operation as Sale);
@@ -132,7 +133,7 @@ function SaleForm({ snapshot, stock, submit, onSold }: { snapshot: OfflineSnapsh
       <Card title="Encaissement">
         <SelectField label="Moyen de paiement" name="method" options={OFFLINE_METHODS.map((m) => ({ value: m, label: METHOD_LABELS[m] }))} />
         <TextField label="Note (facultatif)" name="note" maxLength={300} />
-        <p className="flex items-baseline justify-between border-t border-steel-200 pt-3"><span className="font-semibold">Total TTC</span><span className="font-display text-2xl font-bold tabular-nums">{fcfa(saleTotal(payloadLines))}</span></p>
+        <p className="flex items-baseline justify-between border-t border-steel-200 pt-3"><span className="font-semibold">{snapshot.vatRateBps ? `Total TTC (TVA ${vatRateLabel(snapshot.vatRateBps)})` : 'Total'}</span><span className="font-display text-2xl font-bold tabular-nums">{fcfa(saleTotal(payloadLines, snapshot.vatRateBps ?? null))}</span></p>
         <p className="text-sm text-steel-700">Le client paie et repart avec les articles. Le reçu officiel est créé au retour de la connexion.</p>
         {errors.form && <Alert tone="danger">{errors.form}</Alert>}
         <Button type="submit" size="lg" disabled={!lines.length || saving}>{saving ? 'Enregistrement…' : 'Enregistrer la vente'}</Button>
@@ -142,7 +143,7 @@ function SaleForm({ snapshot, stock, submit, onSold }: { snapshot: OfflineSnapsh
 }
 
 function ProvisionalReceipt({ sale, customers, onNext }: { sale: Sale; customers: OfflineCustomer[]; onNext: () => void }) {
-  const { lines, method, contactName, customerId } = sale.payload;
+  const { lines, method, contactName, customerId, vatRateBps } = sale.payload;
   const name = contactName ?? customers.find((c) => c.id === customerId)?.name;
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
@@ -154,7 +155,8 @@ function ProvisionalReceipt({ sale, customers, onNext }: { sale: Sale; customers
             <li key={l.variantId} className="flex justify-between gap-3 py-2 text-sm"><span>{l.quantity} × {l.name}</span><span className="flex-none tabular-nums">{fcfa(BigInt(l.unitPrice) * BigInt(l.quantity))}</span></li>
           ))}
         </ul>
-        <p className="flex justify-between font-bold"><span>Payé ({METHOD_LABELS[method].toLowerCase()})</span><span className="tabular-nums">{fcfa(saleTotal(lines))}</span></p>
+        {vatRateBps ? <p className="flex justify-between text-sm"><span>Dont TVA {vatRateLabel(vatRateBps)}</span><span className="tabular-nums">{fcfa(saleTotal(lines, vatRateBps) - saleTotal(lines))}</span></p> : null}
+        <p className="flex justify-between font-bold"><span>Payé ({METHOD_LABELS[method].toLowerCase()})</span><span className="tabular-nums">{fcfa(saleTotal(lines, vatRateBps))}</span></p>
         <p className="text-xs text-steel-700">Ce bon n’est ni un reçu ni une facture. Le reçu officiel est établi dès le retour de la connexion.</p>
       </Card>
       <div className="flex flex-wrap gap-3 print:hidden">

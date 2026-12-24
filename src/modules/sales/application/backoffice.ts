@@ -51,7 +51,8 @@ export interface BackofficeOrderInput {
    * Vente déjà conclue hors ligne : prix unitaires annoncés au client. S'ils diffèrent des prix actuels, la vente est
    * refusée, sauf avec `accept` (décision d'un responsable des paiements).
    */
-  agreed?: { prices: Map<string, bigint>; accept: boolean };
+  /** Vente conclue hors ligne : prix et TVA annoncés au client, repris tels quels. */
+  agreed?: { prices: Map<string, bigint>; accept: boolean; vatRateBps?: number | null };
 }
 
 /**
@@ -97,7 +98,7 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
     const customerId = input.customerId ?? await createWebCustomer(tx, { name: contactName, phone: contactPhone, email: input.contactEmail });
     const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0n);
     const { id, number } = await insertOrder(tx, {
-      lines, subtotal, discount: 0n, coupon: null, shipping: 0n, shippingAddress: null, customerId,
+      lines, subtotal, discount: 0n, coupon: null, shipping: 0n, shippingAddress: null, customerId, taxRateBps: input.agreed?.vatRateBps,
       input: { contactName, contactPhone, contactEmail: input.contactEmail ?? identity?.email ?? null, fulfillmentMethod: 'pickup', zoneId: null, paymentMethod: input.paymentMethod, customerNote: input.note },
       source: 'backoffice', by: { userId: actor.userId }, alertTeam: false, notifyCustomer: !input.handOver,
     });

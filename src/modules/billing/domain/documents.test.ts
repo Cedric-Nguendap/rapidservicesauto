@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkInvoiceTotals, creditableAmount, taxFromInclusive } from './documents';
+import { checkInvoiceTotals, creditableAmount, invoiceTax, taxFromInclusive } from './documents';
 
 describe('documents comptables', () => {
   it('extrait la taxe incluse et l’arrondit au franc', () => {
@@ -12,9 +12,18 @@ describe('documents comptables', () => {
 
   it('vérifie la cohérence des lignes et du total', () => {
     const line = { lineType: 'part' as const, description: 'Pièce', sku: 'X', quantity: '1', unitPrice: 5_000n, lineTotal: 5_000n, revenueCategory: 'parts' as const };
-    expect(checkInvoiceTotals([line, { ...line, lineType: 'discount', lineTotal: -1_000n }], 4_000n)).toBeNull();
-    expect(checkInvoiceTotals([line], 4_000n)).toMatch(/ne correspondent pas/);
-    expect(checkInvoiceTotals([], 0n)).toMatch(/au moins une ligne/);
+    const noVat = { rateBps: null, pricesIncludeTax: false };
+    expect(checkInvoiceTotals([line, { ...line, lineType: 'discount', lineTotal: -1_000n }], 4_000n, noVat)).toBeNull();
+    expect(checkInvoiceTotals([line], 4_000n, noVat)).toMatch(/ne correspondent pas/);
+    expect(checkInvoiceTotals([], 0n, noVat)).toMatch(/au moins une ligne/);
+  });
+
+  it('ajoute la TVA aux lignes hors taxes, la garde incluse pour un document antérieur', () => {
+    const line = { lineType: 'part' as const, description: 'Pièce', sku: 'X', quantity: '1', unitPrice: 5_000n, lineTotal: 5_000n, revenueCategory: 'parts' as const };
+    expect(checkInvoiceTotals([line], 5_900n, { rateBps: 1800, pricesIncludeTax: false })).toBeNull();
+    expect(checkInvoiceTotals([line], 5_000n, { rateBps: 1800, pricesIncludeTax: false })).toMatch(/ne correspondent pas/);
+    expect(checkInvoiceTotals([line], 5_000n, { rateBps: 1800, pricesIncludeTax: true })).toBeNull();
+    expect(invoiceTax([line], { rateBps: 1800, pricesIncludeTax: false })).toEqual({ net: 5_000n, tax: 900n, total: 5_900n });
   });
 
   it('borne le montant restant pour un avoir', () => {

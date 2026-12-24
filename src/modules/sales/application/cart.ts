@@ -3,7 +3,9 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { evaluateCoupon, priceLines, type CouponResult, type PricedLine } from '@/modules/pricing';
 import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
+import { vatOn, withVat } from '@/platform/money/tax';
 import { randomToken, sha256 } from '@/platform/security/tokens';
+import { getVatRateBps } from '@/platform/settings';
 import { cartItems, carts } from '../infra/schema';
 
 export const MAX_LINE_QUANTITY = 99;
@@ -21,7 +23,12 @@ export interface CartView {
   subtotal: bigint;
   coupon: CouponResult | null;
   discount: bigint;
+  /** Articles - remise, hors taxes (base des frais de livraison et des seuils). */
   total: bigint;
+  /** Taux de TVA en vigueur (null : TVA désactivée), TVA sur `total` et montant TTC, livraison non comprise. */
+  vatRateBps: number | null;
+  tax: bigint;
+  totalWithTax: bigint;
   hasIssues: boolean;
   /** Ce qui a changé depuis le dernier affichage (prix, stock), pour prévenir le client. */
   notices: string[];
@@ -103,6 +110,7 @@ export async function getCart(owner: CartOwner, couponOverride?: string): Promis
     ? await evaluateCoupon(code, { customerId: owner.customerId, subtotal, eligibleSubtotal: lines.filter((l) => !l.promoted).reduce((s, l) => s + l.lineTotal, 0n) })
     : null;
   const discount = coupon?.ok ? coupon.discount : 0n;
+  const vatRateBps = await getVatRateBps();
   const notices: string[] = [];
   if (coupon && !coupon.ok && !couponOverride) notices.push(`Code ${code} retiré : ${coupon.message}`);
   for (const l of lines) {
@@ -111,7 +119,7 @@ export async function getCart(owner: CartOwner, couponOverride?: string): Promis
   }
   return {
     id: cart?.id ?? null, lines, itemCount: lines.reduce((n, l) => n + l.quantity, 0), subtotal, coupon, discount,
-    total: subtotal - discount, hasIssues: lines.some((l) => l.issue), notices,
+    total: subtotal - discount, vatRateBps, tax: vatOn(subtotal - discount, vatRateBps), totalWithTax: withVat(subtotal - discount, vatRateBps), hasIssues: lines.some((l) => l.issue), notices,
   };
 }
 

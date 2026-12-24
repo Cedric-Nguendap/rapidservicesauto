@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { productVariants } from '@/modules/catalog/infra/schema';
 import type { SellerSnapshot } from '@/modules/billing/domain/documents';
 import { customers, customerVehicles } from '@/modules/customers/infra/schema';
@@ -47,7 +47,10 @@ export const quoteRevisions = pgTable('quote_revisions', {
   discountTotal: amount().notNull().default(sql`0`),
   grandTotal: amount().notNull().default(sql`0`),
   taxRateBps: integer(),
+  /** TVA contenue dans `grandTotal`. */
   taxTotal: amount().notNull().default(sql`0`),
+  /** Vrai pour les versions antérieures saisies TTC ; sinon lignes HT et TVA ajoutée. */
+  pricesIncludeTax: boolean().notNull().default(false),
   notesToCustomer: text(),
   /** Coordonnées du garage figées à l'envoi. */
   seller: jsonb().$type<SellerSnapshot>(),
@@ -57,7 +60,7 @@ export const quoteRevisions = pgTable('quote_revisions', {
   createdAt: createdAt(),
 }, (t) => [
   unique('quote_revisions_number_uq').on(t.quoteId, t.revisionNumber),
-  check('quote_revisions_total_chk', sql`${t.grandTotal} = ${t.subtotalLabor} + ${t.subtotalParts} + ${t.subtotalFees} - ${t.discountTotal}`),
+  check('quote_revisions_total_chk', sql`${t.grandTotal} = ${t.subtotalLabor} + ${t.subtotalParts} + ${t.subtotalFees} - ${t.discountTotal} + case when ${t.pricesIncludeTax} then 0 else ${t.taxTotal} end`),
 ]);
 
 export const quoteLines = pgTable('quote_lines', {

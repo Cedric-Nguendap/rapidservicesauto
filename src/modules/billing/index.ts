@@ -9,4 +9,4 @@ export {
   renderDeliveryNote, renderDocument, renderGoodsReceipt, renderPurchaseOrder, renderQuote,
   type DeliveryNotePdfData, type GoodsReceiptPdfData, type PurchaseOrderPdfData, type QuotePdfData,
 } from './application/render';
-export { taxFromInclusive, creditableAmount, type BillToSnapshot, type InvoiceLineInput, type SellerSnapshot } from './domain/documents';
+export { taxFromInclusive, creditableAmount, type BillToSnapshot, type DocumentTax, type InvoiceLineInput, type SellerSnapshot } from './domain/documents';

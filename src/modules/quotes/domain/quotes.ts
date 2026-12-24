@@ -25,7 +25,7 @@ export interface QuoteLineInput {
   description: string;
   /** Quantité décimale, deux chiffres après la virgule au plus (« 1.5 » heure). */
   quantity: string;
-  /** Prix unitaire TTC, positif (une remise est soustraite). */
+  /** Prix unitaire hors taxes, positif (une remise est soustraite). La TVA s’ajoute au total. */
   unitPrice: bigint;
   serviceId: string | null;
   variantId: string | null;

@@ -91,8 +91,8 @@ export function ProductEditor({ initial, categories, brands, vehicles, canEdit }
               {multi && <Field label="Déclinaison *" className="lg:col-span-2"><input className={input} placeholder="ex. 5 L, Gauche" value={v.label ?? ''} onChange={(e) => setVariant(i, { label: e.target.value })} /></Field>}
               <Field label="SKU *"><input className={cn(input, 'font-mono uppercase')} value={v.sku} onChange={(e) => setVariant(i, { sku: e.target.value })} /></Field>
               <Field label="Code-barres"><input className={cn(input, 'font-mono')} value={v.barcode ?? ''} onChange={(e) => setVariant(i, { barcode: e.target.value })} /></Field>
-              <Field label="Prix (FCFA) *"><input className={input} inputMode="numeric" value={v.price} onChange={(e) => setVariant(i, { price: e.target.value.replace(/\D/g, '') })} /></Field>
-              <Field label="Prix promo"><input className={input} inputMode="numeric" value={v.salePrice ?? ''} onChange={(e) => setVariant(i, { salePrice: e.target.value.replace(/\D/g, '') })} /></Field>
+              <Field label="Prix HT (FCFA) *"><input className={input} inputMode="numeric" value={v.price} onChange={(e) => setVariant(i, { price: e.target.value.replace(/\D/g, '') })} /></Field>
+              <Field label="Prix promo HT"><input className={input} inputMode="numeric" value={v.salePrice ?? ''} onChange={(e) => setVariant(i, { salePrice: e.target.value.replace(/\D/g, '') })} /></Field>
               <Field label="Promo du"><input type="date" className={input} value={v.saleStartsAt ?? ''} onChange={(e) => setVariant(i, { saleStartsAt: e.target.value })} /></Field>
               <Field label="au"><input type="date" className={input} value={v.saleEndsAt ?? ''} onChange={(e) => setVariant(i, { saleEndsAt: e.target.value })} /></Field>
               <Field label="Disponibilité">

@@ -66,7 +66,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <Card title="Ventes payées par nature">
               <DataTable rows={[{ k: 'Pièces et accessoires (remises déduites)', v: summary.nature.parts }, { k: 'Frais de livraison', v: summary.nature.shipping }]} rowKey={(r) => r.k} columns={[
                 { header: 'Nature', primary: true, cell: (r) => r.k },
-                { header: 'Montant TTC', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.v)}</span> },
+                { header: 'Montant', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.v)}</span> },
               ]} />
               <p className="text-xs text-steel-500">Les prestations du garage apparaîtront ici avec le module atelier.</p>
             </Card>

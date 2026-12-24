@@ -78,7 +78,7 @@ export default async function InterventionTrackingPage({ params, searchParams }:
             <a href={`/api/documents/facture/${i.invoice.id}${docToken}`} target="_blank" rel="noopener" className="font-mono font-semibold">Facture {i.invoice.number} (PDF)</a>
             <Pill tone={i.invoice.due > 0n ? 'warning' : 'success'}>{i.invoice.due > 0n ? `Reste à payer ${fcfa(i.invoice.due)}` : 'Réglée'}</Pill>
           </div>
-          <Details items={[['Total TTC', fcfa(i.invoice.grandTotal)], ['Déjà réglé', fcfa(i.invoice.paid)]]} />
+          <Details items={[['Total', fcfa(i.invoice.grandTotal)], ['Déjà réglé', fcfa(i.invoice.paid)]]} />
           {i.invoice.receipts.length > 0 && (
             <ul className="flex flex-col gap-1 text-sm">
               {i.invoice.receipts.map((r) => (
