@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { listCustomers } from '@/modules/customers';
 import { getActor } from '@/modules/identity/session';
 import {
-  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, startPreparing,
+  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, setOrderPurchaseOrder, startPreparing,
 } from '@/modules/sales';
 import { issueCreditNote } from '@/modules/billing';
 import { can, requirePermission } from '@/platform/rbac';
@@ -98,6 +98,15 @@ export async function invoiceOrderAction(_: ActionState, form: FormData) {
   });
 }
 
+/** Numéro du bon de commande du client (professionnels), modifiable jusqu'à la facture. */
+export async function orderPurchaseOrderAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(orderId.extend({ purchaseOrderNumber: f.optText(60) }), form);
+    await setOrderPurchaseOrder(actor, input.orderId, input.purchaseOrderNumber);
+    return input.purchaseOrderNumber ? 'Bon de commande enregistré.' : 'Bon de commande retiré.';
+  });
+}
+
 export async function creditNoteAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     const input = parseForm(z.object({ invoiceId: f.id(), amount: f.amount(), reason: f.text(300) }), form);
@@ -141,6 +150,7 @@ const newOrderSchema = z.object({
   collect: z.enum([...MANUAL, '']).optional().transform((v) => (v ? v : null)),
   handOver: f.bool(),
   note: f.optText(500),
+  purchaseOrderNumber: f.optText(60),
 });
 
 export async function createBackofficeOrderAction(_: ActionState, form: FormData): Promise<ActionState> {

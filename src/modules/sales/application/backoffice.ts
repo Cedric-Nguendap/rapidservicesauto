@@ -47,6 +47,8 @@ export interface BackofficeOrderInput {
   /** Vente au comptoir : la marchandise est remise immédiatement (stock sorti, commande terminée). */
   handOver: boolean;
   note: string | null;
+  /** Numéro du bon de commande remis par un client professionnel. */
+  purchaseOrderNumber?: string | null;
   /**
    * Vente déjà conclue hors ligne : prix unitaires annoncés au client. S'ils diffèrent des prix actuels, la vente est
    * refusée, sauf avec `accept` (décision d'un responsable des paiements).
@@ -100,6 +102,7 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
     const { id, number } = await insertOrder(tx, {
       lines, subtotal, discount: 0n, coupon: null, shipping: 0n, shippingAddress: null, customerId, taxRateBps: input.agreed?.vatRateBps,
       input: { contactName, contactPhone, contactEmail: input.contactEmail ?? identity?.email ?? null, fulfillmentMethod: 'pickup', zoneId: null, paymentMethod: input.paymentMethod, customerNote: input.note },
+      purchaseOrderNumber: input.purchaseOrderNumber ?? null,
       source: 'backoffice', by: { userId: actor.userId }, alertTeam: false, notifyCustomer: !input.handOver,
     });
 

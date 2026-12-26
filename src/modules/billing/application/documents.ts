@@ -69,6 +69,8 @@ export interface InvoiceInput {
   orderId?: string | null;
   interventionId?: string | null;
   reference: string | null;
+  /** Numéro du bon de commande du client (professionnels). */
+  purchaseOrderNumber?: string | null;
   billTo: BillToSnapshot;
   lines: InvoiceLineInput[];
   subtotal: bigint;
@@ -107,7 +109,7 @@ export async function issueInvoice(tx: Transaction, actor: Actor, input: Invoice
   const number = await nextNumber(tx, 'FAC');
   const [invoice] = await tx.insert(invoices).values({
     number, type: input.type, customerId: input.customerId, orderId: input.orderId ?? null, interventionId: input.interventionId ?? null,
-    seller: await sellerSnapshot(tx), billTo: input.billTo, reference: input.reference,
+    seller: await sellerSnapshot(tx), billTo: input.billTo, reference: input.reference, purchaseOrderNumber: input.purchaseOrderNumber ?? null,
     subtotal: input.subtotal, discountTotal: input.discountTotal, shippingTotal: input.shippingTotal, grandTotal: input.grandTotal,
     taxRateBps: input.tax.rateBps, taxTotal: tax, pricesIncludeTax: input.tax.pricesIncludeTax, legalMentions: mentions, issuedBy: actor.type === 'user' ? actor.userId : null,
   }).returning({ id: invoices.id });
@@ -212,7 +214,10 @@ export async function listInvoices(actor: Actor, { q, from, to, status, page = 1
   requirePermission(actor, 'invoices.read');
   const term = q?.trim();
   const where = and(
-    term ? or(ilike(invoices.number, `%${term}%`), ilike(invoices.reference, `%${term}%`), sql`${invoices.billTo}->>'name' ilike ${`%${term}%`}`) : undefined,
+    term ? or(
+      ilike(invoices.number, `%${term}%`), ilike(invoices.reference, `%${term}%`), ilike(invoices.purchaseOrderNumber, `%${term}%`),
+      sql`${invoices.billTo}->>'name' ilike ${`%${term}%`}`, sql`${invoices.billTo}->>'companyName' ilike ${`%${term}%`}`,
+    ) : undefined,
     from ? gte(invoices.issuedAt, from) : undefined,
     to ? lt(invoices.issuedAt, to) : undefined,
     invoiceStatusWhere(status),
@@ -222,7 +227,8 @@ export async function listInvoices(actor: Actor, { q, from, to, status, page = 1
   const [rows, [total]] = await Promise.all([
     db.select({
       id: invoices.id, number: invoices.number, type: invoices.type, reference: invoices.reference, orderId: invoices.orderId,
-      customerName: sql<string>`${invoices.billTo}->>'name'`, grandTotal: invoices.grandTotal, taxTotal: invoices.taxTotal, issuedAt: invoices.issuedAt,
+      purchaseOrderNumber: invoices.purchaseOrderNumber,
+      customerName: sql<string>`coalesce(${invoices.billTo}->>'companyName', ${invoices.billTo}->>'name')`, grandTotal: invoices.grandTotal, taxTotal: invoices.taxTotal, issuedAt: invoices.issuedAt,
       credited: sql<string>`(select coalesce(sum(c.amount), 0) from credit_notes c where c.invoice_id = "invoices"."id")`.mapWith((v) => BigInt(v)),
       interventionId: invoices.interventionId, due: invoiceDueSql, dueDate: invoiceFollowups.dueDate,
     }).from(invoices).leftJoin(invoiceFollowups, eq(invoiceFollowups.invoiceId, invoices.id))

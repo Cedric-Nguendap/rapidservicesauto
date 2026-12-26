@@ -20,7 +20,7 @@ import { updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
 import {
   addPart, canAccessInterventionDocuments, changePhase, consumePart, getIntervention, getInterventionForCustomer, getInvoiceDraft, invoiceIntervention,
-  openIntervention, vehicleHistory, type OpenInterventionInput,
+  openIntervention, setInterventionPurchaseOrder, vehicleHistory, type OpenInterventionInput,
 } from './index';
 
 const root = systemActor('test');
@@ -151,6 +151,21 @@ describe('facture d’atelier', () => {
     expect(issued).toHaveLength(1);
     expect(issued[0]!.snapshot.invoiceNumber).toBe(invoice.number);
     await expect(startInvoicePayment(invoice.id, { phone: '24174345678', operator: 'AIRTEL_GAB', url: '' })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+});
+
+describe('bon de commande du client', () => {
+  it('le reprend sur la facture, le rend cherchable, puis le fige', async () => {
+    const id = await finished({ contactName: 'Flotte BC Test', contactPhone: '+241 62 55 44 33', purchaseOrderNumber: 'BC-2026-118' });
+    expect((await getIntervention(root, id))!.purchaseOrderNumber).toBe('BC-2026-118');
+    await setInterventionPurchaseOrder(root, id, 'BC-2026-119');
+    const invoice = await invoiceIntervention(root, id, []);
+    const list = await listInvoices(root, { q: 'BC-2026-119' });
+    expect(list.rows.map((r) => r.id)).toEqual([invoice.id]);
+    expect(list.rows[0]!.purchaseOrderNumber).toBe('BC-2026-119');
+    await expect(setInterventionPurchaseOrder(root, id, 'BC-AUTRE')).rejects.toMatchObject({ code: 'CONFLICT' });
+    const pdf = await renderDocument('invoice', invoice.id);
+    expect(pdf!.pdf.subarray(0, 4).toString()).toBe('%PDF');
   });
 });
 

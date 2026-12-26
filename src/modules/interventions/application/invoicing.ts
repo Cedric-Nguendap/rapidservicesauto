@@ -100,7 +100,7 @@ export async function invoiceIntervention(actor: Actor, id: string, extras: Extr
     const email = i.contactEmail ?? identity?.email ?? null;
     const phone = i.contactPhone ?? identity?.phone ?? null;
     return issueInvoice(tx, actor, {
-      type: 'service', customerId: i.customerId, interventionId: i.id, reference: i.number,
+      type: 'service', customerId: i.customerId, interventionId: i.id, reference: i.number, purchaseOrderNumber: i.purchaseOrderNumber,
       billTo: {
         name: identity?.name ?? i.contactName, companyName: identity?.companyName ?? null, taxId: identity?.taxId ?? null,
         tradeRegister: identity?.tradeRegister ?? null, phone, email, address: null,

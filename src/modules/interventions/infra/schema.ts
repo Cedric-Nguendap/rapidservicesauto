@@ -25,6 +25,8 @@ export const interventions = pgTable('interventions', {
   customerId: uuid().notNull().references(() => customers.id),
   customerVehicleId: uuid().references(() => customerVehicles.id),
   vehicleText: text(),
+  /** Numéro du bon de commande remis par le client (professionnels), repris sur la facture. */
+  purchaseOrderNumber: text(),
   contactName: text().notNull(),
   contactPhone: text(),
   contactEmail: text(),

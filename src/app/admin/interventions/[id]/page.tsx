@@ -18,7 +18,7 @@ import { Alert, Breadcrumbs, Card, Details, fcfa, formatDate, formatDateTime, fo
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { FileDrop } from '@/ui/file-drop';
 import {
-  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, invoiceFollowupAction, partAction, releaseAction, remindInvoiceAction,
+  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, interventionPurchaseOrderAction, invoiceFollowupAction, partAction, releaseAction, remindInvoiceAction,
   saveDetailsAction, taskStatusAction, timerAction, unassignAction,
 } from '../actions';
 import { PlanMaintenanceForm } from '../maintenance-form';
@@ -330,12 +330,20 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
             <Details items={[
               ['Contact', <span key="c">{i.contactName}{i.contactPhone && <> · <a href={`tel:${i.contactPhone}`}>{i.contactPhone}</a></>}</span>],
               ['Fin estimée', formatDateTime(i.estimatedCompletionAt)],
+              ['Bon de commande', i.purchaseOrderNumber],
               ['Devis', i.quote ? (can(actor, 'quotes.read') ? <Link key="q" href={`/admin/devis/${i.quote.id}` as Route}>{i.quote.number} · {QUOTE_STATUSES[i.quote.status].toLowerCase()}</Link> : `${i.quote.number} · ${QUOTE_STATUSES[i.quote.status].toLowerCase()}`) : '—'],
               ...(i.releaseOverride ? [['Restitué sans facture', i.releaseOverride] as [string, string]] : []),
             ]} />
             {manager && can(actor, 'customers.read') && <Link href={`/admin/clients/${i.customerId}` as Route} className="text-sm">Voir la fiche client</Link>}
             {manager && open && !i.quote && can(actor, 'quotes.manage') && (
               <ButtonLink href={`/admin/devis/nouveau?intervention=${i.id}`} size="sm" variant="outline" className="self-start">Établir un devis</ButtonLink>
+            )}
+            {manager && !i.invoice && i.phase !== 'cancelled' && (
+              <ActionForm action={interventionPurchaseOrderAction} success="toast" className="flex flex-row flex-wrap items-end gap-2">
+                <input type="hidden" name="id" value={i.id} />
+                <TextField label="N° de bon de commande du client" name="purchaseOrderNumber" defaultValue={i.purchaseOrderNumber ?? ''} maxLength={60} className="min-w-44 flex-1" />
+                <SubmitButton size="sm" variant="secondary">Enregistrer</SubmitButton>
+              </ActionForm>
             )}
             {manager && <TextField label="Lien de suivi du client" name="url" readOnly defaultValue={i.url} />}
           </Card>

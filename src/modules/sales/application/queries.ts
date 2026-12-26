@@ -32,7 +32,7 @@ export async function listOrders(actor: Actor, filter: { tab: OrderTab; q?: stri
   const q = filter.q?.trim();
   if (q) {
     const phone = digits(q);
-    conditions.push(or(ilike(orders.number, `%${q}%`), ilike(orders.contactName, `%${q}%`), phone.length >= 6 ? sql`regexp_replace(${orders.contactPhone}, '\\D', '', 'g') like ${`%${phone}%`}` : undefined));
+    conditions.push(or(ilike(orders.number, `%${q}%`), ilike(orders.contactName, `%${q}%`), ilike(orders.purchaseOrderNumber, `%${q}%`), phone.length >= 6 ? sql`regexp_replace(${orders.contactPhone}, '\\D', '', 'g') like ${`%${phone}%`}` : undefined));
   }
   const where = and(...conditions);
   const page = Math.max(1, filter.page ?? 1);

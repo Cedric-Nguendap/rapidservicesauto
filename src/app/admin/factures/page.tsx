@@ -58,7 +58,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         { header: 'Numéro', primary: true, cell: (r) => <a href={`/api/documents/facture/${r.id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 font-mono font-semibold"><FileText size={16} strokeWidth={1.75} aria-hidden="true" />{r.number}</a> },
         { header: 'Date', cell: (r) => formatDateTime(r.issuedAt) },
         { header: 'Client', cell: (r) => r.customerName },
-        { header: 'Référence', cell: (r) => (r.orderId && seeOrders ? <Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono">{r.reference}</Link> : r.interventionId && seeInterventions ? <Link href={`/admin/interventions/${r.interventionId}` as Route} className="font-mono">{r.reference}</Link> : r.reference ?? '—') },
+        { header: 'Référence', cell: (r) => (
+          <span className="flex flex-col">
+            {r.orderId && seeOrders ? <Link href={`/admin/commandes/${r.orderId}` as Route} className="font-mono">{r.reference}</Link> : r.interventionId && seeInterventions ? <Link href={`/admin/interventions/${r.interventionId}` as Route} className="font-mono">{r.reference}</Link> : r.reference ?? '—'}
+            {r.purchaseOrderNumber && <span className="text-xs text-steel-500">BC {r.purchaseOrderNumber}</span>}
+          </span>
+        ) },
         { header: 'Total', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
         { header: 'Dont TVA', align: 'right', cell: (r) => (r.taxTotal > 0n ? fcfa(r.taxTotal) : '—') },
         { header: 'Reste à payer', align: 'right', cell: (r) => (r.due > 0n ? <span className="font-semibold tabular-nums text-danger-700">{fcfa(r.due)}</span> : <Pill tone="success">Réglée</Pill>) },

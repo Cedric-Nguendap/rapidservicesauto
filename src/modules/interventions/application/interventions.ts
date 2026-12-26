@@ -82,6 +82,8 @@ export interface OpenInterventionInput {
   reportedProblem: string | null;
   mileageIn: number | null;
   estimatedCompletionAt: Date | null;
+  /** Numéro du bon de commande remis par un client professionnel. */
+  purchaseOrderNumber?: string | null;
 }
 
 /** Réception d'un véhicule : directe, depuis un rendez-vous ou depuis un devis accepté. */
@@ -113,7 +115,7 @@ export async function openIntervention(actor: Actor, input: OpenInterventionInpu
       const [row] = await tx.insert(interventions).values({
         number, customerId: owner, customerVehicleId: vehicleId, vehicleText: input.vehicleText ?? q?.vehicleText ?? null, contactName, contactPhone, contactEmail,
         appointmentId: input.appointmentId, quoteId: q?.id ?? null, acceptedRevisionId: converted?.revisionId ?? null, reportedProblem,
-        mileageIn: input.mileageIn, estimatedCompletionAt: input.estimatedCompletionAt, createdBy: actor.userId,
+        mileageIn: input.mileageIn, estimatedCompletionAt: input.estimatedCompletionAt, purchaseOrderNumber: input.purchaseOrderNumber ?? null, createdBy: actor.userId,
       }).returning();
       if (converted) {
         await tasksFromQuote(tx, row!.id, converted.lines);
@@ -251,6 +253,21 @@ export async function saveInterventionDetails(actor: Actor, id: string, input: D
 
 /* ---------- Équipe ---------- */
 
+/** Numéro du bon de commande remis par un client professionnel, modifiable tant que les travaux ne sont pas facturés. */
+export async function setInterventionPurchaseOrder(actor: Actor, id: string, purchaseOrderNumber: string | null): Promise<void> {
+  requirePermission(actor, 'interventions.manage');
+  await getDb().transaction(async (tx) => {
+    const i = await lockIntervention(tx, actor, id);
+    const invoice = await interventionInvoice(tx, i.id);
+    if (invoice) throw new AppError('CONFLICT', `Travaux déjà facturés (${invoice.number}) : le bon de commande ne peut plus changer.`);
+    await tx.update(interventions).set({ purchaseOrderNumber }).where(eq(interventions.id, i.id));
+    await recordAudit(tx, {
+      actor: toAuditActor(actor), action: 'intervention.purchase_order_set', entityType: 'intervention', entityId: i.id,
+      before: { purchaseOrderNumber: i.purchaseOrderNumber }, after: { purchaseOrderNumber },
+    });
+  });
+}
+
 export async function listMechanics(): Promise<{ id: string; name: string }[]> {
   const [assigned, managers] = await Promise.all([listStaffWithPermission('interventions.assigned'), listStaffWithPermission('interventions.manage')]);
   const all = new Map([...assigned, ...managers].map((u) => [u.id, u]));
@@ -378,7 +395,7 @@ export async function listInterventions(actor: Actor, { view = 'en_cours', q, pa
       en_cours: inArray(interventions.phase, OPEN_PHASES.filter((p) => p !== 'ready')), prets: eq(interventions.phase, 'ready'),
       restitues: eq(interventions.phase, 'released'), toutes: undefined,
     }[view],
-    term ? or(ilike(interventions.number, contains(term)), ilike(interventions.contactName, contains(term)), ilike(interventions.vehicleText, contains(term))) : undefined,
+    term ? or(ilike(interventions.number, contains(term)), ilike(interventions.contactName, contains(term)), ilike(interventions.vehicleText, contains(term)), ilike(interventions.purchaseOrderNumber, contains(term))) : undefined,
   );
   const db = getDb();
   const [rows, [total]] = await Promise.all([

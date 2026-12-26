@@ -5,6 +5,7 @@ import { earnOrderPoints } from '@/modules/engagement';
 import { getUserPermissions } from '@/modules/identity';
 import { consumeReservations, releaseReservations, reserveStock } from '@/modules/inventory';
 import { stockReservations } from '@/modules/inventory/infra/schema';
+import { invoices } from '@/modules/billing/infra/schema';
 import { notify, type EventCode } from '@/modules/notifications';
 import { recordManualPayment, type ManualMethod } from '@/modules/payments';
 import { releaseCoupon } from '@/modules/pricing';
@@ -255,6 +256,24 @@ export async function cancelOrderAsCustomer(orderId: string, access: { customerI
       ? { type: 'user', userId: access.userId, name: order.contactName, isStaff: false, permissions: new Set() }
       : { ...systemActor('client'), permissions: new Set() };
     await cancel(tx, order, actor, 'Annulée par le client');
+  });
+}
+
+/**
+ * Numéro du bon de commande remis par un client professionnel. Modifiable tant que la commande n'est pas
+ * facturée : la facture en garde une copie figée.
+ */
+export async function setOrderPurchaseOrder(actor: Actor, orderId: string, purchaseOrderNumber: string | null): Promise<void> {
+  requirePermission(actor, 'orders.manage');
+  await getDb().transaction(async (tx) => {
+    const order = await lockOrder(tx, orderId);
+    const [invoice] = await tx.select({ number: invoices.number }).from(invoices).where(eq(invoices.orderId, order.id));
+    if (invoice) throw new AppError('CONFLICT', `Commande déjà facturée (${invoice.number}) : le bon de commande ne peut plus changer.`);
+    await tx.update(orders).set({ purchaseOrderNumber }).where(eq(orders.id, order.id));
+    await recordAudit(tx, {
+      actor: toAuditActor(actor), action: 'order.purchase_order_set', entityType: 'order', entityId: order.id,
+      before: { purchaseOrderNumber: order.purchaseOrderNumber }, after: { purchaseOrderNumber },
+    });
   });
 }
 

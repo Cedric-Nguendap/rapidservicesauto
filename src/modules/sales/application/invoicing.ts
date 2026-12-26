@@ -32,7 +32,7 @@ export async function invoiceOrder(actor: Actor, orderId: string): Promise<strin
       lines.push({ lineType: 'shipping', description: `Livraison${order.shippingAddress ? ` (${order.shippingAddress.zoneName})` : ''}`, sku: null, quantity: '1', unitPrice: order.shippingTotal, lineTotal: order.shippingTotal, revenueCategory: 'shipping' });
     }
     const { id } = await issueInvoice(tx, actor, {
-      type: 'parts_sale', customerId: order.customerId, orderId: order.id, reference: order.number,
+      type: 'parts_sale', customerId: order.customerId, orderId: order.id, reference: order.number, purchaseOrderNumber: order.purchaseOrderNumber,
       billTo: {
         name: identity?.name ?? order.contactName, companyName: identity?.companyName ?? null, taxId: identity?.taxId ?? null, tradeRegister: identity?.tradeRegister ?? null,
         phone: order.contactPhone, email: order.contactEmail, address: formatAddress(order.shippingAddress),

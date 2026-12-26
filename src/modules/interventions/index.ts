@@ -1,7 +1,7 @@
 export {
   openIntervention, linkQuote, changePhase, saveInterventionDetails, listMechanics, assignMechanic, unassignMechanic, addTask, setTaskStatus,
   startTimer, stopTimer, addInterventionNote, addInterventionPhotos, listInterventions, countOpenInterventions, getIntervention,
-  getInterventionForCustomer, listCustomerInterventions, INTERVENTION_VIEWS,
+  getInterventionForCustomer, listCustomerInterventions, INTERVENTION_VIEWS, setInterventionPurchaseOrder,
   type OpenInterventionInput, type DetailsInput, type InterventionView,
 } from './application/interventions';
 export { interventionUrl, type InterventionAccess } from './application/access';

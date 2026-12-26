@@ -46,6 +46,8 @@ export const invoices = pgTable(
     seller: jsonb().$type<SellerSnapshot>().notNull(),
     billTo: jsonb().$type<BillToSnapshot>().notNull(),
     reference: text(),
+    /** Numéro du bon de commande remis par le client (professionnels), repris sur la facture. */
+    purchaseOrderNumber: text(),
     currency: text().notNull().default('XAF'),
     subtotal: amount().notNull(),
     discountTotal: amount().notNull().default(sql`0`),

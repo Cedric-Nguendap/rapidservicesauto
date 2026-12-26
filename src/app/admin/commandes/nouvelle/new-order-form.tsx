@@ -153,6 +153,7 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
               options={[{ value: '', label: 'Non, plus tard' }, { value: 'cash_counter', label: 'Espèces' }, { value: 'card_terminal', label: 'Carte (TPE)' }, { value: 'bank_transfer', label: 'Virement' }, { value: 'other', label: 'Autre' }]} />
           )}
           {handOverAllowed && <CheckboxField name="handOver" label="Remettre les articles maintenant (vente au comptoir)" hint="Le stock est sorti et la commande terminée." />}
+          <TextField label="N° de bon de commande du client" name="purchaseOrderNumber" maxLength={60} hint="Facultatif (professionnels) : repris sur la facture et cherchable." />
           <TextField label="Note interne ou demande du client" name="note" />
           {vatRateBps ? (
             <dl className="flex flex-col gap-1 border-t border-steel-200 pt-3 text-sm">

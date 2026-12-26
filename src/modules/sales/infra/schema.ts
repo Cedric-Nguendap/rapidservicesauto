@@ -88,6 +88,8 @@ export const orders = pgTable(
     couponId: uuid().references(() => coupons.id),
     couponCode: text(),
     customerNote: text(),
+    /** Numéro du bon de commande remis par le client (professionnels), repris sur la facture. */
+    purchaseOrderNumber: text(),
     source: orderSource().notNull().default('web'),
     /** Au-delà, une commande non payée est annulée et son stock libéré. Null : pas d'expiration automatique. */
     reservedUntil: at(),

@@ -11,7 +11,7 @@ import { uuidv7 } from '@/platform/ids';
 import { systemActor, toAuditActor, type Actor } from '@/platform/rbac';
 import { updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
-import { placeBackofficeOrder, searchSellableVariants, type BackofficeOrderInput } from './index';
+import { listOrders, placeBackofficeOrder, searchSellableVariants, setOrderPurchaseOrder, type BackofficeOrderInput } from './index';
 import { orders } from './infra/schema';
 
 const root = systemActor('test');
@@ -75,6 +75,15 @@ describe('commande saisie au back-office', () => {
     const { id } = await placeBackofficeOrder(root, base({ customerId, contactName: null, contactPhone: null, lines: [{ variantId: stocked, quantity: 1 }, { variantId: stocked, quantity: 1 }, { variantId: onOrder, quantity: 1 }] }));
     const [order] = await getDb().select().from(orders).where(eq(orders.id, id));
     expect([order!.status, order!.paymentStatus, order!.customerId, order!.contactPhone, order!.grandTotal]).toEqual(['confirmed', 'unpaid', customerId, '+24166554433', 24_000n]);
+  });
+
+  it('garde le bon de commande du client et le retrouve par la recherche', async () => {
+    const { id } = await placeBackofficeOrder(root, base({ purchaseOrderNumber: 'BC-FLOTTE-77', lines: [{ variantId: stocked, quantity: 1 }] }));
+    expect((await getDb().select().from(orders).where(eq(orders.id, id)))[0]!.purchaseOrderNumber).toBe('BC-FLOTTE-77');
+    expect((await listOrders(root, { tab: 'toutes', q: 'FLOTTE-77' })).rows.map((r) => r.id)).toEqual([id]);
+    await setOrderPurchaseOrder(root, id, 'BC-FLOTTE-78');
+    expect((await getDb().select().from(orders).where(eq(orders.id, id)))[0]!.purchaseOrderNumber).toBe('BC-FLOTTE-78');
+    await expect(setOrderPurchaseOrder(clerk, id, null)).resolves.toBeUndefined();
   });
 
   it('Mobile Money : commande en attente de paiement, rien à encaisser au comptoir', async () => {

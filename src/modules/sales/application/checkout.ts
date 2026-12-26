@@ -61,6 +61,8 @@ export interface OrderDraft {
   shippingAddress: ShippingAddress | null;
   customerId: string;
   input: Pick<CheckoutInput, 'contactName' | 'contactPhone' | 'contactEmail' | 'fulfillmentMethod' | 'zoneId' | 'paymentMethod' | 'customerNote'>;
+  /** Numéro du bon de commande remis par un client professionnel. */
+  purchaseOrderNumber?: string | null;
   source: 'web' | 'backoffice';
   by: { userId: string | null };
   /** Prévenir l'équipe par e-mail (commande passée par un client). */
@@ -94,7 +96,7 @@ export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{
     fulfillmentMethod: input.fulfillmentMethod, pickupLocationId: input.fulfillmentMethod === 'pickup' ? await defaultLocationId(tx) : null,
     shippingAddress, deliveryZoneId: input.fulfillmentMethod === 'delivery' ? input.zoneId : null, paymentMethod: input.paymentMethod,
     subtotal, discountTotal: discount, shippingTotal: shipping, grandTotal, taxIncluded: tax, taxRateBps, pricesIncludeTax: false,
-    couponId: coupon?.id ?? null, couponCode: coupon?.code ?? null, customerNote: input.customerNote, source,
+    couponId: coupon?.id ?? null, couponCode: coupon?.code ?? null, customerNote: input.customerNote, purchaseOrderNumber: draft.purchaseOrderNumber ?? null, source,
     reservedUntil: holdMs ? new Date(Date.now() + holdMs) : null, createdBy: by.userId,
   }).returning();
 

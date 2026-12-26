@@ -6,7 +6,7 @@ import { searchVariants } from '@/modules/catalog';
 import { changeAppointmentStatus, getAppointment } from '@/modules/garage';
 import { getActor } from '@/modules/identity/session';
 import {
-  addInterventionNote, addInterventionPhotos, addPart, addTask, cancelPart, consumePart, reservePart, returnPart, assignMechanic, changePhase, openIntervention, saveInterventionDetails, setTaskStatus,
+  addInterventionNote, addInterventionPhotos, addPart, addTask, cancelPart, consumePart, reservePart, returnPart, assignMechanic, changePhase, openIntervention, saveInterventionDetails, setInterventionPurchaseOrder, setTaskStatus,
   formatMinutes, invoiceIntervention, startTimer, stopTimer, unassignMechanic, type Phase,
 } from '@/modules/interventions';
 import { COUNTER_METHOD_LABELS, type CounterMethod } from '@/modules/payments';
@@ -30,7 +30,7 @@ export async function openInterventionAction(_: ActionState, form: FormData): Pr
     const input = parseForm(z.object({
       customerId: f.optId(), contactName: f.optText(120), contactPhone: f.optPhone(), contactEmail: f.optEmail(), customerVehicleId: f.optId(),
       vehicleText: f.optText(160), appointmentId: f.optId(), quoteId: f.optId(), reportedProblem: f.optText(2000), mileageIn: f.optInt(0, 3_000_000),
-      estimatedCompletionAt: f.optDateTime(),
+      estimatedCompletionAt: f.optDateTime(), purchaseOrderNumber: f.optText(60),
     }), form);
     const opened = await openIntervention(actor, input);
     // Le rendez-vous confirmé passe « véhicule arrivé » : le planning reflète la réception.
@@ -170,6 +170,15 @@ export async function invoiceInterventionAction(_: ActionState, form: FormData) 
     if (!lines.success) throw new AppError('VALIDATION_FAILED', `Ligne ajoutée : ${lines.error.issues[0]?.message ?? 'saisie invalide'}.`);
     const invoice = await invoiceIntervention(actor, id, lines.data);
     return `Facture ${invoice.number} émise et envoyée au client.`;
+  });
+}
+
+/** Numéro du bon de commande du client (professionnels), modifiable jusqu'à la facture. */
+export async function interventionPurchaseOrderAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(idSchema.extend({ purchaseOrderNumber: f.optText(60) }), form);
+    await setInterventionPurchaseOrder(actor, input.id, input.purchaseOrderNumber);
+    return input.purchaseOrderNumber ? 'Bon de commande enregistré.' : 'Bon de commande retiré.';
   });
 }
 

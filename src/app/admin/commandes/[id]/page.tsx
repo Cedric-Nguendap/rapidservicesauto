@@ -20,7 +20,7 @@ import { buttonClass } from '@/ui/button';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import {
   assignDriverAction, cancelOrderAction, checkPaymentAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
-  creditNoteAction, invoiceOrderAction, refundOrderAction,
+  creditNoteAction, invoiceOrderAction, orderPurchaseOrderAction, refundOrderAction,
 } from '../actions';
 
 export const metadata: Metadata = { title: 'Commande' };
@@ -256,7 +256,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             )}
           </Card>
           <Card title="Client" action={<Link href={`/admin/clients/${order.customerId}` as Route} className="text-sm">Fiche client</Link>}>
-            <Details items={[['Nom', order.contactName], ['Téléphone', <a key="p" href={`tel:${order.contactPhone}`}>{order.contactPhone}</a>], ['E-mail', order.contactEmail], ['Message', order.customerNote]]} />
+            <Details items={[['Nom', order.contactName], ['Téléphone', <a key="p" href={`tel:${order.contactPhone}`}>{order.contactPhone}</a>], ['E-mail', order.contactEmail], ['Message', order.customerNote], ['Bon de commande', order.purchaseOrderNumber]]} />
+            {manage && !documents.invoice && order.status !== 'cancelled' && (
+              <ActionForm action={orderPurchaseOrderAction} success="toast" className="flex flex-row flex-wrap items-end gap-2 border-t border-steel-200 pt-3">
+                <input type="hidden" name="orderId" value={order.id} />
+                <TextField label="N° de bon de commande du client" name="purchaseOrderNumber" defaultValue={order.purchaseOrderNumber ?? ''} maxLength={60} className="min-w-48 flex-1" />
+                <SubmitButton size="sm" variant="secondary">Enregistrer</SubmitButton>
+              </ActionForm>
+            )}
           </Card>
           {order.delivery && address && (
             <Card title="Livraison" action={<Pill tone={DELIVERY_STATUS_TONES[order.delivery.status]}>{DELIVERY_STATUS_LABELS[order.delivery.status]}</Pill>}>

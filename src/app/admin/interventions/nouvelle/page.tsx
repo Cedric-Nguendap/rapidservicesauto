@@ -63,6 +63,7 @@ export default async function NewInterventionPage({ searchParams }: { searchPara
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Kilométrage" name="mileageIn" type="number" min={0} />
               <TextField label="Fin estimée" name="estimatedCompletionAt" type="datetime-local" />
+              <TextField label="N° de bon de commande du client" name="purchaseOrderNumber" maxLength={60} hint="Facultatif (professionnels) : repris sur la facture." />
             </div>
             <SubmitButton className="self-start" pendingLabel="Ouverture…">Ouvrir l’intervention</SubmitButton>
           </div>

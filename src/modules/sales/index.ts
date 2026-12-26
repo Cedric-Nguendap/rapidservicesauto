@@ -4,7 +4,7 @@ export {
 export { getCheckoutContext, placeOrder, onlinePaymentAvailable, orderAccessToken, type CheckoutInput } from './application/checkout';
 export {
   startPreparing, markReadyForPickup, collectPayment, completePickup, assignDriver, dispatchOrder, completeDelivery, failDelivery, cancelOrder,
-  cancelOrderAsCustomer, expireOrders,
+  cancelOrderAsCustomer, expireOrders, setOrderPurchaseOrder,
 } from './application/orders';
 export {
   listOrders, countOrdersToProcess, getOrderForStaff, getOrderForCustomer, listCustomerOrders, findOrderForTracking, listDeliveries, listMyDeliveries,

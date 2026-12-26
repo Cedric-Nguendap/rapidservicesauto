@@ -178,7 +178,7 @@ export function renderReceiptPdf(r: ReceiptPdfData): Promise<Buffer> {
 /* ---------- Facture ---------- */
 
 export interface InvoicePdfData {
-  number: string; issuedAt: Date; reference: string | null; seller: SellerSnapshot; billTo: BillToSnapshot;
+  number: string; issuedAt: Date; reference: string | null; purchaseOrderNumber: string | null; seller: SellerSnapshot; billTo: BillToSnapshot;
   subtotal: bigint; discountTotal: bigint; shippingTotal: bigint; grandTotal: bigint; taxRateBps: number | null; taxTotal: bigint; pricesIncludeTax: boolean;
   legalMentions: string | null;
   lines: { description: string; sku: string | null; quantity: string; unitPrice: bigint; lineTotal: bigint }[];
@@ -191,7 +191,8 @@ export function renderInvoicePdf(inv: InvoicePdfData): Promise<Buffer> {
   return renderToBuffer(
     <Shell title="Facture" number={inv.number} issuedAt={inv.issuedAt} seller={inv.seller}>
       <View style={s.parties}><Seller seller={inv.seller} /><BillTo billTo={inv.billTo} /></View>
-      {inv.reference && <Text style={{ marginBottom: 8 }}>Référence : <Text style={s.bold}>{inv.reference}</Text></Text>}
+      {inv.reference && <Text style={{ marginBottom: inv.purchaseOrderNumber ? 2 : 8 }}>Référence : <Text style={s.bold}>{inv.reference}</Text></Text>}
+      {inv.purchaseOrderNumber && <Text style={{ marginBottom: 8 }}>Votre bon de commande : <Text style={s.bold}>{pdfText(inv.purchaseOrderNumber)}</Text></Text>}
       <View style={s.table}>
         <View style={s.th}>
           <Text style={{ flex: 4 }}>Désignation</Text><Text style={{ flex: 1, textAlign: 'right' }}>Qté</Text>
