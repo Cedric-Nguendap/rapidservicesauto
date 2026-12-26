@@ -5,6 +5,7 @@ import { AddressForm } from '@/app/_shared/address-form';
 import { CustomerVehicleForm } from '@/app/_shared/customer-vehicle-form';
 import { customerDebts } from '@/modules/billing';
 import { CONSENT_LABELS, CUSTOMER_SOURCES, getCustomer } from '@/modules/customers';
+import { customerContact, customerLabel, CUSTOMER_TYPE_LABELS } from '@/modules/customers/domain/identity';
 import { LOYALTY_TYPE_LABELS, loyaltySummary } from '@/modules/engagement';
 import { requireStaff } from '@/modules/identity/session';
 import { listMakes } from '@/modules/vehicles';
@@ -28,9 +29,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const hidden = { customerId: customer.id };
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Clients', href: '/admin/clients' }, { label: customer.name }]} />
-      <PageHeader title={customer.name} subtitle={
+      <Breadcrumbs items={[{ label: 'Clients', href: '/admin/clients' }, { label: customerLabel(customer) }]} />
+      <PageHeader title={customerLabel(customer)} subtitle={
         <span className="flex flex-wrap items-center gap-2">
+          {customer.type === 'business' && <Pill tone="info">{CUSTOMER_TYPE_LABELS.business}</Pill>}
+          {customerContact(customer) && <span>Contact : {customerContact(customer)} ·</span>}
           {CUSTOMER_SOURCES[customer.source]}
           {customer.account ? <Pill tone="info">Compte en ligne</Pill> : <Pill>Sans compte</Pill>}
           {customer.anonymizedAt && <Pill tone="danger">Anonymisé</Pill>}
@@ -45,7 +48,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         )}
         {can(actor, 'customers.manage') && !customer.anonymizedAt && (
           <ActionButton action={deleteCustomerAction} fields={{ id: customer.id }} variant="danger"
-            confirm={`Supprimer le client « ${customer.name} » ? S’il a des commandes, rendez-vous ou factures, ses données personnelles seront effacées (anonymisation) et l’historique conservé. Action irréversible.`}>
+            confirm={`Supprimer le client « ${customerLabel(customer)} » ? S’il a des commandes, rendez-vous ou factures, ses données personnelles seront effacées (anonymisation) et l’historique conservé. Action irréversible.`}>
             Supprimer
           </ActionButton>
         )}

@@ -6,6 +6,7 @@ import { getDb, type Executor } from '@/platform/db/client';
 import { contains } from '@/platform/db/helpers';
 import { AppError } from '@/platform/errors';
 import { can, requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
+import { resolveCustomerName } from '../domain/identity';
 import { consentRecords, customers } from '../infra/schema';
 import { archiveAddress, listAddresses, saveAddress, type AddressInput } from './addresses';
 import { archiveCustomerVehicle, listCustomerVehicles, saveCustomerVehicle, type CustomerVehicleInput } from './vehicles';
@@ -14,7 +15,7 @@ export const CUSTOMER_SOURCES = { web: 'Site', counter: 'Comptoir', phone: 'Tél
 export const CONSENT_LABELS = { terms: 'Conditions de vente', privacy: 'Confidentialité', marketing_email: 'Offres par e-mail', marketing_sms: 'Offres par SMS', marketing_whatsapp: 'Offres par WhatsApp' } as const;
 
 export interface CustomerInput {
-  id: string | null; type: 'individual' | 'business'; name: string; companyName: string | null; taxId: string | null; tradeRegister: string | null;
+  id: string | null; type: 'individual' | 'business'; name: string | null; companyName: string | null; taxId: string | null; tradeRegister: string | null;
   email: string | null; phone: string | null; internalNotes: string | null; source: keyof typeof CUSTOMER_SOURCES;
 }
 
@@ -29,12 +30,15 @@ const debtSql = sql<string>`(select coalesce(sum(greatest(i.grand_total
     - (select coalesce(sum(p.amount), 0) from payments p where p.invoice_id = i.id and p.status = 'completed'), 0)), 0)
   from invoices i where i.customer_id = "customers"."id")::text`;
 
-export async function listCustomers(actor: Actor, { q, debtors = false, page = 1, pageSize = 30 }: { q?: string; debtors?: boolean; page?: number; pageSize?: number }) {
+export async function listCustomers(actor: Actor, { q, debtors = false, type, page = 1, pageSize = 30 }: {
+  q?: string; debtors?: boolean; type?: 'individual' | 'business'; page?: number; pageSize?: number;
+}) {
   requirePermission(actor, 'customers.read');
   const digits = q?.replace(/\D/g, '');
   const where = and(
     isNull(customers.archivedAt), isNull(customers.anonymizedAt),
     debtors ? sql`${debtSql}::bigint > 0` : undefined,
+    type ? eq(customers.type, type) : undefined,
     q ? or(ilike(customers.name, contains(q)), ilike(customers.companyName, contains(q)), ilike(customers.email, contains(q)),
       digits && digits.length >= 4 ? ilike(customers.phone, contains(digits)) : undefined,
       sql`exists (select 1 from customer_vehicles v where v.customer_id = "customers"."id" and v.archived_at is null and v.registration_plate like ${contains(q.toUpperCase().replace(/[^A-Z0-9]/g, ''))})`) : undefined,
@@ -72,18 +76,23 @@ export async function saveCustomer(actor: Actor, input: CustomerInput): Promise<
   if (!input.phone && !input.email) {
     throw new AppError('VALIDATION_FAILED', 'Indiquez un téléphone ou un e-mail.', { fieldErrors: { phone: 'Téléphone ou e-mail obligatoire' } });
   }
+  const named = resolveCustomerName(input);
+  if ('error' in named) throw new AppError('VALIDATION_FAILED', named.error.message, { fieldErrors: { [named.error.field]: named.error.message } });
   const { id, ...values } = input;
+  const pro = values.type === 'business';
   return getDb().transaction(async (tx) => {
     const [before] = id ? await tx.select().from(customers).where(eq(customers.id, id)).for('update') : [];
     if (id && !before) throw new AppError('NOT_FOUND', 'Client introuvable.');
     if (before?.anonymizedAt) throw new AppError('CONFLICT', 'Ce client a été anonymisé.');
-    const data = { ...values, companyName: values.type === 'business' ? values.companyName : null, source: before?.source ?? values.source };
+    const data = {
+      ...values, ...named, taxId: pro ? values.taxId : null, tradeRegister: pro ? values.tradeRegister : null, source: before?.source ?? values.source,
+    };
     const [row] = id
       ? await tx.update(customers).set(data).where(eq(customers.id, id)).returning({ id: customers.id })
       : await tx.insert(customers).values(data).returning({ id: customers.id });
     await recordAudit(tx, {
       actor: toAuditActor(actor), action: id ? 'customer.updated' : 'customer.created', entityType: 'customer', entityId: row!.id,
-      before: before ? { name: before.name, phone: before.phone, email: before.email } : undefined, after: { name: input.name, phone: input.phone, email: input.email },
+      before: before ? { name: before.name, phone: before.phone, email: before.email } : undefined, after: { name: named.name, companyName: named.companyName, phone: input.phone, email: input.email },
     });
     return row!.id;
   });

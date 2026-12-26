@@ -14,7 +14,7 @@ import { staffAction } from '../action';
 export async function saveCustomerAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
     const input = parseForm(z.object({
-      id: f.optId(), type: z.enum(['individual', 'business']), name: f.text(120), companyName: f.optText(160), taxId: f.optText(60), tradeRegister: f.optText(60),
+      id: f.optId(), type: z.enum(['individual', 'business']), name: f.optText(120), companyName: f.optText(160), taxId: f.optText(60), tradeRegister: f.optText(60),
       email: f.optEmail(), phone: f.optPhone(), internalNotes: f.optText(2000), source: z.enum(['web', 'counter', 'phone', 'import']).default('counter'),
     }), form);
     const id = await saveCustomer(actor, input);

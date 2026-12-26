@@ -24,6 +24,20 @@ describe('clients', () => {
     expect(customer!.vehicles[0]!.label).toBe('Toyota Corolla 2018');
   });
 
+  it('professionnel : raison sociale obligatoire, contact facultatif, filtre par type', async () => {
+    const base = { id: null, type: 'business' as const, taxId: 'NIF-001', tradeRegister: 'RCCM-LBV-01', email: null, internalNotes: null, source: 'counter' as const };
+    await expect(saveCustomer(root, { ...base, name: 'Contact seul', companyName: null, phone: '+24166200001' })).rejects.toThrow(/Raison sociale/);
+    const id = await saveCustomer(root, { ...base, name: null, companyName: 'Transports Okoumé Test', phone: '+24166200002' });
+    expect(await getCustomer(reader, id)).toMatchObject({ name: 'Transports Okoumé Test', companyName: 'Transports Okoumé Test', taxId: 'NIF-001' });
+    await saveCustomer(root, { ...base, id, name: 'Jean Mba', companyName: 'Transports Okoumé Test', phone: '+24166200002' });
+    expect((await getCustomer(reader, id))!.name).toBe('Jean Mba');
+    expect((await listCustomers(reader, { q: 'Okoumé Test', type: 'business' })).rows.map((r) => r.id)).toEqual([id]);
+    expect((await listCustomers(reader, { q: 'Okoumé Test', type: 'individual' })).rows).toHaveLength(0);
+    // Redevenu particulier : NIF, RCCM et raison sociale sont effacés.
+    await saveCustomer(root, { ...base, id, type: 'individual', name: 'Jean Mba', companyName: 'Transports Okoumé Test', phone: '+24166200002' });
+    expect(await getCustomer(reader, id)).toMatchObject({ companyName: null, taxId: null, tradeRegister: null });
+  });
+
   it('gère l’adresse par défaut et exige un repère', async () => {
     const id = await saveCustomer(root, { id: null, type: 'individual', name: 'Adresses', companyName: null, taxId: null, tradeRegister: null, email: 'a@exemple.test', phone: null, internalNotes: null, source: 'web' });
     const first = await saveAddress(id, null, address);
