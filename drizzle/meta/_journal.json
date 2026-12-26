@@ -225,6 +225,13 @@
       "when": 1798327625668,
       "tag": "0031_purchase_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798328083909,
+      "tag": "0032_credit_sales",
+      "breakpoints": true
     }
   ]
 }

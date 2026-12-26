@@ -61,11 +61,14 @@ export interface CollectResult {
  * Encaissement au comptoir d'une facture d'atelier dans la transaction appelante : tout le solde par défaut,
  * ou un acompte (paiement partiel). Paiement réussi et reçu sont créés ensemble.
  */
-export async function collectInvoicePaymentIn(tx: Transaction, actor: Actor, invoiceId: string, method: CounterMethod, amount?: bigint | null): Promise<CollectResult> {
+export async function collectInvoicePaymentIn(
+  tx: Transaction, actor: Actor, invoiceId: string, method: CounterMethod, amount?: bigint | null, options: { orderInvoice?: boolean } = {},
+): Promise<CollectResult> {
   requirePermission(actor, 'payments.collect');
   if (!(method in COUNTER_METHOD_LABELS)) throw new AppError('VALIDATION_FAILED', 'Moyen de paiement inconnu.');
   const invoice = await lockInvoice(tx, invoiceId);
-  if (!invoice.interventionId) throw new AppError('PRECONDITION_FAILED', 'Une facture de commande s’encaisse depuis la commande.');
+  // Une facture de commande s'encaisse depuis la commande (vente à crédit), qui met aussi à jour son statut de paiement.
+  if (!invoice.interventionId && !(options.orderInvoice && invoice.orderId)) throw new AppError('PRECONDITION_FAILED', 'Une facture de commande s’encaisse depuis la commande.');
   const { due } = (await invoiceBalance(tx, invoice.id))!;
   const collected = amount ?? due;
   const problem = checkCollectAmount(collected, due);

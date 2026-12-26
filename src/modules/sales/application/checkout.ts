@@ -20,6 +20,9 @@ import { getSetting, getVatRateBps } from '@/platform/settings';
 import { allowedPaymentMethods, type FulfillmentMethod, type OrderPaymentMethod } from '../domain/order-status';
 import { carts, deliveries, orderItems, orders, orderStatusHistory, type ShippingAddress } from '../infra/schema';
 import { getCart, getCartItems, type CartOwner } from './cart';
+import { assertCreditAvailable, creditStatus } from './credit';
+import { paymentTerms } from '../domain/credit';
+import { invoicesEnabled } from '@/modules/billing';
 
 /** Mobile Money : PawaPay configuré dans le back-office, ou passerelle simulée hors production. */
 export const onlinePaymentAvailable = async () => (await getIntegration('payment')).driver !== 'off';
@@ -41,12 +44,21 @@ export async function getCheckoutContext(owner: CartOwner) {
   const online = await onlinePaymentAvailable();
   const freeShipping = !!cart.coupon?.ok && cart.coupon.freeShipping;
   const zones = deliveryEnabled ? await quoteZones({ amount: cart.total, weightG: weightOf(cart.lines) }) : [];
+  const canDeliver = !!deliveryEnabled && zones.some((z) => z.quote);
   const modes = {
     pickup: pickupEnabled ? allowedPaymentMethods('pickup', enabled, online) : [],
-    delivery: deliveryEnabled && zones.some((z) => z.quote) ? allowedPaymentMethods('delivery', enabled, online) : [],
+    delivery: canDeliver ? allowedPaymentMethods('delivery', enabled, online) : [],
   };
+  // Client autorisé au paiement différé : « sur compte » s'ajoute aux moyens proposés (le plafond est revérifié à la validation).
+  const credit = owner.customerId ? await creditStatus(owner.customerId) : null;
+  const creditOpen = !!credit?.terms.allowed && (await invoicesEnabled());
+  if (creditOpen) {
+    if (pickupEnabled) modes.pickup.push('on_account');
+    if (canDeliver) modes.delivery.push('on_account');
+  }
   return {
     cart, guestEnabled: !!guestEnabled, modes, offlineHours,
+    credit: creditOpen && credit ? { exposure: credit.exposure, available: credit.available, termsDays: paymentTerms(credit.terms) } : null,
     zones: zones.map((z) => ({ id: z.id, name: z.name, description: z.description, areas: z.areas, fee: z.quote ? (freeShipping ? 0n : z.quote.fee) : null, freeAbove: z.quote?.freeAbove ?? null })),
   };
 }
@@ -87,7 +99,10 @@ export async function insertOrder(tx: Transaction, draft: OrderDraft): Promise<{
   const hours = await getSetting('stock.offline_payment_reservation_hours', tx);
   const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
   const online = input.paymentMethod === 'mobile_money_online';
-  const holdMs = online ? (minutes ? minutes * 60_000 : null) : (hours ? hours * 3_600_000 : null);
+  const credit = input.paymentMethod === 'on_account';
+  if (credit) await assertCreditAvailable(tx, customerId, grandTotal);
+  // Vente à crédit : rien à attendre, la réservation n'expire pas.
+  const holdMs = credit ? null : online ? (minutes ? minutes * 60_000 : null) : (hours ? hours * 3_600_000 : null);
   const number = await nextNumber(tx, 'CMD');
   const status = online ? 'pending_payment' as const : 'confirmed' as const;
 

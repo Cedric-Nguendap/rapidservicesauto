@@ -40,6 +40,7 @@ export default async function CheckoutPage() {
           zones={context.zones.map((z) => ({ ...z, fee: z.fee?.toString() ?? null, freeAbove: z.freeAbove?.toString() ?? null }))}
           contact={{ name: user?.name ?? '', phone: user?.phone ?? '', email: user && !user.email.endsWith('.invalid') ? user.email : '' }}
           addresses={addresses} loggedIn={!!user} pickupInfo={{ address: shop.address, hours: shop.hours }} holdHours={context.offlineHours}
+          credit={context.credit ? { available: context.credit.available?.toString() ?? null, termsDays: context.credit.termsDays } : null}
           summary={
             <ul className="flex flex-col gap-3">
               {cart.lines.map((l) => (

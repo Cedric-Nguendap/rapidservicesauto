@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getSessionUser } from '@/modules/identity/session';
-import { activePaymentForOrder } from '@/modules/payments';
+import { activePaymentForInvoice, activePaymentForOrder } from '@/modules/payments';
 import {
   cancelOrderAsCustomer, checkPayment, findOrderForTracking, FULFILLMENT_METHODS, getOrderForCustomer, ORDER_PAYMENT_METHODS, placeOrder, requestReturn, startOnlinePayment,
 } from '@/modules/sales';
@@ -76,10 +76,12 @@ export async function pollPaymentAction(number: string, token: string | null): P
   const { customerId } = await getCartOwner();
   const order = await getOrderForCustomer(number, { customerId, token });
   if (!order) return 'other';
-  const active = await activePaymentForOrder(order.id);
+  // Vente à crédit : le paiement porte sur la facture, la commande suit son règlement.
+  const active = order.credit ? await activePaymentForInvoice(order.credit.id) : await activePaymentForOrder(order.id);
   if (active && (!active.nextCheckAt || active.nextCheckAt <= new Date())) await checkPayment(active.id, 'customer').catch(() => undefined);
   const fresh = await getOrderForCustomer(number, { customerId, token });
   const status = fresh?.paymentStatus;
+  if (fresh?.credit) return status === 'paid' ? 'paid' : (await activePaymentForInvoice(fresh.credit.id)) ? 'pending' : 'unpaid';
   return status === 'paid' || status === 'pending' || status === 'unpaid' ? status : 'other';
 }
 

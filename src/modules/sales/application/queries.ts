@@ -9,6 +9,7 @@ import type { DeliveryStatus, OrderStatus } from '../domain/order-status';
 import { deliveries, orderItems, orders, orderStatusHistory } from '../infra/schema';
 import { orderAccessToken } from './checkout';
 import { handoverCode, pickupCode } from './orders';
+import { creditInvoiceOf } from './credit';
 
 export const ORDER_TABS = {
   a_traiter: { label: 'À traiter', statuses: ['confirmed'] },
@@ -80,7 +81,7 @@ export async function getOrderForStaff(actor: Actor, id: string) {
   const order = await loadOrder(eq(orders.id, id));
   if (!order) return null;
   if (!requirePermissionSoft(actor, 'orders.read') && order.delivery?.driverUserId !== actor.userId) return null;
-  return order;
+  return { ...order, credit: await creditInvoiceOf(order) };
 }
 const requirePermissionSoft = (actor: Actor, permission: 'orders.read') => actor.permissions.has('*') || actor.permissions.has(permission);
 
@@ -100,6 +101,7 @@ export async function getOrderForCustomer(number: string, access: { customerId: 
     handoverCode: order.status === 'shipped' ? handoverCode(order.id) : null,
     history: order.history.map((h) => ({ toStatus: h.toStatus, createdAt: h.createdAt, reason: h.reason })),
     payments: order.payments.map((p) => ({ reference: p.reference, method: p.method, status: p.status, amount: p.amount, completedAt: p.completedAt })),
+    credit: await creditInvoiceOf(order),
   };
 }
 

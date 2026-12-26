@@ -8,12 +8,15 @@ import { CONSENT_LABELS, CUSTOMER_SOURCES, getCustomer } from '@/modules/custome
 import { customerContact, customerLabel, CUSTOMER_TYPE_LABELS } from '@/modules/customers/domain/identity';
 import { LOYALTY_TYPE_LABELS, loyaltySummary } from '@/modules/engagement';
 import { requireStaff } from '@/modules/identity/session';
+import { creditStatus, DEFAULT_PAYMENT_TERMS_DAYS } from '@/modules/sales';
 import { listMakes } from '@/modules/vehicles';
 import { can } from '@/platform/rbac';
 import { ButtonLink } from '@/ui/button';
 import { Breadcrumbs, Card, Details, fcfa, formatDate, formatDateTime, PageHeader, Pill } from '@/ui/display';
-import { ActionButton, ActionForm, SubmitButton, TextField } from '@/ui/form';
-import { adjustLoyaltyAction, archiveCustomerAddressAction, deleteCustomerAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerVehicleAction } from '../actions';
+import { ActionButton, ActionForm, CheckboxField, SubmitButton, TextField } from '@/ui/form';
+import {
+  adjustLoyaltyAction, archiveCustomerAddressAction, deleteCustomerAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerCreditAction, saveCustomerVehicleAction,
+} from '../actions';
 import { CustomerForm } from '../customer-form';
 import { formatNumber } from '@/platform/money';
 
@@ -24,7 +27,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const customer = await getCustomer(actor, (await params).id);
   if (!customer) notFound();
   const editable = can(actor, 'customers.manage') || can(actor, 'garage.manage');
-  const [makeList, loyalty, debts] = await Promise.all([listMakes(), loyaltySummary(customer.id, 10), can(actor, 'invoices.read') ? customerDebts(customer.id) : null]);
+  const seesMoney = can(actor, 'invoices.read');
+  const [makeList, loyalty, debts, credit] = await Promise.all([
+    listMakes(), loyaltySummary(customer.id, 10), seesMoney ? customerDebts(customer.id) : null, seesMoney ? creditStatus(customer.id) : null,
+  ]);
+  const grantsCredit = can(actor, 'payments.manage') && !customer.anonymizedAt;
   const makes = makeList.map((m) => ({ value: m.id, label: m.name }));
   const hidden = { customerId: customer.id };
   return (
@@ -115,7 +122,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   {debts.invoices.map((d) => (
                     <li key={d.id} className="flex flex-col gap-0.5 py-2">
                       <span className="flex justify-between gap-2">
-                        {d.interventionId && can(actor, 'interventions.manage') ? <Link href={`/admin/interventions/${d.interventionId}` as Route} className="font-mono font-semibold">{d.number}</Link> : <span className="font-mono font-semibold">{d.number}</span>}
+                        {d.interventionId && can(actor, 'interventions.manage') ? <Link href={`/admin/interventions/${d.interventionId}` as Route} className="font-mono font-semibold">{d.number}</Link>
+                          : d.orderId && can(actor, 'orders.read') ? <Link href={`/admin/commandes/${d.orderId}` as Route} className="font-mono font-semibold">{d.number}</Link>
+                          : <span className="font-mono font-semibold">{d.number}</span>}
                         <span className="font-semibold tabular-nums">{fcfa(d.due)}</span>
                       </span>
                       <span className="text-steel-700">
@@ -127,6 +136,28 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                     </li>
                   ))}
                 </ul>
+              )}
+            </Card>
+          )}
+          {credit && (credit.terms.allowed || grantsCredit || credit.exposure > 0n) && (
+            <Card title="Paiement différé" action={credit.terms.allowed ? <Pill tone="info">Autorisé</Pill> : <Pill>Non autorisé</Pill>}>
+              <Details items={[
+                ['Encours', <span key="e" className="font-semibold tabular-nums">{fcfa(credit.exposure)}</span>],
+                ['Plafond', credit.terms.limit === null ? 'Sans plafond' : fcfa(credit.terms.limit)],
+                ...(credit.available !== null ? [['Disponible', fcfa(credit.available)] as [string, string]] : []),
+                ['Délai de paiement', `${credit.terms.termsDays ?? DEFAULT_PAYMENT_TERMS_DAYS} jours${credit.terms.termsDays === null ? ' (par défaut)' : ''}`],
+              ]} />
+              <p className="text-xs text-steel-500">Encours : factures non réglées et commandes « sur compte » pas encore remises. Une vente à crédit est facturée à la remise, avec une échéance au délai de paiement.</p>
+              {grantsCredit && (
+                <ActionForm action={saveCustomerCreditAction} success="toast" className="flex flex-col gap-3 border-t border-steel-200 pt-3">
+                  <input type="hidden" name="customerId" value={customer.id} />
+                  <CheckboxField name="allowed" label="Autoriser le paiement différé (vente à crédit)" defaultChecked={credit.terms.allowed} />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField label="Plafond d’encours (FCFA)" name="limit" inputMode="numeric" defaultValue={credit.terms.limit?.toString() ?? ''} hint="Vide : sans plafond." />
+                    <TextField label="Délai de paiement (jours)" name="termsDays" type="number" min={1} max={365} defaultValue={credit.terms.termsDays ?? ''} hint={`Vide : ${DEFAULT_PAYMENT_TERMS_DAYS} jours.`} />
+                  </div>
+                  <SubmitButton size="sm" className="self-start">Enregistrer</SubmitButton>
+                </ActionForm>
               )}
             </Card>
           )}

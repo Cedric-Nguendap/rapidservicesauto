@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { notify } from '@/modules/notifications';
 import { recordAudit } from '@/platform/audit';
 import { getEnv } from '@/platform/config/env';
@@ -28,11 +28,17 @@ export const unpaidSql = sql`${invoices.grandTotal} - ${credited} - ${paid} > 0`
 export const today = () => dayOf(new Date());
 const formatDay = (day: string) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 
-/** Lien de paiement du client : la page de suivi de l'intervention (paiement Mobile Money ou au garage). */
-const payUrl = (invoice: { interventionId: string | null; reference: string | null }) =>
-  invoice.interventionId && invoice.reference
-    ? `${getEnv().APP_URL}/interventions/${invoice.reference}?t=${deriveToken('intervention', invoice.interventionId)}`
-    : `${getEnv().APP_URL}/compte`;
+/**
+ * Lien de paiement du client : la page de suivi de l'intervention, ou celle de la commande pour une vente à crédit
+ * (paiement Mobile Money ou au garage). Mêmes liens signés que les modules atelier et ventes.
+ */
+const payUrl = (invoice: { interventionId: string | null; orderId: string | null; reference: string | null }) => {
+  const app = getEnv().APP_URL;
+  if (!invoice.reference) return `${app}/compte`;
+  if (invoice.interventionId) return `${app}/interventions/${invoice.reference}?t=${deriveToken('intervention', invoice.interventionId)}`;
+  if (invoice.orderId) return `${app}/commande/${invoice.reference}?t=${deriveToken('order', invoice.orderId)}`;
+  return `${app}/compte`;
+};
 
 export interface FollowupInput {
   dueDate: string | null;
@@ -74,13 +80,13 @@ export async function invoiceFollowup(executor: Executor, invoiceId: string) {
 export interface CustomerDebt {
   total: bigint;
   overdue: bigint;
-  invoices: { id: string; number: string; reference: string | null; interventionId: string | null; issuedAt: Date; grandTotal: bigint; due: bigint; dueDate: string | null; note: string | null; overdue: boolean; payUrl: string }[];
+  invoices: { id: string; number: string; reference: string | null; interventionId: string | null; orderId: string | null; issuedAt: Date; grandTotal: bigint; due: bigint; dueDate: string | null; note: string | null; overdue: boolean; payUrl: string }[];
 }
 
 /** Factures non réglées d'un client, les plus anciennes d'abord. */
 export async function customerDebts(customerId: string, executor: Executor = getDb()): Promise<CustomerDebt> {
   const rows = await executor.select({
-    id: invoices.id, number: invoices.number, reference: invoices.reference, interventionId: invoices.interventionId, issuedAt: invoices.issuedAt,
+    id: invoices.id, number: invoices.number, reference: invoices.reference, interventionId: invoices.interventionId, orderId: invoices.orderId, issuedAt: invoices.issuedAt,
     grandTotal: invoices.grandTotal, due: invoiceDueSql, dueDate: invoiceFollowups.dueDate, note: invoiceFollowups.note,
   }).from(invoices).leftJoin(invoiceFollowups, eq(invoiceFollowups.invoiceId, invoices.id))
     .where(and(eq(invoices.customerId, customerId), unpaidSql)).orderBy(asc(invoices.issuedAt));
@@ -117,7 +123,7 @@ export async function debtSummary(actor: Actor) {
 /* ---------- Relances ---------- */
 
 type DueInvoice = {
-  id: string; number: string; reference: string | null; interventionId: string | null; customerId: string; billTo: typeof invoices.$inferSelect['billTo'];
+  id: string; number: string; reference: string | null; interventionId: string | null; orderId: string | null; customerId: string; billTo: typeof invoices.$inferSelect['billTo'];
   due: bigint; dueDate: string | null;
 };
 
@@ -133,7 +139,7 @@ async function remind(tx: Transaction, invoice: DueInvoice, sent: number): Promi
 }
 
 const dueSelection = {
-  id: invoices.id, number: invoices.number, reference: invoices.reference, interventionId: invoices.interventionId, customerId: invoices.customerId,
+  id: invoices.id, number: invoices.number, reference: invoices.reference, interventionId: invoices.interventionId, orderId: invoices.orderId, customerId: invoices.customerId,
   billTo: invoices.billTo, issuedAt: invoices.issuedAt, due: invoiceDueSql, dueDate: invoiceFollowups.dueDate,
   remindersSent: sql<number>`coalesce(${invoiceFollowups.remindersSent}, 0)`.mapWith(Number), lastReminderAt: invoiceFollowups.lastReminderAt,
 };
@@ -147,7 +153,8 @@ export async function sendPaymentReminders(now = new Date()): Promise<number> {
   if (!every) return 0;
   const day = dayOf(now);
   const rows = await getDb().select(dueSelection).from(invoices).leftJoin(invoiceFollowups, eq(invoiceFollowups.invoiceId, invoices.id))
-    .where(and(unpaidSql, isNotNull(invoices.interventionId), sql`coalesce(${invoiceFollowups.remindersSent}, 0) < ${MAX_PAYMENT_REMINDERS}`))
+    // Factures d'atelier et ventes à crédit : une commande ordinaire est réglée avant d'être facturée.
+    .where(and(unpaidSql, sql`coalesce(${invoiceFollowups.remindersSent}, 0) < ${MAX_PAYMENT_REMINDERS}`))
     .orderBy(asc(invoices.issuedAt)).limit(500);
   let sent = 0;
   for (const r of rows) {

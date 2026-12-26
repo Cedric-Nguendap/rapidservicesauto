@@ -12,15 +12,16 @@ import {
 } from '@/modules/sales';
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { createReturnAction } from '../../retours/actions';
+import { invoiceFollowupAction, remindInvoiceAction } from '../../interventions/actions';
 import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
 import { priceBasis, taxBreakdown } from '@/platform/money/tax';
 import { can } from '@/platform/rbac';
-import { Breadcrumbs, Alert, Card, DataTable, Details, fcfa, formatDateTime, PageHeader, Pill } from '@/ui/display';
+import { Breadcrumbs, Alert, Card, DataTable, Details, fcfa, formatDate, formatDateTime, PageHeader, Pill } from '@/ui/display';
 import { buttonClass } from '@/ui/button';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import {
   assignDriverAction, cancelOrderAction, checkPaymentAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
-  creditNoteAction, invoiceOrderAction, orderPurchaseOrderAction, refundOrderAction,
+  collectCreditOrderAction, creditNoteAction, invoiceOrderAction, orderPurchaseOrderAction, refundOrderAction,
 } from '../actions';
 
 export const metadata: Metadata = { title: 'Commande' };
@@ -36,6 +37,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const collect = can(actor, 'payments.collect');
   const fields = { orderId: order.id };
   const unpaid = order.paymentStatus === 'unpaid';
+  // Vente à crédit : remise sans encaissement, facture émise à la remise puis réglée plus tard.
+  const onAccount = order.paymentMethod === 'on_account';
+  const credit = order.credit;
   const drivers = order.delivery && manage ? await listStaffWithPermission('deliveries.assigned') : [];
   const address = order.shippingAddress;
   const cancellable = manage && ['unpaid', 'refunded'].includes(order.paymentStatus) && ['pending_payment', 'confirmed', 'preparing', 'ready_for_pickup'].includes(order.status);
@@ -214,7 +218,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <ActionForm action={completePickupAction} success="toast">
                 <input type="hidden" name="orderId" value={order.id} />
                 <TextField label="Code de retrait donné par le client" name="code" inputMode="numeric" maxLength={6} autoComplete="off" required />
-                {unpaid && <SelectField label={`Encaissement de ${fcfa(order.grandTotal)}`} name="collect" options={COLLECT} hint="Obligatoire : la commande n’est pas payée." />}
+                {unpaid && !onAccount && <SelectField label={`Encaissement de ${fcfa(order.grandTotal)}`} name="collect" options={COLLECT} hint="Obligatoire : la commande n’est pas payée." />}
+                {unpaid && onAccount && collect && <SelectField label="Encaisser maintenant (facultatif)" name="collect" options={[{ value: '', label: 'Non : facture à régler plus tard' }, ...COLLECT]} hint="Vente à crédit : la facture est émise à la remise." />}
                 <SubmitButton>Remettre au client</SubmitButton>
               </ActionForm>
             )}
@@ -223,7 +228,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <ActionForm action={completeDeliveryAction} success="toast">
                   <input type="hidden" name="orderId" value={order.id} />
                   <TextField label="Code de remise" name="code" inputMode="numeric" maxLength={6} autoComplete="off" />
-                  {unpaid && <CheckboxField name="collected" label={`${fcfa(order.grandTotal)} encaissés par le livreur`} />}
+                  {unpaid && !onAccount && <CheckboxField name="collected" label={`${fcfa(order.grandTotal)} encaissés par le livreur`} />}
+                  {unpaid && onAccount && <p className="text-sm text-steel-700">Vente à crédit : rien à encaisser, la facture est émise à la remise.</p>}
                   <SubmitButton variant="secondary" size="sm">Valider la livraison</SubmitButton>
                 </ActionForm>
                 <ActionForm action={failDeliveryAction} success="toast" className="border-t border-steel-100 pt-4">
@@ -255,6 +261,43 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <p className="text-sm text-steel-500">Paiement en cours de confirmation.</p>
             )}
           </Card>
+          {onAccount && (
+            <Card title="Vente à crédit" action={credit ? <Pill tone={credit.due === 0n ? 'success' : credit.overdue ? 'danger' : 'warning'}>{credit.due === 0n ? 'Réglée' : credit.overdue ? 'En retard' : `Reste ${fcfa(credit.due)}`}</Pill> : <Pill tone="info">Sur compte</Pill>}>
+              {!credit ? (
+                <p className="text-sm text-steel-700">Le client paiera plus tard : la commande se remet sans encaissement et la facture est émise à la remise, avec l’échéance prévue sur sa fiche.</p>
+              ) : (
+                <>
+                  <Details items={[
+                    ['Facture', docLink('facture', credit.id, credit.number)],
+                    ['Payé', fcfa(credit.paid)], ['Reste à payer', <strong key="d" className="tabular-nums">{fcfa(credit.due)}</strong>],
+                    ['Échéance', credit.dueDate ? formatDate(new Date(`${credit.dueDate}T12:00:00Z`)) : '—'],
+                    ...(credit.remindersSent > 0 ? [['Relances', `${credit.remindersSent}${credit.lastReminderAt ? `, la dernière le ${formatDateTime(credit.lastReminderAt)}` : ''}`] as [string, string]] : []),
+                  ]} />
+                  {credit.note && <p className="text-sm whitespace-pre-line text-steel-700">{credit.note}</p>}
+                  {credit.due > 0n && collect && (
+                    <ActionForm key={credit.due.toString()} action={collectCreditOrderAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-3">
+                      <input type="hidden" name="orderId" value={order.id} />
+                      <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={credit.due.toString()} hint="Un montant inférieur enregistre un acompte." className="w-40" />
+                      <SelectField label="Moyen" name="method" options={COLLECT} />
+                      <SubmitButton size="md" variant="neutral">Encaisser</SubmitButton>
+                    </ActionForm>
+                  )}
+                  {credit.due > 0n && collect && (
+                    <details className="border-t border-steel-200 pt-3">
+                      <summary className="cursor-pointer text-sm font-semibold text-blue-600">Échéance et relance</summary>
+                      <ActionForm action={invoiceFollowupAction} success="toast" className="flex flex-col gap-3 pt-3">
+                        <input type="hidden" name="invoiceId" value={credit.id} />
+                        <TextField label="Échéance de paiement" name="dueDate" type="date" defaultValue={credit.dueDate ?? ''} className="sm:max-w-56" />
+                        <TextField label="Accord avec le client" name="note" defaultValue={credit.note ?? ''} maxLength={500} />
+                        <SubmitButton size="sm" variant="secondary" className="self-start">Enregistrer</SubmitButton>
+                      </ActionForm>
+                      <ActionButton action={remindInvoiceAction} fields={{ invoiceId: credit.id }} variant="link" confirm="Envoyer maintenant une relance de paiement au client ?">Relancer le client maintenant</ActionButton>
+                    </details>
+                  )}
+                </>
+              )}
+            </Card>
+          )}
           <Card title="Client" action={<Link href={`/admin/clients/${order.customerId}` as Route} className="text-sm">Fiche client</Link>}>
             <Details items={[['Nom', order.contactName], ['Téléphone', <a key="p" href={`tel:${order.contactPhone}`}>{order.contactPhone}</a>], ['E-mail', order.contactEmail], ['Message', order.customerNote], ['Bon de commande', order.purchaseOrderNumber]]} />
             {manage && !documents.invoice && order.status !== 'cancelled' && (

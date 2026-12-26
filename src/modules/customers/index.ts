@@ -5,6 +5,7 @@ export {
   type ConsentPurpose, type MarketingChannel,
 } from './application/consents';
 export { createWebCustomer } from './application/guests';
+export { customerCredit, setCustomerCredit, type CustomerCredit } from './application/credit';
 export { deleteCustomer } from './application/removal';
 export { listAddresses, getAddress, saveAddress, archiveAddress, type AddressInput } from './application/addresses';
 export { listCustomerVehicles, saveCustomerVehicle, archiveCustomerVehicle, normalizePlate, type CustomerVehicleInput, type Fuel } from './application/vehicles';

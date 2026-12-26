@@ -37,7 +37,7 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [productQ, setProductQ] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
-  const [payment, setPayment] = useState<'cash_counter' | 'mobile_money_online'>('cash_counter');
+  const [payment, setPayment] = useState<'cash_counter' | 'mobile_money_online' | 'on_account'>('cash_counter');
   const [collect, setCollect] = useState('');
   const customers = useSearch(searchCustomersForOrder, customer ? '' : customerQ);
   const variants = useSearch(searchVariantsForOrder, productQ);
@@ -55,7 +55,15 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
   const setQty = (variantId: string, quantity: number) =>
     setLines((current) => current.map((l) => (l.variant.variantId === variantId ? { ...l, quantity: Math.max(1, Math.min(999, quantity || 1)) } : l)));
 
-  const handOverAllowed = payment === 'cash_counter' && !!collect && lines.every((l) => l.variant.availability === 'stock');
+  const credit = customer?.credit ?? null;
+  const onAccount = payment === 'on_account' && !!credit;
+  const overLimit = onAccount && credit.available !== null && total > BigInt(credit.available);
+  const inStock = lines.every((l) => l.variant.availability === 'stock');
+  const handOverAllowed = inStock && ((payment === 'cash_counter' && !!collect) || onAccount);
+  const pick = (c: Customer | null) => {
+    setCustomer(c);
+    if (!c?.credit && payment === 'on_account') setPayment('cash_counter');
+  };
 
   return (
     <ActionForm action={createBackofficeOrderAction} className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -68,11 +76,11 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
               <span className="flex items-center gap-3"><UserRound size={20} strokeWidth={1.75} aria-hidden="true" className="text-blue-600" />
                 <span className="flex flex-col"><span className="font-semibold">{customer.name}</span><span className="text-sm text-steel-700">{[customer.phone, customer.email].filter(Boolean).join(' · ') || 'Sans coordonnées'}</span></span>
               </span>
-              <button type="button" onClick={() => setCustomer(null)} className="flex size-11 items-center justify-center rounded-sm hover:bg-steel-200" aria-label="Changer de client"><X size={18} aria-hidden="true" /></button>
+              <button type="button" onClick={() => pick(null)} className="flex size-11 items-center justify-center rounded-sm hover:bg-steel-200" aria-label="Changer de client"><X size={18} aria-hidden="true" /></button>
             </div>
           ) : null}
           {customer && BigInt(customer.debt) > 0n && (
-            <Alert tone="warning" title={`Ce client doit ${fcfa(BigInt(customer.debt))}`}>Reste à payer sur des factures d’atelier : voyez avec lui avant une nouvelle vente à crédit.</Alert>
+            <Alert tone="warning" title={`Ce client doit ${fcfa(BigInt(customer.debt))}`}>Reste à payer sur des factures : voyez avec lui avant une nouvelle vente à crédit.</Alert>
           )}
           {customer ? null : (
             <>
@@ -84,7 +92,7 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
               {customers.length > 0 && (
                 <ul className="flex flex-col divide-y divide-steel-100 rounded-sm border border-steel-200">
                   {customers.map((c) => (
-                    <li key={c.id}><button type="button" onClick={() => { setCustomer(c); setCustomerQ(''); }} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-steel-100">
+                    <li key={c.id}><button type="button" onClick={() => { pick(c); setCustomerQ(''); }} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-steel-100">
                       <span className="font-semibold">{c.name}</span><span className="text-sm text-steel-700">{c.phone ?? c.email ?? ''}</span>
                     </button></li>
                   ))}
@@ -147,12 +155,19 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
             <legend className="mb-1 text-sm font-semibold">Moyen de paiement</legend>
             <CheckboxField type="radio" name="paymentMethod" value="cash_counter" label="Au garage (espèces, carte…)" checked={payment === 'cash_counter'} onChange={() => setPayment('cash_counter')} />
             {onlineAvailable && <CheckboxField type="radio" name="paymentMethod" value="mobile_money_online" label="Mobile Money : lien envoyé au client" checked={payment === 'mobile_money_online'} onChange={() => { setPayment('mobile_money_online'); setCollect(''); }} />}
+            {credit && <CheckboxField type="radio" name="paymentMethod" value="on_account" label={`Sur compte : paiement à ${credit.termsDays} jours`} checked={payment === 'on_account'} onChange={() => { setPayment('on_account'); setCollect(''); }} />}
           </fieldset>
+          {onAccount && (
+            <Alert tone={overLimit ? 'danger' : 'info'} title={overLimit ? 'Plafond de crédit dépassé' : 'Vente à crédit'}>
+              {credit.available !== null ? `Disponible sur le plafond : ${fcfa(BigInt(credit.available))}. ` : 'Sans plafond. '}
+              La facture est émise à la remise, payable sous {credit.termsDays} jours ; le client est relancé automatiquement.
+            </Alert>
+          )}
           {payment === 'cash_counter' && canCollect && (
             <SelectField label="Encaisser maintenant" name="collect" value={collect} onChange={(e) => setCollect(e.target.value)}
               options={[{ value: '', label: 'Non, plus tard' }, { value: 'cash_counter', label: 'Espèces' }, { value: 'card_terminal', label: 'Carte (TPE)' }, { value: 'bank_transfer', label: 'Virement' }, { value: 'other', label: 'Autre' }]} />
           )}
-          {handOverAllowed && <CheckboxField name="handOver" label="Remettre les articles maintenant (vente au comptoir)" hint="Le stock est sorti et la commande terminée." />}
+          {handOverAllowed && <CheckboxField name="handOver" label="Remettre les articles maintenant (vente au comptoir)" hint={onAccount ? 'Le stock est sorti, la commande terminée et la facture émise.' : 'Le stock est sorti et la commande terminée.'} />}
           <TextField label="N° de bon de commande du client" name="purchaseOrderNumber" maxLength={60} hint="Facultatif (professionnels) : repris sur la facture et cherchable." />
           <TextField label="Note interne ou demande du client" name="note" />
           {vatRateBps ? (
@@ -165,7 +180,7 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
             <span className="font-semibold">{vatRateBps ? 'Total TTC' : 'Total'}</span><span className="font-display text-2xl font-bold tabular-nums">{fcfa(total)}</span>
           </div>
           <p className="text-xs text-steel-500">Retrait au garage. Prix{vatRateBps ? ' hors taxes' : ''} relus au moment de l’enregistrement.</p>
-          <SubmitButton size="lg" disabled={!lines.length} pendingLabel="Enregistrement…">Enregistrer la commande</SubmitButton>
+          <SubmitButton size="lg" disabled={!lines.length || overLimit} pendingLabel="Enregistrement…">Enregistrer la commande</SubmitButton>
         </Card>
       </div>
     </ActionForm>

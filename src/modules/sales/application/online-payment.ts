@@ -21,6 +21,7 @@ import { getSetting } from '@/platform/settings';
 import { orders } from '../infra/schema';
 import { formatAmount, orderAccessToken, orderUrl, paymentUrl } from './checkout';
 import { lockOrder, transition } from './orders';
+import { syncOrderWithInvoice } from './credit';
 
 type Payment = typeof payments.$inferSelect;
 type Refund = typeof refunds.$inferSelect;
@@ -33,6 +34,8 @@ const pgCode = (error: unknown) => (error as { code?: string }).code ?? (error a
  * Le montant vient toujours de la commande ; un seul paiement actif à la fois.
  */
 export async function startOnlinePayment(orderId: string, access: { customerId: string | null; token: string | null }, input: { phone: string; operator: string }) {
+  const credit = await creditInvoiceFor(orderId, access);
+  if (credit) return startInvoicePayment(credit.invoiceId, { ...input, url: credit.url });
   const msisdn = await checkPayer(input);
 
   let payment: Payment;
@@ -93,7 +96,7 @@ async function submitDeposit(payment: Payment, msisdn: string, operator: string,
 }
 
 /**
- * Paiement Mobile Money du solde d'une facture d'atelier. L'appelant a vérifié que le client y a accès ;
+ * Paiement Mobile Money du solde d'une facture d'atelier ou d'une vente à crédit. L'appelant a vérifié que le client y a accès ;
  * `url` est son lien de suivi, repris dans les messages de confirmation ou d'échec.
  */
 export async function startInvoicePayment(invoiceId: string, input: { phone: string; operator: string; url: string }) {
@@ -103,7 +106,7 @@ export async function startInvoicePayment(invoiceId: string, input: { phone: str
   try {
     ({ payment, number } = await getDb().transaction(async (tx) => {
       const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for('update');
-      if (!invoice?.interventionId) throw new AppError('NOT_FOUND', 'Facture introuvable.');
+      if (!invoice || (!invoice.interventionId && !invoice.orderId)) throw new AppError('NOT_FOUND', 'Facture introuvable.');
       const { due } = (await invoiceBalance(tx, invoice.id))!;
       if (due <= 0n) throw new AppError('PRECONDITION_FAILED', 'Cette facture est déjà réglée.');
       const payment = await createOnlinePayment(tx, {
@@ -119,8 +122,27 @@ export async function startInvoicePayment(invoiceId: string, input: { phone: str
   return submitDeposit(payment, msisdn, input.operator, number);
 }
 
+/**
+ * Vente à crédit déjà remise : le client règle le solde de sa facture (null pour une commande ordinaire).
+ * L'accès est vérifié comme pour la commande : compte propriétaire ou lien signé.
+ */
+async function creditInvoiceFor(orderId: string, access: { customerId: string | null; token: string | null }) {
+  const [order] = await getDb().select().from(orders).where(eq(orders.id, orderId));
+  if (!order || order.paymentMethod !== 'on_account') return null;
+  const allowed = (access.customerId && order.customerId === access.customerId) || (access.token && safeEqual(orderAccessToken(order.id), access.token));
+  if (!allowed) throw new AppError('NOT_FOUND', 'Commande introuvable.');
+  const [invoice] = await getDb().select({ id: invoices.id }).from(invoices).where(eq(invoices.orderId, order.id));
+  if (!invoice) throw new AppError('PRECONDITION_FAILED', 'Paiement différé : vous pourrez régler la facture une fois la commande remise.');
+  return { invoiceId: invoice.id, url: orderUrl(order.number, order.id) };
+}
+
 async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<void> {
-  if (!payment.orderId) return applyInvoicePayment(tx, payment);
+  if (!payment.orderId) {
+    await applyInvoicePayment(tx, payment);
+    // Facture d'une vente à crédit : la commande suit son règlement.
+    if (payment.invoiceId) await syncOrderWithInvoice(tx, payment.invoiceId);
+    return;
+  }
   const order = await lockOrder(tx, payment.orderId);
   const amountPaid = order.amountPaid + payment.amount;
   const paid = amountPaid >= order.grandTotal;

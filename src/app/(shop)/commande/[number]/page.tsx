@@ -10,7 +10,7 @@ import {
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { priceBasis, taxBreakdown } from '@/platform/money/tax';
 import { ButtonLink } from '@/ui/button';
-import { Alert, Card, Details, fcfa, formatDateTime, Pill } from '@/ui/display';
+import { Alert, Card, Details, fcfa, formatDate, formatDateTime, Pill } from '@/ui/display';
 import { BackButton } from '@/ui/back-button';
 import { ActionButton } from '@/ui/form';
 import { cn } from '@/ui/cn';
@@ -55,6 +55,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {order.paymentMethod === 'mobile_money_online' && ['unpaid', 'pending'].includes(order.paymentStatus) && order.status !== 'cancelled' && (
         <Alert tone="warning" title={order.paymentStatus === 'pending' ? 'Paiement en cours de validation' : 'Commande en attente de paiement'}>
           <span className="mt-2 block"><ButtonLink href={`/commande/${order.number}/paiement${query.t ? `?t=${query.t}` : ''}`} size="sm">{order.paymentStatus === 'pending' ? 'Suivre le paiement' : `Payer ${fcfa(order.grandTotal - order.amountPaid)}`}</ButtonLink></span>
+        </Alert>
+      )}
+      {order.credit && order.credit.due > 0n && order.status !== 'cancelled' && (
+        <Alert tone={order.credit.overdue ? 'danger' : 'warning'} title={`Reste à payer : ${fcfa(order.credit.due)}`}>
+          Paiement différé, facture {order.credit.number}{order.credit.dueDate ? ` à régler avant le ${formatDate(new Date(`${order.credit.dueDate}T12:00:00Z`))}` : ''}.
+          <span className="mt-2 block"><ButtonLink href={`/commande/${order.number}/paiement${query.t ? `?t=${query.t}` : ''}`} size="sm">Payer {fcfa(order.credit.due)} par Mobile Money</ButtonLink></span>
         </Alert>
       )}
       {query.retour && (

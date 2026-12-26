@@ -26,9 +26,11 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, vatRateBps, couponCode, freeShipping, contact, addresses, loggedIn, pickupInfo, holdHours, summary }: {
+export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, vatRateBps, couponCode, freeShipping, contact, addresses, loggedIn, pickupInfo, holdHours, credit = null, summary }: {
   /** TVA ajoutée aux montants HT (null : TVA désactivée). Aperçu : le serveur recalcule à la validation. */
   vatRateBps: number | null;
+  /** Paiement différé accordé au client connecté : solde disponible (null = sans plafond) et délai. */
+  credit?: { available: string | null; termsDays: number } | null;
   modes: Record<Mode, string[]>; zones: Zone[]; methodLabels: Record<string, string>; subtotal: string; discount: string; couponCode: string | null; freeShipping: boolean;
   contact: { name: string; phone: string; email: string }; addresses: Address[]; loggedIn: boolean; pickupInfo: { address: string | null; hours: string | null };
   holdHours: number | null; summary: React.ReactNode;
@@ -123,12 +125,13 @@ export function CheckoutForm({ modes, zones, methodLabels, subtotal, discount, v
                     {m === 'cash_counter' && 'Vous réglez au garage, au moment du retrait.'}
                     {m === 'cash_on_delivery' && 'Vous réglez le livreur à la remise de la commande.'}
                     {m === 'mobile_money_online' && 'Vous validez le paiement sur votre téléphone avec votre code secret Mobile Money.'}
+                    {m === 'on_account' && credit && `Facture émise à la remise, à régler sous ${credit.termsDays} jours.${credit.available !== null ? ` Encours disponible : ${fmt(credit.available)}.` : ''}`}
                   </span>
                 </span>
               </label>
             ))}
           </fieldset>
-          {holdHours && modes[mode].some((m) => m !== 'mobile_money_online') && (
+          {holdHours && modes[mode].some((m) => m !== 'mobile_money_online' && m !== 'on_account') && (
             <p className="text-sm text-steel-700">Vos articles sont réservés {holdHours} h. Passé ce délai sans paiement, la commande est annulée.</p>
           )}
           <TextArea label="Message pour l’équipe (facultatif)" name="customerNote" rows={2} placeholder="Précision sur la pièce, créneau de passage…" />

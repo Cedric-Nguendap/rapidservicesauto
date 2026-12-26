@@ -4,9 +4,10 @@ import { z } from 'zod';
 import { listCustomers } from '@/modules/customers';
 import { getActor } from '@/modules/identity/session';
 import {
-  assignDriver, cancelOrder, checkPayment, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, setOrderPurchaseOrder, startPreparing,
+  assignDriver, cancelOrder, checkPayment, collectCreditOrderPayment, creditStatus, DEFAULT_PAYMENT_TERMS_DAYS, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, setOrderPurchaseOrder, startPreparing,
 } from '@/modules/sales';
 import { issueCreditNote } from '@/modules/billing';
+import { fcfa } from '@/ui/display';
 import { can, requirePermission } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { redirectWithToast } from '@/platform/http/flash';
@@ -36,8 +37,8 @@ export async function collectPaymentAction(_: ActionState, form: FormData) {
 
 export async function completePickupAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
-    const input = parseForm(orderId.extend({ code: f.text(10), collect: z.enum(MANUAL).optional() }), form);
-    await completePickup(actor, input.orderId, { code: input.code, collect: input.collect ?? null });
+    const input = parseForm(orderId.extend({ code: f.text(10), collect: z.enum([...MANUAL, '']).optional().transform((v) => (v ? v : null)) }), form);
+    await completePickup(actor, input.orderId, { code: input.code, collect: input.collect });
     return 'Commande remise au client.';
   });
 }
@@ -47,6 +48,15 @@ export async function assignDriverAction(_: ActionState, form: FormData) {
     const input = parseForm(orderId.extend({ driverUserId: f.optId() }), form);
     await assignDriver(actor, input.orderId, input.driverUserId);
     return input.driverUserId ? 'Livreur affecté.' : 'Livreur retiré.';
+  });
+}
+
+/** Vente à crédit remise : encaissement du solde ou d'un acompte, rattaché à la facture. */
+export async function collectCreditOrderAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(orderId.extend({ method: z.enum(MANUAL), amount: f.optAmount() }), form);
+    const { amount, due } = await collectCreditOrderPayment(actor, input.orderId, input.method, input.amount ?? null);
+    return due > 0n ? `Acompte de ${fcfa(amount)} encaissé : reçu émis, reste ${fcfa(due)}.` : `Paiement de ${fcfa(amount)} encaissé : facture réglée.`;
   });
 }
 
@@ -130,7 +140,14 @@ export async function searchCustomersForOrder(q: string) {
   const { rows } = await listCustomers(actor, { q: String(q).slice(0, 100), pageSize: 8 });
   // Reste à payer sur des factures : signalé au comptoir (uniquement pour qui voit les factures).
   const debts = can(actor, 'invoices.read');
-  return rows.map((c) => ({ id: c.id, name: c.companyName ?? c.name, phone: c.phone, email: c.email, debt: debts ? c.debt.toString() : '0' }));
+  return Promise.all(rows.map(async (c) => {
+    // Vente à crédit : proposée seulement aux clients autorisés, avec le montant encore disponible.
+    const credit = c.creditAllowed ? await creditStatus(c.id) : null;
+    return {
+      id: c.id, name: c.companyName ?? c.name, phone: c.phone, email: c.email, debt: debts ? c.debt.toString() : '0',
+      credit: credit ? { available: credit.available?.toString() ?? null, termsDays: credit.terms.termsDays ?? DEFAULT_PAYMENT_TERMS_DAYS } : null,
+    };
+  }));
 }
 
 const newOrderSchema = z.object({
@@ -146,7 +163,7 @@ const newOrderSchema = z.object({
     }
     return parsed.data;
   }),
-  paymentMethod: z.enum(['cash_counter', 'mobile_money_online']),
+  paymentMethod: z.enum(['cash_counter', 'mobile_money_online', 'on_account']),
   collect: z.enum([...MANUAL, '']).optional().transform((v) => (v ? v : null)),
   handOver: f.bool(),
   note: f.optText(500),

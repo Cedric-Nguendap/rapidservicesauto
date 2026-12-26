@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import type { Route } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { Smartphone } from 'lucide-react';
-import { activePaymentForOrder, failureLabel, lastOnlinePaymentForOrder, listOperators, maskMsisdn, predictOperator, toMsisdn } from '@/modules/payments';
+import { activePaymentForInvoice, activePaymentForOrder, failureLabel, lastOnlinePaymentForInvoice, lastOnlinePaymentForOrder, listOperators, maskMsisdn, predictOperator, toMsisdn } from '@/modules/payments';
 import { getOrderForCustomer } from '@/modules/sales';
-import { Alert, fcfa, formatDateTime } from '@/ui/display';
+import { Alert, fcfa, formatDate, formatDateTime } from '@/ui/display';
 import { BackButton } from '@/ui/back-button';
 import { ActionForm, SubmitButton, TextField } from '@/ui/form';
 import { getCartOwner } from '../../../context';
@@ -19,10 +19,14 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: t ?? null });
   if (!order) notFound();
   const orderHref = `/commande/${order.number}${t ? `?t=${t}` : ''}` as Route;
-  if (order.paymentMethod !== 'mobile_money_online' || order.paymentStatus === 'paid' || order.status === 'cancelled') redirect(orderHref);
+  // Vente à crédit : on règle la facture émise à la remise (solde restant).
+  const credit = order.paymentMethod === 'on_account' && order.credit && order.credit.due > 0n ? order.credit : null;
+  if ((order.paymentMethod !== 'mobile_money_online' && !credit) || order.paymentStatus === 'paid' || order.status === 'cancelled') redirect(orderHref);
 
-  const [active, last, operators] = await Promise.all([activePaymentForOrder(order.id), lastOnlinePaymentForOrder(order.id), listOperators()]);
-  const due = order.grandTotal - order.amountPaid;
+  const [active, last, operators] = await Promise.all(
+    credit ? [activePaymentForInvoice(credit.id), lastOnlinePaymentForInvoice(credit.id), listOperators()] : [activePaymentForOrder(order.id), lastOnlinePaymentForOrder(order.id), listOperators()],
+  );
+  const due = credit ? credit.due : order.grandTotal - order.amountPaid;
   const defaultMsisdn = last?.payerMsisdn ?? toMsisdn(order.contactPhone);
   const predicted = last?.providerChannel ?? (defaultMsisdn ? await predictOperator(defaultMsisdn) : null);
   const operatorName = (code: string | null) => operators.find((o) => o.code === code)?.name ?? code;
@@ -74,6 +78,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
               <SubmitButton size="lg" pendingLabel="Envoi de la demande…">Payer {fcfa(due)}</SubmitButton>
             </ActionForm>
           )}
+          {credit && <p className="text-sm text-steel-700">Facture {credit.number}{credit.dueDate ? `, à régler avant le ${formatDate(new Date(`${credit.dueDate}T12:00:00Z`))}` : ''}.</p>}
           {order.reservedUntil && <p className="text-sm text-steel-700">Articles réservés jusqu’au {formatDateTime(order.reservedUntil)}.</p>}
         </section>
       )}

@@ -41,7 +41,8 @@ export interface BackofficeOrderInput {
   contactPhone: string | null;
   contactEmail: string | null;
   lines: { variantId: string; quantity: number }[];
-  paymentMethod: 'cash_counter' | 'mobile_money_online';
+  /** `on_account` : vente à crédit (client autorisé), facturée à la remise. */
+  paymentMethod: 'cash_counter' | 'mobile_money_online' | 'on_account';
   /** Encaisser tout de suite (espèces, carte…). */
   collect: ManualMethod | null;
   /** Vente au comptoir : la marchandise est remise immédiatement (stock sorti, commande terminée). */
@@ -65,7 +66,10 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
   requirePermission(actor, 'orders.manage');
   if (input.collect || input.handOver) requirePermission(actor, 'payments.collect');
   if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Ajoutez au moins un article.');
-  if (input.handOver && !input.collect) throw new AppError('VALIDATION_FAILED', 'Une vente remise sur place doit être encaissée.', { fieldErrors: { collect: 'Encaissement obligatoire' } });
+  const credit = input.paymentMethod === 'on_account';
+  if (credit && input.collect) throw new AppError('VALIDATION_FAILED', 'Vente à crédit : rien à encaisser maintenant, la facture sera réglée plus tard.');
+  if (credit && !input.customerId) throw new AppError('VALIDATION_FAILED', 'Vente à crédit : choisissez le client autorisé.', { fieldErrors: { paymentMethod: 'Client obligatoire' } });
+  if (input.handOver && !input.collect && !credit) throw new AppError('VALIDATION_FAILED', 'Une vente remise sur place doit être encaissée.', { fieldErrors: { collect: 'Encaissement obligatoire' } });
   if (input.paymentMethod === 'mobile_money_online' && input.collect) throw new AppError('VALIDATION_FAILED', 'Mobile Money : le client paie avec le lien reçu, rien à encaisser ici.');
   const merged = new Map<string, number>();
   for (const l of input.lines) merged.set(l.variantId, (merged.get(l.variantId) ?? 0) + l.quantity);
@@ -106,9 +110,9 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
       source: 'backoffice', by: { userId: actor.userId }, alertTeam: false, notifyCustomer: !input.handOver,
     });
 
-    if (input.collect) {
+    if (input.collect || (credit && input.handOver)) {
       const order = await lockOrder(tx, id);
-      await markPaid(tx, order, input.collect, actor);
+      if (input.collect) await markPaid(tx, order, input.collect, actor);
       if (input.handOver) {
         // Remise immédiate : aucune étape intermédiaire n'est annoncée au client.
         await transition(tx, order, 'preparing', actor, 'Vente au comptoir', { notify: false });

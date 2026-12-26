@@ -47,7 +47,7 @@ export async function listCustomers(actor: Actor, { q, debtors = false, type, pa
   const [rows, [total]] = await Promise.all([
     db.select({
       id: customers.id, name: customers.name, companyName: customers.companyName, type: customers.type, phone: customers.phone, email: customers.email,
-      source: customers.source, createdAt: customers.createdAt, hasAccount: sql<boolean>`${customers.userId} is not null`,
+      source: customers.source, createdAt: customers.createdAt, creditAllowed: customers.creditAllowed, hasAccount: sql<boolean>`${customers.userId} is not null`,
       vehicles: sql<number>`(select count(*)::int from customer_vehicles v where v.customer_id = "customers"."id" and v.archived_at is null)`,
       debt: debtSql.mapWith((v) => BigInt(v ?? 0)),
     }).from(customers).where(where).orderBy(desc(customers.createdAt)).limit(pageSize).offset((page - 1) * pageSize),

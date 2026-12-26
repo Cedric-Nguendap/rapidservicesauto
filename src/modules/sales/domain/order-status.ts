@@ -13,7 +13,8 @@ export type OrderPaymentStatus = (typeof ORDER_PAYMENT_STATUSES)[number];
 export const FULFILLMENT_METHODS = ['pickup', 'delivery'] as const;
 export type FulfillmentMethod = (typeof FULFILLMENT_METHODS)[number];
 
-export const ORDER_PAYMENT_METHODS = ['mobile_money_online', 'cash_counter', 'cash_on_delivery'] as const;
+/** `on_account` : vente à crédit (client autorisé), facturée à la remise et réglée plus tard. */
+export const ORDER_PAYMENT_METHODS = ['mobile_money_online', 'cash_counter', 'cash_on_delivery', 'on_account'] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -31,7 +32,7 @@ export const PAYMENT_STATUS_TONES: Record<OrderPaymentStatus, 'neutral' | 'info'
 };
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   mobile_money_online: 'Mobile Money', cash_counter: 'Paiement au garage', cash_on_delivery: 'Paiement à la livraison',
-  card_terminal: 'Carte bancaire (TPE)', bank_transfer: 'Virement', other: 'Autre',
+  card_terminal: 'Carte bancaire (TPE)', bank_transfer: 'Virement', other: 'Autre', on_account: 'Sur compte (paiement différé)',
 };
 export const FULFILLMENT_LABELS: Record<FulfillmentMethod, string> = { pickup: 'Retrait au garage', delivery: 'Livraison' };
 
@@ -46,14 +47,15 @@ const NEXT: Record<OrderStatus, readonly OrderStatus[]> = {
   cancelled: [],
 };
 
-export interface TransitionContext { method: FulfillmentMethod; paymentStatus: OrderPaymentStatus }
+export interface TransitionContext { method: FulfillmentMethod; paymentStatus: OrderPaymentStatus; paymentMethod?: OrderPaymentMethod }
 
 /** Message d'erreur si la transition est interdite, sinon null. */
 export function transitionError(from: OrderStatus, to: OrderStatus, ctx: TransitionContext): string | null {
   if (!NEXT[from].includes(to)) return `Passage impossible de « ${ORDER_STATUS_LABELS[from]} » à « ${ORDER_STATUS_LABELS[to]} ».`;
   if (to === 'ready_for_pickup' && ctx.method !== 'pickup') return 'Cette commande est à livrer, pas à retirer au garage.';
   if (to === 'shipped' && ctx.method !== 'delivery') return 'Cette commande est à retirer au garage.';
-  if (to === 'completed' && ctx.paymentStatus !== 'paid') return 'La commande doit être payée avant d’être remise au client.';
+  // Vente à crédit : remise sans paiement, la facture émise à la remise suit le règlement.
+  if (to === 'completed' && ctx.paymentStatus !== 'paid' && ctx.paymentMethod !== 'on_account') return 'La commande doit être payée avant d’être remise au client.';
   if (to === 'cancelled' && ctx.paymentStatus !== 'unpaid' && ctx.paymentStatus !== 'refunded') {
     return 'Commande payée ou paiement en cours : remboursez-la entièrement avant de l’annuler.';
   }

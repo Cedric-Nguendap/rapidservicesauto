@@ -18,7 +18,7 @@ const local = (d: Date | null) => (d ? new Intl.DateTimeFormat('fr-FR', { dateSt
 
 const ORDER_STATUS = { pending_payment: 'En attente de paiement', confirmed: 'Confirmée', preparing: 'En préparation', ready_for_pickup: 'Prête au retrait', shipped: 'En livraison', completed: 'Terminée', cancelled: 'Annulée' } as const;
 const PAY_STATUS = { unpaid: 'Non payée', pending: 'Paiement en cours', paid: 'Payée', partially_refunded: 'Partiellement remboursée', refunded: 'Remboursée' } as const;
-const METHOD = { mobile_money_online: 'Mobile Money', cash_counter: 'Espèces / garage', cash_on_delivery: 'À la livraison', card_terminal: 'Carte (TPE)', bank_transfer: 'Virement', other: 'Autre' } as const;
+const METHOD = { mobile_money_online: 'Mobile Money', cash_counter: 'Espèces / garage', cash_on_delivery: 'À la livraison', card_terminal: 'Carte (TPE)', bank_transfer: 'Virement', other: 'Autre', on_account: 'Sur compte (crédit)' } as const;
 const PAYMENT_STATUS = { initiated: 'Initié', submitted: 'Envoyé', pending: 'En attente', completed: 'Réussi', failed: 'Échoué', expired: 'Expiré', cancelled: 'Annulé' } as const;
 const REFUND_STATUS = { requested: 'Demandé', submitted: 'Envoyé', completed: 'Effectué', failed: 'Échoué', rejected: 'Refusé' } as const;
 

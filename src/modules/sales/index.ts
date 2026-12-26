@@ -4,8 +4,10 @@ export {
 export { getCheckoutContext, placeOrder, onlinePaymentAvailable, orderAccessToken, type CheckoutInput } from './application/checkout';
 export {
   startPreparing, markReadyForPickup, collectPayment, completePickup, assignDriver, dispatchOrder, completeDelivery, failDelivery, cancelOrder,
-  cancelOrderAsCustomer, expireOrders, setOrderPurchaseOrder,
+  cancelOrderAsCustomer, expireOrders, setOrderPurchaseOrder, collectCreditOrderPayment,
 } from './application/orders';
+export { creditStatus, creditExposure, type CreditInvoice } from './application/credit';
+export { DEFAULT_PAYMENT_TERMS_DAYS } from './domain/credit';
 export {
   listOrders, countOrdersToProcess, getOrderForStaff, getOrderForCustomer, listCustomerOrders, findOrderForTracking, listDeliveries, listMyDeliveries,
   ORDER_TABS, type OrderTab,

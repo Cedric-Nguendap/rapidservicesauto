@@ -1,13 +1,13 @@
 import 'server-only';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
-import { issueReceipt } from '@/modules/billing';
+import { collectInvoicePaymentIn, issueReceipt, type CollectResult } from '@/modules/billing';
 import { earnOrderPoints } from '@/modules/engagement';
 import { getUserPermissions } from '@/modules/identity';
 import { consumeReservations, releaseReservations, reserveStock } from '@/modules/inventory';
 import { stockReservations } from '@/modules/inventory/infra/schema';
 import { invoices } from '@/modules/billing/infra/schema';
 import { notify, type EventCode } from '@/modules/notifications';
-import { recordManualPayment, type ManualMethod } from '@/modules/payments';
+import { recordManualPayment, type CounterMethod, type ManualMethod } from '@/modules/payments';
 import { releaseCoupon } from '@/modules/pricing';
 import { alertPerson, raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
@@ -21,6 +21,7 @@ import { getSetting } from '@/platform/settings';
 import { customerCanCancel, PAYMENT_METHOD_LABELS, transitionError, type DeliveryStatus, type OrderStatus } from '../domain/order-status';
 import { deliveries, deliveryStatusHistory, orderItems, orders, orderStatusHistory } from '../infra/schema';
 import { formatAmount, orderAccessToken, orderUrl } from './checkout';
+import { invoiceCreditOrder, syncOrderWithInvoice } from './credit';
 
 type Order = typeof orders.$inferSelect;
 type Delivery = typeof deliveries.$inferSelect;
@@ -46,7 +47,7 @@ const STATUS_EVENTS: Partial<Record<OrderStatus, EventCode>> = {
 
 /** Seul chemin pour changer le statut : contrôle, historique, audit et notification dans la même transaction. */
 export async function transition(tx: Transaction, order: Order, to: OrderStatus, actor: Actor, reason?: string, options: { notify?: boolean } = {}): Promise<void> {
-  const error = transitionError(order.status, to, { method: order.fulfillmentMethod, paymentStatus: order.paymentStatus });
+  const error = transitionError(order.status, to, { method: order.fulfillmentMethod, paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod });
   if (error) throw new AppError('PRECONDITION_FAILED', error);
   const now = new Date();
   await tx.update(orders).set({
@@ -104,7 +105,12 @@ export async function complete(tx: Transaction, order: Order, actor: Actor, opti
   await consumeReservations(tx, 'order_item', await itemIds(tx, order.id), { type: 'sale', reference: order.number, performedBy: actor.userId });
   await transition(tx, order, 'completed', actor, undefined, options);
   await earnOrderPoints(tx, order);
+  // Vente à crédit remise sans paiement : facture et échéance tout de suite.
+  if (order.paymentMethod === 'on_account' && order.paymentStatus === 'unpaid') await invoiceCreditOrder(tx, order, actor);
 }
+
+/** Vente à crédit : on n'exige pas d'encaissement à la remise. */
+const mustCollect = (order: Order) => order.paymentStatus === 'unpaid' && order.paymentMethod !== 'on_account';
 
 const checkCode = (expected: string, given: string | null | undefined) => {
   if (!given || !safeEqual(expected, given.replace(/\s/g, ''))) throw new AppError('VALIDATION_FAILED', 'Code incorrect.', { fieldErrors: { code: 'Code incorrect' } });
@@ -143,7 +149,7 @@ export async function completePickup(actor: Actor, orderId: string, input: { cod
     const order = await lockOrder(tx, orderId);
     if (order.status !== 'ready_for_pickup') throw new AppError('PRECONDITION_FAILED', 'La commande n’est pas prête au retrait.');
     checkCode(pickupCode(order.id), input.code);
-    if (order.paymentStatus === 'unpaid') {
+    if (order.paymentStatus === 'unpaid' && (mustCollect(order) || input.collect)) {
       if (!input.collect) throw new AppError('VALIDATION_FAILED', `Encaissez ${formatAmount(order.grandTotal)} avant de remettre la commande.`, { fieldErrors: { collect: 'Encaissement obligatoire' } });
       requirePermission(actor, 'payments.collect');
       await markPaid(tx, order, input.collect, actor);
@@ -207,7 +213,7 @@ export async function completeDelivery(actor: Actor, orderId: string, input: { c
     if (order.status !== 'shipped' || delivery.status !== 'in_transit') throw new AppError('PRECONDITION_FAILED', 'Cette livraison n’est pas en cours.');
     const codeRequired = await getSetting('fulfillment.delivery_code_required', tx);
     if (codeRequired) checkCode(handoverCode(order.id), input.code);
-    if (order.paymentStatus === 'unpaid') {
+    if (mustCollect(order)) {
       if (!input.collected) throw new AppError('VALIDATION_FAILED', `Encaissez ${formatAmount(order.grandTotal)} avant de valider la livraison.`, { fieldErrors: { collected: 'Encaissement obligatoire' } });
       await markPaid(tx, order, 'cash_on_delivery', actor);
     }
@@ -256,6 +262,22 @@ export async function cancelOrderAsCustomer(orderId: string, access: { customerI
       ? { type: 'user', userId: access.userId, name: order.contactName, isStaff: false, permissions: new Set() }
       : { ...systemActor('client'), permissions: new Set() };
     await cancel(tx, order, actor, 'Annulée par le client');
+  });
+}
+
+/**
+ * Règlement d'une vente à crédit déjà remise (donc facturée) : tout le solde ou un acompte, rattaché à la facture ;
+ * la commande passe « payée » une fois le solde atteint.
+ */
+export async function collectCreditOrderPayment(actor: Actor, orderId: string, method: CounterMethod, amount: bigint | null): Promise<CollectResult> {
+  requirePermission(actor, 'payments.collect');
+  return getDb().transaction(async (tx) => {
+    const order = await lockOrder(tx, orderId);
+    const [invoice] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.orderId, order.id));
+    if (order.paymentMethod !== 'on_account' || !invoice) throw new AppError('PRECONDITION_FAILED', 'Cette commande se règle avant ou au moment de la remise.');
+    const result = await collectInvoicePaymentIn(tx, actor, invoice.id, method, amount, { orderInvoice: true });
+    await syncOrderWithInvoice(tx, invoice.id);
+    return result;
   });
 }
 

@@ -22,6 +22,12 @@ export const customers = pgTable(
     email: text(),
     phone: text(),
     internalNotes: text(),
+    /** Paiement différé (vente à crédit) autorisé par un responsable des paiements. */
+    creditAllowed: boolean().notNull().default(false),
+    /** Encours maximal en FCFA ; vide : sans plafond. */
+    creditLimit: bigint({ mode: 'bigint' }),
+    /** Délai de paiement en jours ; vide : délai par défaut. */
+    paymentTermsDays: integer(),
     source: customerSource().notNull().default('web'),
     anonymizedAt: at(),
     archivedAt: at(),

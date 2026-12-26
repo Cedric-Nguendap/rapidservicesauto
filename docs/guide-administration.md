@@ -208,6 +208,31 @@ reste à payer, que l'on peut réduire pour enregistrer un **acompte** (un reçu
   lien de paiement Mobile Money. Vide : aucune relance automatique.
 - Le client voit aussi ce qu'il doit dans **Mon compte**, avec un bouton **Payer**.
 
+### Clients professionnels et bons de commande
+
+- **Particulier ou professionnel** : à la création du client, choisir le type. Pour un professionnel, seule la
+  **raison sociale** est obligatoire ; la personne à contacter, le NIF et le RCCM sont facultatifs. La liste des
+  clients a les onglets **Tous / Particuliers / Professionnels** et une pastille « Pro ».
+- **Numéro de bon de commande du client** : quand une entreprise fournit son propre bon de commande, saisir son
+  numéro sur la commande (nouvelle commande ou carte Client de la commande) ou sur l'intervention. Il figure sur la
+  facture (« Votre bon de commande : … ») et se recherche dans les commandes, interventions et factures. Il n'est
+  plus modifiable une fois la facture émise.
+
+### Vente à crédit (paiement différé)
+
+1. **Autoriser le client** : sur sa fiche, carte **Paiement différé** (réservée au rôle qui gère les paiements) :
+   cocher l'autorisation, fixer un **plafond** (vide = sans plafond) et un **délai** de paiement (30 jours par
+   défaut). La carte affiche l'encours (factures dues et commandes à crédit non facturées) et le disponible.
+2. **Vendre** : au comptoir (**Nouvelle commande**) ou en ligne (client connecté), choisir le paiement
+   **Sur compte**. La vente est refusée si elle dépasse le disponible. L'émission de factures doit être activée.
+3. **Remettre** : la commande se remet sans encaisser. La **facture est émise automatiquement** à la remise, avec
+   l'échéance calculée (aujourd'hui + délai du client).
+4. **Encaisser** : sur la commande, carte **Vente à crédit** : montant (acompte possible) et moyen. Le client peut
+   aussi payer par Mobile Money depuis le suivi de sa commande ou le lien des relances.
+5. **Relances** : identiques aux factures d'atelier (« Échéance et relance », relances automatiques).
+
+Retirer l'autorisation bloque les nouvelles ventes à crédit ; les factures déjà dues restent à encaisser.
+
 ## 7. Notifications
 
 **Administration → Notifications** : historique des e-mails, SMS et messages WhatsApp, échecs (icône d'enveloppe dans l'en-tête),

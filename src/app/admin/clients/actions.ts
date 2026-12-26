@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { addressSchema, vehicleSchema } from '@/app/_shared/schemas';
 import {
-  archiveAddressForCustomer, archiveVehicleForCustomer, deleteCustomer, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer,
+  archiveAddressForCustomer, archiveVehicleForCustomer, deleteCustomer, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer, setCustomerCredit,
 } from '@/modules/customers';
 import { adjustPoints } from '@/modules/engagement';
 import { parseForm, type ActionState } from '@/platform/http/action';
@@ -20,6 +20,15 @@ export async function saveCustomerAction(_: ActionState, form: FormData) {
     const id = await saveCustomer(actor, input);
     if (!input.id) await redirectWithToast(`/admin/clients/${id}`, 'Fiche client créée.');
     return 'Fiche client enregistrée.';
+  });
+}
+
+/** Paiement différé (vente à crédit) : autorisation, plafond et délai, par un responsable des paiements. */
+export async function saveCustomerCreditAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(z.object({ customerId: f.id(), allowed: f.bool(), limit: f.optAmount(), termsDays: f.optInt(1, 365) }), form);
+    await setCustomerCredit(actor, input.customerId, { allowed: input.allowed, limit: input.limit ?? null, termsDays: input.termsDays ?? null });
+    return input.allowed ? 'Paiement différé autorisé.' : 'Paiement différé retiré.';
   });
 }
 
