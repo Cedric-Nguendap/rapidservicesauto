@@ -6,6 +6,7 @@ import { getCategoryTree, getProductForEdit, saveCategory, saveProduct } from '@
 import { saveCustomer, setCustomerCredit } from '@/modules/customers';
 import { adjustStock } from '@/modules/inventory';
 import { notifications } from '@/modules/notifications/infra/schema';
+import { customerHistory } from '@/modules/reporting';
 import { getDb } from '@/platform/db/client';
 import { uuidv7 } from '@/platform/ids';
 import { systemActor, toAuditActor, type Actor } from '@/platform/rbac';
@@ -116,5 +117,19 @@ describe('vente à crédit', () => {
     await setCustomerCredit(root, customerId, { allowed: false, limit: null, termsDays: null });
     await expect(placeBackofficeOrder(clerk, order({ lines: [{ variantId, quantity: 1 }] }))).rejects.toThrow(/pas autorisé/);
     expect((await customerDebts(customerId)).total).toBe(8_000n);
+  });
+
+  it('historique du client : réglé, reste dû, et rien de plus pour qui ne voit pas les factures', async () => {
+    const history = await customerHistory(root, customerId);
+    expect(history.summary).toMatchObject({ invoiced: 24_000n, paid: 16_000n, due: 8_000n, orders: 2, visits: 0 });
+    expect(history.orders!.map((o) => [o.state, o.due])).toEqual([['due', 8_000n], ['paid', 0n]]);
+    expect(history.invoices!.map((i) => [i.state, i.paid, i.due])).toEqual([['due', 0n, 8_000n], ['paid', 16_000n, 0n]]);
+
+    const reader: Actor = { ...clerk, permissions: new Set(['customers.read', 'orders.read']) };
+    const limited = await customerHistory(reader, customerId);
+    expect([limited.money, limited.invoices, limited.interventions]).toEqual([false, null, null]);
+    expect(limited.summary).toMatchObject({ invoiced: 0n, paid: 0n, due: 0n, orders: 2 });
+    expect(limited.orders!.map((o) => [o.state, o.total])).toEqual([['due', 0n], ['paid', 0n]]);
+    await expect(customerHistory({ ...clerk, permissions: new Set() }, customerId)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

@@ -18,18 +18,22 @@ import {
   adjustLoyaltyAction, archiveCustomerAddressAction, deleteCustomerAction, archiveCustomerVehicleAction, saveCustomerAddressAction, saveCustomerCreditAction, saveCustomerVehicleAction,
 } from '../actions';
 import { CustomerForm } from '../customer-form';
+import { HistoryCard, isHistorySection } from './history-card';
+import { customerHistory, isHistoryFilter } from '@/modules/reporting';
 import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Fiche client' };
 
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ historique?: string; paiement?: string }> }) {
   const actor = await requireStaff('customers.read');
-  const customer = await getCustomer(actor, (await params).id);
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const customer = await getCustomer(actor, id);
   if (!customer) notFound();
   const editable = can(actor, 'customers.manage') || can(actor, 'garage.manage');
   const seesMoney = can(actor, 'invoices.read');
-  const [makeList, loyalty, debts, credit] = await Promise.all([
+  const [makeList, loyalty, debts, credit, history] = await Promise.all([
     listMakes(), loyaltySummary(customer.id, 10), seesMoney ? customerDebts(customer.id) : null, seesMoney ? creditStatus(customer.id) : null,
+    customerHistory(actor, customer.id),
   ]);
   const grantsCredit = can(actor, 'payments.manage') && !customer.anonymizedAt;
   const makes = makeList.map((m) => ({ value: m.id, label: m.name }));
@@ -63,6 +67,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-5">
           <Card title="Identité"><CustomerForm values={customer} readOnly={!editable || !!customer.anonymizedAt} /></Card>
+          <HistoryCard customerId={customer.id} history={history} section={isHistorySection(query.historique) ? query.historique : 'interventions'}
+            filter={isHistoryFilter(query.paiement) ? query.paiement : 'tout'} links={{ interventions: can(actor, 'interventions.manage'), orders: can(actor, 'orders.read') }} />
           <Card title={`Véhicules (${customer.vehicles.length})`}>
             <ul className="flex flex-col divide-y divide-steel-100">
               {customer.vehicles.map((v) => (

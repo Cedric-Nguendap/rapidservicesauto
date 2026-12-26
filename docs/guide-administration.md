@@ -210,6 +210,10 @@ reste à payer, que l'on peut réduire pour enregistrer un **acompte** (un reçu
 
 ### Clients professionnels et bons de commande
 
+- **Historique du client** : sur la fiche client, la carte **Historique** résume le facturé, le payé, le reste dû,
+  le nombre de visites à l'atelier et de commandes, puis liste les **interventions**, **commandes** et **factures**
+  avec leur règlement (« Payée », « Reste … », « Non facturée »). Les filtres **Payées / Non payées** isolent ce qui
+  reste à encaisser. Chacun ne voit que les listes et montants permis par son rôle.
 - **Particulier ou professionnel** : à la création du client, choisir le type. Pour un professionnel, seule la
   **raison sociale** est obligatoire ; la personne à contacter, le NIF et le RCCM sont facultatifs. La liste des
   clients a les onglets **Tous / Particuliers / Professionnels** et une pastille « Pro ».
