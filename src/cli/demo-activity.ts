@@ -9,7 +9,7 @@ import { and, eq, inArray, isNull, like } from 'drizzle-orm';
 import { ensureBrand, getCategoryTree } from '@/modules/catalog';
 import { productBrands, products, productVariants } from '@/modules/catalog/infra/schema';
 import { listBanners, saveBanner } from '@/modules/content';
-import { listCustomerVehicles, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer } from '@/modules/customers';
+import { listCustomerVehicles, saveAddressForCustomer, saveCustomer, saveVehicleForCustomer, setCustomerCredit } from '@/modules/customers';
 import { customers } from '@/modules/customers/infra/schema';
 import { moderateReview, submitReview } from '@/modules/engagement';
 import { reviews } from '@/modules/engagement/infra/schema';
@@ -17,20 +17,27 @@ import { listZones } from '@/modules/fulfillment';
 import { addDays, createStaffAppointment, isoWeekday, listPublicServices, listResources, localDay, localInstant } from '@/modules/garage';
 import { ensureDefaultRoles, getUserPermissions, hashPassword, inviteStaff } from '@/modules/identity';
 import { accounts, roles, users } from '@/modules/identity/infra/schema';
-import { assignMechanic, changePhase, openIntervention } from '@/modules/interventions';
+import { interventions } from '@/modules/interventions/infra/schema';
+import { assignMechanic, changePhase, invoiceIntervention, openIntervention, setInterventionPurchaseOrder } from '@/modules/interventions';
+import { collectInvoicePayment, invoicesEnabled } from '@/modules/billing';
+import { invoiceFollowups, invoices } from '@/modules/billing/infra/schema';
 import { listCoupons, listPromotions, saveCoupon, savePromotion } from '@/modules/pricing';
 import { createPurchaseOrder, getPurchaseOrder, receivePurchaseOrder, saveSupplier, sendPurchaseOrder } from '@/modules/purchasing';
 import { suppliers } from '@/modules/purchasing/infra/schema';
 import { createQuote, recordQuoteDecision, sendQuote } from '@/modules/quotes';
 import {
-  addToCart, assignDriver, cancelOrder, completeDelivery, completePickup, dispatchOrder, getOrderForCustomer, markReadyForPickup, placeBackofficeOrder,
+  addToCart, assignDriver, cancelOrder, collectCreditOrderPayment, completeDelivery, completePickup, dispatchOrder, getOrderForCustomer, markReadyForPickup, placeBackofficeOrder,
   placeOrder, startPreparing, type CheckoutInput,
 } from '@/modules/sales';
+import { orders } from '@/modules/sales/infra/schema';
+import { adjustStock, availableQuantities } from '@/modules/inventory';
+import { uuidv7 } from '@/platform/ids';
 import { ensureMake, ensureModel } from '@/modules/vehicles';
+import { getEnv } from '@/platform/config/env';
 import { getDb } from '@/platform/db/client';
 import type { Logger } from '@/platform/logger';
 import { toAuditActor, type Actor } from '@/platform/rbac';
-import { updateSetting } from '@/platform/settings';
+import { getSetting, updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
 
 /** Domaine réservé aux tests (RFC 2606) : aucun message ne peut partir vers une vraie personne. */
@@ -43,18 +50,15 @@ export async function seedActivity(actor: Actor, log: Logger) {
   const staff = await seedStaff(actor);
   await enableDemoCheckout(actor);
 
-  // Le reste ne se crée qu'une fois : la présence du premier client de démonstration fait foi.
-  const [already] = await getDb().select({ id: customers.id }).from(customers).where(eq(customers.email, MAIL('aicha')));
-  if (already) {
-    log.info('Activité de démonstration déjà présente');
-    return;
-  }
+  // Chaque étape vérifie elle-même ce qui existe déjà : une exécution interrompue reprend où elle s'était arrêtée.
   const sku = await variantsBySku();
+  await topUpDemoStock(actor, sku, DEMO_NEEDS);
   const people = await seedCustomers(actor);
   await seedPurchasing(actor, sku);
   await seedOrders(actor, staff, people, sku);
   await seedGarageActivity(actor, staff, people, sku);
-  log.info('Activité de démonstration créée');
+  await seedCreditShowcase(actor, staff, log);
+  log.info('Activité de démonstration à jour');
 }
 
 /* ---------- Catalogue : marques de pièces ---------- */
@@ -141,6 +145,30 @@ async function enableDemoCheckout(actor: Actor) {
   if (!set.has('payment.methods')) await updateSetting('payment.methods', { mobileMoneyOnline: false, cashAtCounter: true, cashOnDelivery: true }, audit);
 }
 
+/* ---------- Stock des articles vendus par la démonstration ---------- */
+
+/** Quantités vendues ou posées par la démonstration (commandes, interventions, ventes à crédit). */
+const DEMO_NEEDS: Record<string, number> = {
+  'DEMO-FR-0418': 3, 'DEMO-FI-0044': 2, 'DEMO-PN-2656': 6, 'DEMO-AC-0004': 1, 'DEMO-CL-0134': 4, 'DEMO-FI-0201': 4,
+  'DEMO-HU-0105': 1, 'DEMO-BA-0080': 1, 'DEMO-FR-0412': 2, 'DEMO-SU-0310': 2,
+};
+
+/**
+ * Une base qui a déjà servi peut avoir épuisé le stock des articles de démonstration : on le complète juste assez
+ * pour que les ventes fictives passent (mouvement d'ajustement tracé). Sur une base neuve, rien ne bouge, et les
+ * alertes de stock bas de la démonstration restent visibles.
+ */
+async function topUpDemoStock(actor: Actor, sku: Skus, needs: Record<string, number>) {
+  const ids = Object.keys(needs).map((code) => sku.get(code)?.variantId).filter((id): id is string => !!id);
+  const available = await getDb().transaction((tx) => availableQuantities(tx, ids));
+  for (const [code, need] of Object.entries(needs)) {
+    const variantId = sku.get(code)?.variantId;
+    if (!variantId) continue;
+    const missing = need - (available.get(variantId) ?? 0);
+    if (missing > 0) await adjustStock(actor, { variantId, quantity: missing, type: 'adjustment', reason: 'Réassort des articles de démonstration', unitCost: null, requestId: uuidv7() });
+  }
+}
+
 /* ---------- Clients ---------- */
 
 interface Person { id: string; name: string; phone: string; vehicleId: string }
@@ -159,10 +187,16 @@ async function seedCustomers(actor: Actor): Promise<Person[]> {
   ];
   const people: Person[] = [];
   for (const [i, [key, name, phone, type, companyName, district, plate, year]] of list.entries()) {
-    const id = await saveCustomer(actor, {
+    const [known] = await getDb().select({ id: customers.id }).from(customers).where(eq(customers.email, MAIL(key)));
+    const knownVehicle = known && (await listCustomerVehicles(known.id))[0];
+    if (known && knownVehicle) {
+      people.push({ id: known.id, name, phone, vehicleId: knownVehicle.id });
+      continue;
+    }
+    const id = known?.id ?? await saveCustomer(actor, {
       id: null, type, name, companyName, taxId: null, tradeRegister: null, email: MAIL(key), phone, internalNotes: 'Client fictif créé par le jeu de démonstration.', source: i % 2 ? 'phone' : 'counter',
     });
-    await saveAddressForCustomer(actor, id, null, {
+    if (!known) await saveAddressForCustomer(actor, id, null, {
       label: 'Domicile', recipientName: name, phone, city: 'Libreville', district, landmark: 'Repère fictif (démo)', street: null, additionalInfo: null, isDefault: true, deliveryZoneId: zone?.id ?? null,
     });
     await saveVehicleForCustomer(actor, id, null, {
@@ -186,6 +220,8 @@ async function variantsBySku(): Promise<Skus> {
 }
 
 async function seedPurchasing(actor: Actor, sku: Skus) {
+  const [done] = await getDb().select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.code, 'DEMO-PIECES'));
+  if (done) return;
   const supplier = async (code: string, name: string, leadTimeDays: number) => {
     const [known] = await getDb().select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.code, code));
     return known?.id ?? saveSupplier(actor, {
@@ -216,8 +252,10 @@ async function seedOrders(actor: Actor, staff: DemoStaff, people: Person[], sku:
   const v = (code: string) => sku.get(code)!.variantId;
   const [aicha, jean, transports, mireille, patrick] = people as [Person, Person, Person, Person, Person];
 
+  const noted = async (note: string) => !!(await getDb().select({ id: orders.id }).from(orders).where(eq(orders.customerNote, note)).limit(1))[0];
+  if (await noted('Flotte de véhicules (démo)')) return;
   // Vente au comptoir remise et encaissée : commande terminée (ouvre le droit à un avis).
-  await placeBackofficeOrder(actor, {
+  if (!(await noted('Vente comptoir (démo)'))) await placeBackofficeOrder(actor, {
     customerId: aicha.id, contactName: null, contactPhone: null, contactEmail: null, lines: [{ variantId: v('DEMO-FR-0418'), quantity: 1 }, { variantId: v('DEMO-FI-0044'), quantity: 2 }],
     paymentMethod: 'cash_counter', collect: 'cash_counter', handOver: true, note: 'Vente comptoir (démo)',
   });
@@ -283,6 +321,8 @@ async function seedOrders(actor: Actor, staff: DemoStaff, people: Person[], sku:
 /* ---------- Atelier : rendez-vous, devis, interventions ---------- */
 
 async function seedGarageActivity(actor: Actor, staff: DemoStaff, people: Person[], sku: Skus) {
+  const [done] = await getDb().select({ id: interventions.id }).from(interventions).where(eq(interventions.reportedProblem, 'Vibrations au freinage (démo).'));
+  if (done) return;
   const services = await listPublicServices();
   const service = (name: string) => services.find((s) => s.name === name)?.id;
   const lift = (await listResources(actor)).find((r) => r.type === 'lift' && r.isActive)?.id ?? null;
@@ -340,4 +380,94 @@ async function seedGarageActivity(actor: Actor, staff: DemoStaff, people: Person
   });
   await assignMechanic(actor, diagnosis.id, staff.mechanic.userId!, 'lead');
   await changePhase(actor, diagnosis.id, 'diagnosis', null);
+}
+
+/* ---------- Clients professionnels, bons de commande et vente à crédit ---------- */
+
+/**
+ * Client professionnel autorisé au paiement différé, avec un historique varié : ventes à crédit (acompte, en
+ * retard, en cours), vente payée, interventions payée, avec reste à payer et en cours, numéros de bon de commande.
+ * Bloc à part (marqueur : son propre client), ajouté aussi à une base déjà garnie par une version précédente.
+ * Les factures ne sont créées que hors production et si la facturation est configurée : une facture fictive
+ * consommerait un numéro de la séquence légale.
+ */
+async function seedCreditShowcase(actor: Actor, staff: DemoStaff, log: Logger) {
+  const db = getDb();
+  const [known] = await db.select({ id: customers.id }).from(customers).where(eq(customers.email, MAIL('logistique')));
+  if (known) return;
+  const logistique = await saveCustomer(actor, {
+    id: null, type: 'business', name: 'Nadège Exemple (démo)', companyName: 'Exemple Logistique SA (démo)', taxId: 'NIF-DEMO-000123', tradeRegister: 'RCCM-DEMO-LBV-2021-B-0456',
+    email: MAIL('logistique'), phone: '+24177000106', internalNotes: 'Client professionnel fictif (démo) : flotte de 12 utilitaires, paiement à 30 jours.', source: 'phone',
+  });
+  await setCustomerCredit(actor, logistique, { allowed: true, limit: 2_000_000n, termsDays: 30 });
+  const [transports] = await db.select({ id: customers.id }).from(customers).where(eq(customers.email, MAIL('transports')));
+  if (transports) await setCustomerCredit(actor, transports.id, { allowed: true, limit: 500_000n, termsDays: 15 });
+
+  const billing = getEnv().APP_ENV !== 'production' && (await invoicesEnabled()) && !!(await getSetting('company.legal_name')) && !!(await getSetting('billing.legal_mentions'));
+  if (!billing) {
+    log.info('Vente à crédit de démonstration : client créé, sans factures (production ou facturation non configurée)');
+    return;
+  }
+  const sku = await variantsBySku();
+  const v = (code: string) => sku.get(code)!.variantId;
+  const sale = (lines: [string, number][], over: Partial<Parameters<typeof placeBackofficeOrder>[1]>) => placeBackofficeOrder(actor, {
+    customerId: logistique, contactName: null, contactPhone: null, contactEmail: null, lines: lines.map(([code, quantity]) => ({ variantId: v(code), quantity })),
+    paymentMethod: 'on_account', collect: null, handOver: true, note: null, ...over,
+  });
+
+  // Vente à crédit remise, acompte versé : reste à payer, échéance dans 30 jours.
+  const partial = await sale([['DEMO-FR-0418', 2], ['DEMO-FI-0201', 2]], { purchaseOrderNumber: 'BC-LOG-2026-014', note: 'Entretien de la flotte (démo)' });
+  await collectCreditOrderPayment(actor, partial.id, 'bank_transfer', 20_000n);
+
+  // Vente à crédit remise et non payée, échéance dépassée (date reculée pour la démonstration).
+  const late = await sale([['DEMO-CL-0134', 3]], { purchaseOrderNumber: 'BC-LOG-2026-021' });
+  const [lateInvoice] = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.orderId, late.id));
+  const past = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+  if (lateInvoice) await db.update(invoiceFollowups).set({ dueDate: past }).where(eq(invoiceFollowups.invoiceId, lateInvoice.id));
+
+  // Vente à crédit en préparation : compte dans l'encours, pas encore facturée.
+  await sale([['DEMO-PN-2656', 2]], { handOver: false, purchaseOrderNumber: 'BC-LOG-2026-030' });
+  // Vente comptant réglée.
+  await sale([['DEMO-FI-0201', 1]], { paymentMethod: 'cash_counter', collect: 'cash_counter' });
+
+  const vehicleText = 'Toyota Hiace 2019, DEMO-106-F (fictif)';
+  const workshop = async (problem: string, purchaseOrderNumber: string | null) => {
+    const { id } = await openIntervention(actor, {
+      customerId: logistique, contactName: null, contactPhone: null, contactEmail: null, customerVehicleId: null, vehicleText,
+      appointmentId: null, quoteId: null, reportedProblem: problem, mileageIn: 120_000, estimatedCompletionAt: null,
+    });
+    if (purchaseOrderNumber) await setInterventionPurchaseOrder(actor, id, purchaseOrderNumber);
+    await assignMechanic(actor, id, staff.mechanic.userId!, 'lead');
+    return id;
+  };
+  const finish = async (id: string) => {
+    await changePhase(actor, id, 'diagnosis', null);
+    await changePhase(actor, id, 'in_progress', null);
+    await changePhase(actor, id, 'done', null);
+  };
+
+  // Intervention facturée, payée et restituée.
+  const paid = await workshop('Vidange et contrôle des 120 000 km (démo).', 'BC-LOG-2026-009');
+  await finish(paid);
+  const paidInvoice = await invoiceIntervention(actor, paid, [
+    { lineType: 'labor', description: 'Vidange et contrôle général', quantity: '1', unitPrice: 25_000n },
+    { lineType: 'fee', description: 'Recyclage des huiles usagées', quantity: '1', unitPrice: 2_000n },
+  ]);
+  await collectInvoicePayment(actor, paidInvoice.id, 'bank_transfer');
+  await changePhase(actor, paid, 'ready', null);
+  await changePhase(actor, paid, 'released', null);
+
+  // Intervention restituée avec un reste à payer, accord et échéance.
+  const owed = await workshop('Embrayage qui patine (démo).', 'BC-LOG-2026-017');
+  await finish(owed);
+  const owedInvoice = await invoiceIntervention(actor, owed, [{ lineType: 'labor', description: 'Remplacement du kit d’embrayage', quantity: '1', unitPrice: 85_000n }]);
+  await collectInvoicePayment(actor, owedInvoice.id, 'cash_counter', 30_000n);
+  await changePhase(actor, owed, 'ready', null);
+  const due = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  await changePhase(actor, owed, 'released', 'Solde à la fin du mois, accord du gérant (démo).', undefined, { dueDate: due });
+
+  // Intervention en cours : pas encore facturée.
+  const open = await workshop('Bruit au train avant (démo).', null);
+  await changePhase(actor, open, 'diagnosis', null);
+  log.info('Vente à crédit de démonstration créée (client professionnel, factures et historique)');
 }
