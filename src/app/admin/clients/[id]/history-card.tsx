@@ -22,7 +22,7 @@ function Tile({ label, value, tone }: { label: string; value: string; tone?: 'da
   return (
     <div className="flex flex-col gap-1 rounded-sm border border-steel-200 bg-steel-50 px-4 py-3">
       <dt className="text-xs font-semibold tracking-wider text-steel-500 uppercase">{label}</dt>
-      <dd className={cn('font-display text-2xl font-bold tabular-nums', tone === 'danger' && 'text-danger-700', tone === 'success' && 'text-success-700')}>{value}</dd>
+      <dd className={cn('font-display text-xl font-bold tabular-nums whitespace-nowrap', tone === 'danger' && 'text-danger-700', tone === 'success' && 'text-success-700')}>{value}</dd>
     </div>
   );
 }
@@ -50,7 +50,7 @@ export function HistoryCard({ customerId, history, section, filter, links }: {
   return (
     <div id="historique" className="scroll-mt-24">
       <Card title="Historique">
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
           {money && <Tile label="Facturé" value={fcfa(summary.invoiced)} />}
           {money && <Tile label="Payé" value={fcfa(summary.paid)} tone="success" />}
           {money && <Tile label="Reste dû" value={fcfa(summary.due)} tone={summary.due > 0n ? 'danger' : undefined} />}
@@ -72,7 +72,7 @@ export function HistoryCard({ customerId, history, section, filter, links }: {
         {current === 'interventions' && history.interventions && (
           <DataTable rows={keep(history.interventions)} rowKey={(r) => r.id} empty={empty} columns={[
             { header: 'Intervention', primary: true, cell: (r) => links.interventions ? <Link href={`/admin/interventions/${r.id}` as Route} className="font-mono">{r.number}</Link> : <span className="font-mono">{r.number}</span> },
-            { header: 'Date', cell: (r) => formatDate(r.checkedInAt) },
+            { header: 'Date', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.checkedInAt)}</span> },
             { header: 'Véhicule', cell: (r) => r.vehicle ?? '—' },
             { header: 'Étape', cell: (r) => <Pill tone={PHASE_TONES[r.phase]}>{PHASES[r.phase]}</Pill> },
             ...(money ? [{ header: 'Montant', align: 'right' as const, cell: (r: (typeof history.interventions)[number]) => (r.invoice ? fcfa(r.invoice.total) : '—') }] : []),
@@ -82,7 +82,7 @@ export function HistoryCard({ customerId, history, section, filter, links }: {
         {current === 'commandes' && history.orders && (
           <DataTable rows={keep(history.orders)} rowKey={(r) => r.id} empty={empty} columns={[
             { header: 'Commande', primary: true, cell: (r) => links.orders ? <Link href={`/admin/commandes/${r.id}` as Route} className="font-mono">{r.number}</Link> : <span className="font-mono">{r.number}</span> },
-            { header: 'Date', cell: (r) => formatDate(r.placedAt) },
+            { header: 'Date', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.placedAt)}</span> },
             { header: 'Statut', cell: (r) => <Pill tone={ORDER_STATUS_TONES[r.status]}>{ORDER_STATUS_LABELS[r.status]}</Pill> },
             ...(money ? [{ header: 'Montant', align: 'right' as const, cell: (r: (typeof history.orders)[number]) => fcfa(r.total) }] : []),
             { header: 'Règlement', cell: (r) => <Settlement state={r.state} due={r.due} money={money} /> },
@@ -90,8 +90,8 @@ export function HistoryCard({ customerId, history, section, filter, links }: {
         )}
         {current === 'factures' && history.invoices && (
           <DataTable rows={keep(history.invoices)} rowKey={(r) => r.id} empty={empty} columns={[
-            { header: 'Facture', primary: true, cell: (r) => <a href={`/api/documents/facture/${r.id}`} target="_blank" rel="noopener" className="font-mono">{r.number}</a> },
-            { header: 'Date', cell: (r) => formatDate(r.issuedAt) },
+            { header: 'Facture', primary: true, cell: (r) => <a href={`/api/documents/facture/${r.id}`} target="_blank" rel="noopener" className="font-mono whitespace-nowrap">{r.number}</a> },
+            { header: 'Date', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.issuedAt)}</span> },
             { header: 'Origine', cell: (r) => r.interventionId ? (links.interventions ? <Link href={`/admin/interventions/${r.interventionId}` as Route}>Atelier</Link> : 'Atelier')
               : r.orderId ? (links.orders ? <Link href={`/admin/commandes/${r.orderId}` as Route}>Commande</Link> : 'Commande') : '—' },
             { header: 'Montant', align: 'right', cell: (r) => fcfa(r.total) },

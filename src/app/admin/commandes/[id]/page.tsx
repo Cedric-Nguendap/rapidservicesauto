@@ -275,11 +275,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   ]} />
                   {credit.note && <p className="text-sm whitespace-pre-line text-steel-700">{credit.note}</p>}
                   {credit.due > 0n && collect && (
-                    <ActionForm key={credit.due.toString()} action={collectCreditOrderAction} success="toast" className="flex flex-row flex-wrap items-end gap-3 border-t border-steel-200 pt-3">
+                    <ActionForm key={credit.due.toString()} action={collectCreditOrderAction} success="toast" className="flex flex-col gap-3 border-t border-steel-200 pt-3">
                       <input type="hidden" name="orderId" value={order.id} />
-                      <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={credit.due.toString()} hint="Un montant inférieur enregistre un acompte." className="w-40" />
-                      <SelectField label="Moyen" name="method" options={COLLECT} />
-                      <SubmitButton size="md" variant="neutral">Encaisser</SubmitButton>
+                      <div className="grid grid-cols-2 gap-3">
+                        <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={credit.due.toString()} />
+                        <SelectField label="Moyen" name="method" options={COLLECT} />
+                      </div>
+                      <p className="text-xs text-steel-500">Un montant inférieur au reste enregistre un acompte.</p>
+                      <SubmitButton size="md" variant="neutral" className="self-start">Encaisser</SubmitButton>
                     </ActionForm>
                   )}
                   {credit.due > 0n && collect && (
