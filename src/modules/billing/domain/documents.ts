@@ -46,6 +46,17 @@ export interface ReceiptSnapshot {
   methodLabel: string;
   providerReference: string | null;
   paymentReference: string;
+  /**
+   * Situation au moment du paiement (montants en texte, JSON) : total dû, déjà réglé avant ce paiement, reste
+   * après. Un reste positif fait du reçu un « reçu d'acompte ». Absent sur les reçus émis avant cet ajout.
+   */
+  balance?: { total: string; paidBefore: string; remaining: string } | null;
+}
+
+/** Situation d'un reçu : total, déjà réglé, ce paiement, reste (jamais négatif). */
+export function receiptBalance(total: bigint, paidBefore: bigint, amount: bigint): { total: string; paidBefore: string; remaining: string } {
+  const remaining = total - paidBefore - amount;
+  return { total: total.toString(), paidBefore: paidBefore.toString(), remaining: (remaining > 0n ? remaining : 0n).toString() };
 }
 
 export const LINE_TYPES = ['part', 'labor', 'fee', 'discount', 'shipping'] as const;

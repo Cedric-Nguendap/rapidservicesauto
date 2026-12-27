@@ -69,7 +69,7 @@ export async function collectInvoicePaymentIn(
   const invoice = await lockInvoice(tx, invoiceId);
   // Une facture de commande s'encaisse depuis la commande (vente à crédit), qui met aussi à jour son statut de paiement.
   if (!invoice.interventionId && !(options.orderInvoice && invoice.orderId)) throw new AppError('PRECONDITION_FAILED', 'Une facture de commande s’encaisse depuis la commande.');
-  const { due } = (await invoiceBalance(tx, invoice.id))!;
+  const { due, paid } = (await invoiceBalance(tx, invoice.id))!;
   const collected = amount ?? due;
   const problem = checkCollectAmount(collected, due);
   if (problem) throw new AppError(due <= 0n ? 'CONFLICT' : 'VALIDATION_FAILED', problem, { fieldErrors: { amount: problem } });
@@ -77,6 +77,7 @@ export async function collectInvoicePaymentIn(
   const receiptId = await issueReceipt(tx, {
     paymentId: payment.id, paymentReference: payment.reference, orderId: null, orderNumber: null, invoiceNumber: invoice.number,
     customerId: invoice.customerId, payerName: invoice.billTo.companyName ?? invoice.billTo.name, amount: collected, methodLabel: COUNTER_METHOD_LABELS[method], providerReference: null,
+    balance: { total: due + paid, paidBefore: paid },
   });
   await recordAudit(tx, {
     actor: toAuditActor(actor), action: 'invoice.payment_collected', entityType: 'invoice', entityId: invoice.id,
@@ -97,9 +98,12 @@ export async function applyInvoicePayment(tx: Transaction, payment: Payment): Pr
   if (!payment.invoiceId) return;
   const invoice = await lockInvoice(tx, payment.invoiceId);
   const payer = invoice.billTo.companyName ?? invoice.billTo.name;
+  // Le paiement est déjà « réussi » ici : il figure dans le solde relu.
+  const { due, paid } = (await invoiceBalance(tx, invoice.id))!;
   const receiptId = await issueReceipt(tx, {
     paymentId: payment.id, paymentReference: payment.reference, orderId: null, orderNumber: null, invoiceNumber: invoice.number, customerId: invoice.customerId,
     payerName: payer, amount: payment.amount, methodLabel: `Mobile Money${payment.providerChannel ? ` (${payment.providerChannel})` : ''}`, providerReference: payment.providerTransactionId,
+    balance: { total: due + paid, paidBefore: paid - payment.amount },
   });
   await recordAudit(tx, {
     actor: { type: 'webhook', source: 'pawapay' }, action: 'invoice.payment_received', entityType: 'invoice', entityId: invoice.id,

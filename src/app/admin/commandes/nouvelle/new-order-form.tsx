@@ -167,6 +167,10 @@ export function NewOrderForm({ onlineAvailable, canCollect, vatRateBps }: { onli
             <SelectField label="Encaisser maintenant" name="collect" value={collect} onChange={(e) => setCollect(e.target.value)}
               options={[{ value: '', label: 'Non, plus tard' }, { value: 'cash_counter', label: 'Espèces' }, { value: 'card_terminal', label: 'Carte (TPE)' }, { value: 'bank_transfer', label: 'Virement' }, { value: 'other', label: 'Autre' }]} />
           )}
+          {payment === 'cash_counter' && canCollect && !!collect && (
+            <TextField label="Montant encaissé (FCFA)" name="collectAmount" inputMode="numeric" placeholder="Totalité"
+              hint="Vide : la totalité. Un montant inférieur enregistre un acompte (reçu d’acompte) ; les articles restent alors au garage jusqu’au solde." />
+          )}
           {handOverAllowed && <CheckboxField name="handOver" label="Remettre les articles maintenant (vente au comptoir)" hint={onAccount ? 'Le stock est sorti, la commande terminée et la facture émise.' : 'Le stock est sorti et la commande terminée.'} />}
           <TextField label="N° de bon de commande du client" name="purchaseOrderNumber" maxLength={60} hint="Facultatif (professionnels) : repris sur la facture et cherchable." />
           <TextField label="Note interne ou demande du client" name="note" />

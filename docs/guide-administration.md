@@ -153,6 +153,25 @@ Points clés :
 
 **Ventes → Paiements** liste tous les encaissements et remboursements.
 
+**Encaisser une commande ou une intervention, en une ou plusieurs fois**
+
+| Où | Comment | Moyens |
+| --- | --- | --- |
+| Nouvelle commande (comptoir) | « Encaisser maintenant » + **Montant encaissé** : vide = la totalité, moins = acompte (les articles restent au garage jusqu'au solde) | Espèces, carte (TPE), virement, autre |
+| Commande, carte **Actions** | Total, payé et **reste** ; **Encaisser** propose le reste, un montant inférieur enregistre un acompte | Espèces, carte, virement, autre |
+| Commande ou intervention | **Demander un paiement Mobile Money** : numéro du client, opérateur, montant (reste ou acompte). Le client valide sur son téléphone avec son code secret | Mobile Money (PawaPay) |
+| Remise (retrait ou livraison) | Le **reste** est exigé avant de remettre (sauf vente à crédit) | Espèces, carte… / livreur |
+| Intervention, carte facture | **Encaisser** (reste ou acompte), puis restitution avec reste à payer si besoin | Espèces, carte, virement, autre |
+| Espace client | Le client paie en ligne une commande Mobile Money, le **reste après un acompte**, une facture d'atelier ou de vente à crédit | Mobile Money (PawaPay) |
+
+- **Traçabilité** : la carte **Paiements** de la commande liste chaque paiement (référence, moyen, montant,
+  statut, encaissé par, date) avec **son reçu**. Le statut affiché est « Acompte versé » tant qu'il reste à payer.
+- **Reçus** : un reçu par paiement. S'il reste un montant dû, c'est un **« Reçu d'acompte »** qui indique le
+  montant total, le déjà réglé, le montant reçu et le **reste à payer** : c'est le document à remettre pour un
+  paiement partiel. La facture, une fois émise, indique aussi « Déjà réglé à ce jour » et le reste à payer.
+- Une demande Mobile Money en attente apparaît dans les paiements avec « Vérifier maintenant » ; pendant ce
+  temps, aucun autre encaissement n'est possible sur la commande (pas de double paiement).
+
 - Mobile Money : le paiement n'est validé qu'après confirmation par PawaPay. Un paiement « en attente »
   est revérifié automatiquement ; il n'y a rien à faire.
 - **Remboursement** : depuis la commande, montant plafonné à ce qui a été encaissé. Mobile Money : renvoyé

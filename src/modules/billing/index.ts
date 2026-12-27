@@ -9,7 +9,7 @@ export {
   customerDebts, customerDebtTotal, debtSummary, invoiceFollowup, remindInvoiceNow, saveFollowup, sendPaymentReminders, updateInvoiceFollowup,
   type CustomerDebt, type FollowupInput, type InvoiceStatusFilter,
 } from './application/debts';
-export { MAX_PAYMENT_REMINDERS, isOverdue, dayOf } from './domain/debts';
+export { MAX_PAYMENT_REMINDERS, isOverdue, dayOf, checkCollectAmount } from './domain/debts';
 export {
   renderDeliveryNote, renderDocument, renderGoodsReceipt, renderPurchaseOrder, renderQuote,
   type DeliveryNotePdfData, type GoodsReceiptPdfData, type PurchaseOrderPdfData, type QuotePdfData,

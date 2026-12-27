@@ -11,7 +11,7 @@ import { adjustStock } from '@/modules/inventory';
 import { notifications } from '@/modules/notifications/infra/schema';
 import { payments } from '@/modules/payments/infra/schema';
 import { createQuote, recordQuoteDecision, saveQuoteDraft, sendQuote } from '@/modules/quotes';
-import { checkPayment, startInvoicePayment } from '@/modules/sales';
+import { checkPayment, requestInvoiceMobileMoney, startInvoicePayment } from '@/modules/sales';
 import { getDb } from '@/platform/db/client';
 import { uuidv7 } from '@/platform/ids';
 import { systemActor, toAuditActor } from '@/platform/rbac';
@@ -237,6 +237,22 @@ describe('impayés', () => {
     await collectInvoicePayment(root, invoiceId, 'cash_counter');
     expect((await customerDebts(customerId)).total).toBe(0n);
     await expect(remindInvoiceNow(root, invoiceId)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+describe('paiements partiels d’une facture d’atelier', () => {
+  it('reçus d’acompte avec la situation, demande Mobile Money du personnel pour une partie du solde', async () => {
+    const { invoice } = await invoiced({ contactPhone: '+241 62 44 55 66', contactName: 'Client acomptes' });
+    const grand = 20_000n;
+    const first = await collectInvoicePayment(root, invoice.id, 'cash_counter', 5_000n);
+    const [r1] = await getDb().select().from(receipts).where(eq(receipts.id, first.receiptId));
+    expect(r1!.snapshot.balance).toEqual({ total: '20000', paidBefore: '0', remaining: '15000' });
+
+    await expect(requestInvoiceMobileMoney(root, invoice.id, { phone: '+24174345678', operator: 'AIRTEL_GAB', amount: grand, url: 'https://exemple.test/suivi' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const started = await requestInvoiceMobileMoney(root, invoice.id, { phone: '+24174345678', operator: 'AIRTEL_GAB', amount: 2_000n, url: 'https://exemple.test/suivi' });
+    expect(await checkPayment(started.paymentId)).toBe('completed');
+    const [r2] = await getDb().select().from(receipts).innerJoin(payments, eq(payments.id, receipts.paymentId)).where(eq(payments.id, started.paymentId));
+    expect(r2!.receipts.snapshot.balance).toEqual({ total: grand.toString(), paidBefore: '5000', remaining: (grand - 7_000n).toString() });
   });
 });
 

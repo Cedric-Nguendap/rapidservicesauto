@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { listCustomers } from '@/modules/customers';
 import { getActor } from '@/modules/identity/session';
 import {
-  assignDriver, cancelOrder, checkPayment, collectCreditOrderPayment, creditStatus, DEFAULT_PAYMENT_TERMS_DAYS, collectPayment, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, setOrderPurchaseOrder, startPreparing,
+  assignDriver, cancelOrder, checkPayment, collectCreditOrderPayment, collectOrderPayment, creditStatus, requestOrderMobileMoney, DEFAULT_PAYMENT_TERMS_DAYS, completeDelivery, completePickup, dispatchOrder, failDelivery, invoiceOrder, markReadyForPickup, placeBackofficeOrder, refundOrder, searchSellableVariants, setOrderPurchaseOrder, startPreparing,
 } from '@/modules/sales';
 import { issueCreditNote } from '@/modules/billing';
 import { fcfa } from '@/ui/display';
+import { AppError } from '@/platform/errors';
 import { can, requirePermission } from '@/platform/rbac';
 import { parseForm, type ActionState } from '@/platform/http/action';
 import { redirectWithToast } from '@/platform/http/flash';
@@ -27,11 +28,22 @@ export async function orderStepAction(_: ActionState, form: FormData) {
   });
 }
 
+/** Encaissement au garage : tout le reste à payer, ou un acompte (montant saisi). Un reçu par paiement. */
 export async function collectPaymentAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
-    const input = parseForm(orderId.extend({ method: z.enum(MANUAL) }), form);
-    await collectPayment(actor, input.orderId, input.method);
-    return 'Paiement enregistré.';
+    const input = parseForm(orderId.extend({ method: z.enum(MANUAL), amount: f.optAmount() }), form);
+    const { amount, due } = await collectOrderPayment(actor, input.orderId, input.method, input.amount ?? null);
+    return due > 0n ? `Acompte de ${fcfa(amount)} encaissé : reçu émis, reste ${fcfa(due)}.` : `Paiement de ${fcfa(amount)} encaissé : commande réglée.`;
+  });
+}
+
+/** Demande de paiement Mobile Money envoyée au téléphone du client (solde ou acompte). */
+export async function requestOrderMobileMoneyAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(orderId.extend({ phone: f.text(30), operator: f.text(40), amount: f.optAmount() }), form);
+    const result = await requestOrderMobileMoney(actor, input.orderId, { phone: input.phone, operator: input.operator, amount: input.amount ?? null });
+    if (result.state === 'failed') throw new AppError('PRECONDITION_FAILED', `Demande refusée par l’opérateur : ${result.message}`);
+    return 'Demande envoyée : le client valide le paiement sur son téléphone. Le reçu sera émis à la confirmation.';
   });
 }
 
@@ -87,7 +99,7 @@ export async function refundOrderAction(_: ActionState, form: FormData) {
 
 export async function checkPaymentAction(_: ActionState, form: FormData) {
   return staffAction(async (actor) => {
-    requirePermission(actor, 'payments.read', 'orders.manage');
+    requirePermission(actor, 'payments.read', 'payments.collect', 'orders.manage');
     const state = await checkPayment(parseForm(z.object({ paymentId: f.id() }), form).paymentId, 'staff');
     return { pending: 'Toujours en attente chez l’opérateur.', completed: 'Paiement confirmé.', failed: 'Paiement échoué.' }[state];
   });
@@ -165,6 +177,7 @@ const newOrderSchema = z.object({
   }),
   paymentMethod: z.enum(['cash_counter', 'mobile_money_online', 'on_account']),
   collect: z.enum([...MANUAL, '']).optional().transform((v) => (v ? v : null)),
+  collectAmount: f.optAmount(),
   handOver: f.bool(),
   note: f.optText(500),
   purchaseOrderNumber: f.optText(60),

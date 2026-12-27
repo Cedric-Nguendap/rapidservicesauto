@@ -9,7 +9,7 @@ import { requirePermission, toAuditActor, type Actor } from '@/platform/rbac';
 import { nextNumber } from '@/platform/sequences';
 import { getSetting } from '@/platform/settings';
 import {
-  checkInvoiceTotals, creditableAmount, invoiceTax, taxFromInclusive, type BillToSnapshot, type DocumentTax, type InvoiceLineInput, type SellerSnapshot,
+  checkInvoiceTotals, creditableAmount, invoiceTax, receiptBalance, taxFromInclusive, type BillToSnapshot, type DocumentTax, type InvoiceLineInput, type SellerSnapshot,
 } from '../domain/documents';
 import { payments } from '@/modules/payments/infra/schema';
 import { isOverdue } from '../domain/debts';
@@ -41,6 +41,8 @@ export interface ReceiptInput {
   amount: bigint;
   methodLabel: string;
   providerReference: string | null;
+  /** Situation avant ce paiement : total dû et déjà réglé (reçu d'acompte s'il reste à payer). */
+  balance?: { total: bigint; paidBefore: bigint } | null;
 }
 
 /** Émet le reçu d'un paiement réussi, dans la transaction du paiement. Idempotent : un seul reçu par paiement. */
@@ -56,6 +58,7 @@ export async function issueReceipt(tx: Transaction, input: ReceiptInput): Promis
     snapshot: {
       seller: await sellerSnapshot(tx), payerName: input.payerName, orderNumber: input.orderNumber, invoiceNumber: input.invoiceNumber ?? null, methodLabel: input.methodLabel,
       providerReference: input.providerReference, paymentReference: input.paymentReference,
+      balance: input.balance ? receiptBalance(input.balance.total, input.balance.paidBefore, input.amount) : null,
     },
   }).returning({ id: receipts.id });
   return row!.id;
@@ -148,7 +151,7 @@ export async function issueCreditNote(actor: Actor, invoiceId: string, input: { 
 /* ---------- Consultation ---------- */
 
 export interface OrderDocuments {
-  receipts: { id: string; number: string; amount: bigint; issuedAt: Date }[];
+  receipts: { id: string; number: string; amount: bigint; issuedAt: Date; paymentId: string }[];
   invoice: { id: string; number: string; grandTotal: bigint; issuedAt: Date; credited: bigint } | null;
   creditNotes: { id: string; number: string; amount: bigint; reason: string; issuedAt: Date }[];
 }
@@ -156,7 +159,7 @@ export interface OrderDocuments {
 export async function listOrderDocuments(orderId: string): Promise<OrderDocuments> {
   const db = getDb();
   const [receiptRows, [invoice]] = await Promise.all([
-    db.select({ id: receipts.id, number: receipts.number, amount: receipts.amount, issuedAt: receipts.issuedAt }).from(receipts).where(eq(receipts.orderId, orderId)).orderBy(asc(receipts.issuedAt)),
+    db.select({ id: receipts.id, number: receipts.number, amount: receipts.amount, issuedAt: receipts.issuedAt, paymentId: receipts.paymentId }).from(receipts).where(eq(receipts.orderId, orderId)).orderBy(asc(receipts.issuedAt)),
     db.select({ id: invoices.id, number: invoices.number, grandTotal: invoices.grandTotal, issuedAt: invoices.issuedAt }).from(invoices).where(eq(invoices.orderId, orderId)),
   ]);
   const notes = invoice
@@ -197,7 +200,10 @@ export async function loadInvoice(id: string) {
   const [invoice] = await getDb().select().from(invoices).where(eq(invoices.id, id));
   if (!invoice) return null;
   const lines = await getDb().select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.position));
-  return { ...invoice, lines, credited: await creditedFor(getDb(), id) };
+  // Déjà réglé : paiements de la facture, ou de sa commande (vente payée avant la facture).
+  const [{ paid } = { paid: 0n }] = await getDb().select({ paid: sql<string>`coalesce(sum(${payments.amount}), 0)::text`.mapWith((v) => BigInt(v ?? 0)) }).from(payments)
+    .where(and(eq(payments.status, 'completed'), invoice.orderId ? or(eq(payments.invoiceId, id), eq(payments.orderId, invoice.orderId)) : eq(payments.invoiceId, id)));
+  return { ...invoice, lines, credited: await creditedFor(getDb(), id), paid };
 }
 
 export async function loadCreditNote(id: string) {

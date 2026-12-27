@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { requireStaff } from '@/modules/identity/session';
 import {
-  FULFILLMENT_LABELS, listOrders, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, ORDER_TABS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES, type OrderTab,
+  FULFILLMENT_LABELS, listOrders, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, ORDER_TABS, type OrderTab, paymentLabel, paymentTone,
 } from '@/modules/sales';
 import { buttonClass } from '@/ui/button';
 import { DataTable, fcfa, formatDateTime, PageHeader, Pagination, Pill, TabLinks } from '@/ui/display';
@@ -32,7 +32,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         { header: 'Réception', cell: (r) => FULFILLMENT_LABELS[r.fulfillmentMethod] },
         { header: 'Articles', align: 'right', cell: (r) => r.items },
         { header: 'Total', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{fcfa(r.grandTotal)}</span> },
-        { header: 'Statut', cell: (r) => <span className="flex flex-wrap gap-1"><Pill tone={ORDER_STATUS_TONES[r.status]}>{ORDER_STATUS_LABELS[r.status]}</Pill><Pill tone={PAYMENT_STATUS_TONES[r.paymentStatus]}>{PAYMENT_STATUS_LABELS[r.paymentStatus]}</Pill></span> },
+        { header: 'Statut', cell: (r) => <span className="flex flex-wrap gap-1"><Pill tone={ORDER_STATUS_TONES[r.status]}>{ORDER_STATUS_LABELS[r.status]}</Pill><Pill tone={paymentTone(r)}>{paymentLabel(r)}</Pill></span> },
         { header: 'Passée le', cell: (r) => formatDateTime(r.placedAt) },
       ]} />
       <Pagination page={page} pageCount={pageCount} hrefFor={(p) => href(tab, p)} />

@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { requirePaymentGateway, type ProviderCheck } from '@/integrations/pawapay';
-import { applyInvoicePayment, invoiceBalance, issueReceipt, notifyInvoicePaymentFailed } from '@/modules/billing';
+import { applyInvoicePayment, checkCollectAmount, invoiceBalance, issueReceipt, notifyInvoicePaymentFailed } from '@/modules/billing';
 import { invoices } from '@/modules/billing/infra/schema';
 import { reverseOrderPoints } from '@/modules/engagement';
 import { notify } from '@/modules/notifications';
@@ -20,7 +20,7 @@ import { safeEqual } from '@/platform/security/tokens';
 import { getSetting } from '@/platform/settings';
 import { orders } from '../infra/schema';
 import { formatAmount, orderAccessToken, orderUrl, paymentUrl } from './checkout';
-import { lockOrder, transition } from './orders';
+import { lockOrder, orderDue, transition } from './orders';
 import { syncOrderWithInvoice } from './credit';
 
 type Payment = typeof payments.$inferSelect;
@@ -45,16 +45,9 @@ export async function startOnlinePayment(orderId: string, access: { customerId: 
       const order = await lockOrder(tx, orderId);
       const allowed = (access.customerId && order.customerId === access.customerId) || (access.token && safeEqual(orderAccessToken(order.id), access.token));
       if (!allowed) throw new AppError('NOT_FOUND', 'Commande introuvable.');
-      if (order.paymentMethod !== 'mobile_money_online') throw new AppError('PRECONDITION_FAILED', 'Cette commande se règle au garage ou à la livraison.');
-      if (order.paymentStatus === 'pending') throw new AppError('CONFLICT', 'Un paiement est déjà en cours : validez-le sur votre téléphone.');
-      if (order.paymentStatus !== 'unpaid' || !['pending_payment', 'confirmed'].includes(order.status)) throw new AppError('PRECONDITION_FAILED', 'Cette commande n’attend plus de paiement.');
-      const payment = await createOnlinePayment(tx, { orderId: order.id, customerId: order.customerId, amount: order.grandTotal - order.amountPaid, msisdn, operator: input.operator });
-      const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
-      const until = minutes ? new Date(Date.now() + minutes * 60_000) : null;
-      await tx.update(orders).set({
-        paymentStatus: 'pending', reservedUntil: order.reservedUntil && until && until > order.reservedUntil ? until : order.reservedUntil,
-      }).where(eq(orders.id, order.id));
-      await recordPaymentEvent(tx, { paymentId: payment.id, kind: 'initiate_request', dedupeKey: `initiate:${payment.id}`, payload: { amount: payment.amount, operator: input.operator, msisdn } });
+      // Paiement en ligne choisi à la commande, ou solde après un acompte versé au garage.
+      if (order.paymentMethod !== 'mobile_money_online' && order.amountPaid === 0n) throw new AppError('PRECONDITION_FAILED', 'Cette commande se règle au garage ou à la livraison.');
+      const payment = await beginOrderDeposit(tx, order, { msisdn, operator: input.operator, amount: orderDue(order) });
       return { payment, order };
     }));
   } catch (error) {
@@ -63,6 +56,74 @@ export async function startOnlinePayment(orderId: string, access: { customerId: 
   }
 
   return submitDeposit(payment, msisdn, input.operator, order.number);
+}
+
+/** Statuts où une commande peut encore être réglée en ligne (avant la remise). */
+const PAYABLE_STATUSES = ['pending_payment', 'confirmed', 'preparing', 'ready_for_pickup', 'shipped'];
+
+/**
+ * Enregistre un paiement Mobile Money d'une commande (client ou personnel) : un seul actif à la fois, montant
+ * compris entre 1 FCFA et le reste à payer. La réservation est prolongée le temps de la validation.
+ */
+async function beginOrderDeposit(tx: Transaction, order: typeof orders.$inferSelect, input: { msisdn: string; operator: string; amount: bigint; requestedBy?: string | null }) {
+  if (order.paymentStatus === 'pending') throw new AppError('CONFLICT', 'Un paiement est déjà en cours : validez-le sur votre téléphone.');
+  if (order.paymentStatus !== 'unpaid' || !PAYABLE_STATUSES.includes(order.status)) throw new AppError('PRECONDITION_FAILED', 'Cette commande n’attend plus de paiement.');
+  const problem = checkCollectAmount(input.amount, orderDue(order));
+  if (problem) throw new AppError('VALIDATION_FAILED', problem, { fieldErrors: { amount: problem } });
+  const payment = await createOnlinePayment(tx, {
+    orderId: order.id, customerId: order.customerId, amount: input.amount, msisdn: input.msisdn, operator: input.operator,
+    metadata: input.requestedBy ? { requestedBy: input.requestedBy } : undefined,
+  });
+  const minutes = await getSetting('stock.online_payment_reservation_minutes', tx);
+  const until = minutes ? new Date(Date.now() + minutes * 60_000) : null;
+  await tx.update(orders).set({
+    paymentStatus: 'pending', reservedUntil: order.reservedUntil && until && until > order.reservedUntil ? until : order.reservedUntil,
+  }).where(eq(orders.id, order.id));
+  await recordPaymentEvent(tx, { paymentId: payment.id, kind: 'initiate_request', dedupeKey: `initiate:${payment.id}`, payload: { amount: payment.amount, operator: input.operator, msisdn: input.msisdn } });
+  return payment;
+}
+
+/**
+ * Le personnel envoie une demande de paiement Mobile Money au téléphone du client (au comptoir, par téléphone) :
+ * tout le reste à payer ou un acompte. Le client valide avec son code secret ; reçu émis à la confirmation.
+ * Vente à crédit remise : la demande porte sur sa facture.
+ */
+export async function requestOrderMobileMoney(actor: Actor, orderId: string, input: { phone: string; operator: string; amount: bigint | null }) {
+  requirePermission(actor, 'payments.collect');
+  const msisdn = await checkPayer(input);
+  const [current] = await getDb().select().from(orders).where(eq(orders.id, orderId));
+  if (!current) throw new AppError('NOT_FOUND', 'Commande introuvable.');
+  if (current.paymentMethod === 'on_account') {
+    const [invoice] = await getDb().select({ id: invoices.id }).from(invoices).where(eq(invoices.orderId, current.id));
+    if (invoice) return requestInvoiceMobileMoney(actor, invoice.id, { ...input, url: orderUrl(current.number, current.id) });
+  }
+  let payment: Payment;
+  let order: typeof orders.$inferSelect;
+  try {
+    ({ payment, order } = await getDb().transaction(async (tx) => {
+      const order = await lockOrder(tx, orderId);
+      const due = orderDue(order);
+      if (order.paymentMethod === 'on_account' && input.amount !== null && input.amount !== due) {
+        throw new AppError('VALIDATION_FAILED', 'Vente à crédit : un acompte se règle sur la facture, après la remise.', { fieldErrors: { amount: 'Montant total attendu' } });
+      }
+      const payment = await beginOrderDeposit(tx, order, { msisdn, operator: input.operator, amount: input.amount ?? due, requestedBy: actor.userId });
+      await recordAudit(tx, {
+        actor: toAuditActor(actor), action: 'order.mobile_money_requested', entityType: 'order', entityId: order.id,
+        after: { amount: payment.amount.toString(), operator: input.operator, reference: payment.reference },
+      });
+      return { payment, order };
+    }));
+  } catch (error) {
+    if (pgCode(error) === '23505') throw new AppError('CONFLICT', 'Un paiement est déjà en cours pour cette commande.');
+    throw error;
+  }
+  return submitDeposit(payment, msisdn, input.operator, order.number);
+}
+
+/** Demande de paiement Mobile Money du personnel pour une facture d'atelier (ou de vente à crédit) : solde ou acompte. */
+export async function requestInvoiceMobileMoney(actor: Actor, invoiceId: string, input: { phone: string; operator: string; amount: bigint | null; url: string }) {
+  requirePermission(actor, 'payments.collect');
+  return startInvoicePayment(invoiceId, { ...input, requestedBy: actor.userId });
 }
 
 /** Validation commune du numéro et de l'opérateur choisis par le client. */
@@ -99,7 +160,7 @@ async function submitDeposit(payment: Payment, msisdn: string, operator: string,
  * Paiement Mobile Money du solde d'une facture d'atelier ou d'une vente à crédit. L'appelant a vérifié que le client y a accès ;
  * `url` est son lien de suivi, repris dans les messages de confirmation ou d'échec.
  */
-export async function startInvoicePayment(invoiceId: string, input: { phone: string; operator: string; url: string }) {
+export async function startInvoicePayment(invoiceId: string, input: { phone: string; operator: string; url: string; amount?: bigint | null; requestedBy?: string | null }) {
   const msisdn = await checkPayer(input);
   let payment: Payment;
   let number: string;
@@ -109,8 +170,12 @@ export async function startInvoicePayment(invoiceId: string, input: { phone: str
       if (!invoice || (!invoice.interventionId && !invoice.orderId)) throw new AppError('NOT_FOUND', 'Facture introuvable.');
       const { due } = (await invoiceBalance(tx, invoice.id))!;
       if (due <= 0n) throw new AppError('PRECONDITION_FAILED', 'Cette facture est déjà réglée.');
+      const amount = input.amount ?? due;
+      const problem = checkCollectAmount(amount, due);
+      if (problem) throw new AppError('VALIDATION_FAILED', problem, { fieldErrors: { amount: problem } });
       const payment = await createOnlinePayment(tx, {
-        invoiceId: invoice.id, customerId: invoice.customerId, amount: due, msisdn, operator: input.operator, metadata: { url: input.url },
+        invoiceId: invoice.id, customerId: invoice.customerId, amount, msisdn, operator: input.operator,
+        metadata: { url: input.url, ...(input.requestedBy ? { requestedBy: input.requestedBy } : {}) },
       });
       await recordPaymentEvent(tx, { paymentId: payment.id, kind: 'initiate_request', dedupeKey: `initiate:${payment.id}`, payload: { amount: payment.amount, operator: input.operator, msisdn } });
       return { payment, number: invoice.number };
@@ -146,19 +211,19 @@ async function applyPaymentToOrder(tx: Transaction, payment: Payment): Promise<v
   const order = await lockOrder(tx, payment.orderId);
   const amountPaid = order.amountPaid + payment.amount;
   const paid = amountPaid >= order.grandTotal;
-  await tx.update(orders).set({
-    amountPaid, paymentStatus: paid ? 'paid' : 'unpaid', ...(paid ? { paidAt: new Date(), reservedUntil: null } : {}),
-  }).where(eq(orders.id, order.id));
+  // Acompte ou solde : la réservation n'expire plus, le client s'est engagé.
+  await tx.update(orders).set({ amountPaid, paymentStatus: paid ? 'paid' : 'unpaid', reservedUntil: null, ...(paid ? { paidAt: new Date() } : {}) }).where(eq(orders.id, order.id));
   order.paymentStatus = paid ? 'paid' : 'unpaid';
   const receiptId = await issueReceipt(tx, {
     paymentId: payment.id, paymentReference: payment.reference, orderId: order.id, orderNumber: order.number, customerId: order.customerId,
     payerName: order.contactName, amount: payment.amount, methodLabel: `Mobile Money${payment.providerChannel ? ` (${payment.providerChannel})` : ''}`, providerReference: payment.providerTransactionId,
+    balance: { total: order.grandTotal, paidBefore: order.amountPaid },
   });
   await recordAudit(tx, { actor: { type: 'webhook', source: 'pawapay' }, action: 'order.payment_received', entityType: 'order', entityId: order.id, after: { amount: payment.amount.toString(), reference: payment.reference } });
   if (order.status === 'cancelled') {
     logger.error('Paiement reçu pour une commande annulée : remboursement à prévoir', { orderId: order.id, paymentId: payment.id });
-  } else if (paid && order.status === 'pending_payment') {
-    await transition(tx, order, 'confirmed', webhook, 'Paiement Mobile Money confirmé');
+  } else if (order.status === 'pending_payment') {
+    await transition(tx, order, 'confirmed', webhook, paid ? 'Paiement Mobile Money confirmé' : 'Acompte Mobile Money confirmé');
   }
   await notify(tx, {
     event: 'payment.succeeded', to: { email: order.contactEmail, phone: order.contactPhone, customerId: order.customerId }, dedupeKey: `payment:${payment.id}:succeeded`,

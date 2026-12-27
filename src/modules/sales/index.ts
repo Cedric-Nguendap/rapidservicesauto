@@ -3,7 +3,7 @@ export {
 } from './application/cart';
 export { getCheckoutContext, placeOrder, onlinePaymentAvailable, orderAccessToken, type CheckoutInput } from './application/checkout';
 export {
-  startPreparing, markReadyForPickup, collectPayment, completePickup, assignDriver, dispatchOrder, completeDelivery, failDelivery, cancelOrder,
+  startPreparing, markReadyForPickup, collectPayment, collectOrderPayment, orderDue, completePickup, assignDriver, dispatchOrder, completeDelivery, failDelivery, cancelOrder,
   cancelOrderAsCustomer, expireOrders, setOrderPurchaseOrder, collectCreditOrderPayment,
 } from './application/orders';
 export { creditStatus, creditExposure, type CreditInvoice } from './application/credit';
@@ -13,7 +13,7 @@ export {
   ORDER_TABS, type OrderTab,
 } from './application/queries';
 export {
-  startOnlinePayment, startInvoicePayment, settlePayment, checkPayment, handleProviderCallback, checkDuePayments, refundOrder, checkRefund, reconcilePayments,
+  startOnlinePayment, startInvoicePayment, requestOrderMobileMoney, requestInvoiceMobileMoney, settlePayment, checkPayment, handleProviderCallback, checkDuePayments, refundOrder, checkRefund, reconcilePayments,
 } from './application/online-payment';
 export { invoiceOrder, canAccessOrderDocuments } from './application/invoicing';
 export { renderOrderDeliveryNote } from './application/delivery-note';

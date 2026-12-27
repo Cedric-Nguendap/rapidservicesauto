@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
-import { collectInvoicePaymentIn, issueReceipt, type CollectResult } from '@/modules/billing';
+import { checkCollectAmount, collectInvoicePaymentIn, issueReceipt, type CollectResult } from '@/modules/billing';
 import { earnOrderPoints } from '@/modules/engagement';
 import { getUserPermissions } from '@/modules/identity';
 import { consumeReservations, releaseReservations, reserveStock } from '@/modules/inventory';
@@ -85,18 +85,41 @@ async function ensureReserved(tx: Transaction, orderId: string): Promise<void> {
 
 const itemIds = async (tx: Transaction, orderId: string) => (await tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId))).map((i) => i.id);
 
-export async function markPaid(tx: Transaction, order: Order, method: ManualMethod, actor: Actor): Promise<void> {
-  const due = order.grandTotal - order.amountPaid;
-  if (due <= 0n) return;
-  const payment = await recordManualPayment(tx, { orderId: order.id, customerId: order.customerId, amount: due, method, collectedBy: actor.userId });
-  await tx.update(orders).set({ amountPaid: order.grandTotal, paymentStatus: 'paid', paidAt: new Date(), reservedUntil: null }).where(eq(orders.id, order.id));
-  await issueReceipt(tx, {
+/** Reste à payer d'une commande (jamais négatif). */
+export const orderDue = (order: Pick<Order, 'grandTotal' | 'amountPaid'>) => (order.grandTotal > order.amountPaid ? order.grandTotal - order.amountPaid : 0n);
+
+/**
+ * Encaissement manuel d'une commande dans la transaction appelante : acompte ou solde. Paiement réussi, reçu
+ * (« reçu d'acompte » s'il reste à payer, avec la situation), audit. Le premier paiement lève l'expiration de la
+ * réservation : le client s'est engagé.
+ */
+export async function recordOrderPayment(tx: Transaction, order: Order, method: ManualMethod, amount: bigint, actor: Actor): Promise<CollectResult> {
+  const due = orderDue(order);
+  const problem = checkCollectAmount(amount, due);
+  if (problem) throw new AppError(due <= 0n ? 'CONFLICT' : 'VALIDATION_FAILED', problem, { fieldErrors: { amount: problem } });
+  const payment = await recordManualPayment(tx, { orderId: order.id, customerId: order.customerId, amount, method, collectedBy: actor.userId });
+  const amountPaid = order.amountPaid + amount;
+  const paid = amountPaid >= order.grandTotal;
+  await tx.update(orders).set({ amountPaid, reservedUntil: null, ...(paid ? { paymentStatus: 'paid' as const, paidAt: new Date() } : {}) }).where(eq(orders.id, order.id));
+  const receiptId = await issueReceipt(tx, {
     paymentId: payment.id, paymentReference: payment.reference, orderId: order.id, orderNumber: order.number, customerId: order.customerId,
-    payerName: order.contactName, amount: due, methodLabel: PAYMENT_METHOD_LABELS[method] ?? method, providerReference: null,
+    payerName: order.contactName, amount, methodLabel: PAYMENT_METHOD_LABELS[method] ?? method, providerReference: null,
+    balance: { total: order.grandTotal, paidBefore: order.amountPaid },
   });
-  await recordAudit(tx, { actor: toAuditActor(actor), action: 'order.payment_collected', entityType: 'order', entityId: order.id, after: { amount: due.toString(), method, reference: payment.reference } });
-  order.paymentStatus = 'paid';
-  order.amountPaid = order.grandTotal;
+  await recordAudit(tx, {
+    actor: toAuditActor(actor), action: 'order.payment_collected', entityType: 'order', entityId: order.id,
+    after: { amount: amount.toString(), method, reference: payment.reference, remaining: (due - amount).toString() },
+  });
+  order.amountPaid = amountPaid;
+  order.reservedUntil = null;
+  if (paid) order.paymentStatus = 'paid';
+  return { receiptId, amount, due: due - amount };
+}
+
+/** Encaisse tout le reste à payer (remise au client, vente au comptoir). */
+export async function markPaid(tx: Transaction, order: Order, method: ManualMethod, actor: Actor): Promise<void> {
+  const due = orderDue(order);
+  if (due > 0n) await recordOrderPayment(tx, order, method, due, actor);
 }
 
 /** Sortie de stock et remise : la commande est terminée. */
@@ -130,16 +153,30 @@ export async function markReadyForPickup(actor: Actor, orderId: string): Promise
   });
 }
 
-/** Encaissement au garage, avant ou au moment du retrait. */
-export async function collectPayment(actor: Actor, orderId: string, method: ManualMethod): Promise<void> {
+/**
+ * Encaissement au garage d'une commande, avant ou au moment du retrait : tout le reste à payer par défaut, ou un
+ * acompte. Chaque paiement a son reçu. Une vente à crédit se règle en totalité ici, ou sur sa facture après la remise.
+ */
+export async function collectOrderPayment(actor: Actor, orderId: string, method: ManualMethod, amount: bigint | null = null): Promise<CollectResult> {
   requirePermission(actor, 'payments.collect');
-  await getDb().transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     const order = await lockOrder(tx, orderId);
     if (order.status === 'cancelled') throw new AppError('PRECONDITION_FAILED', 'Commande annulée.');
+    if (order.paymentStatus === 'pending') throw new AppError('CONFLICT', 'Un paiement Mobile Money est en cours : attendez sa confirmation ou son échec.');
     if (order.paymentStatus !== 'unpaid') throw new AppError('PRECONDITION_FAILED', 'Cette commande n’est pas en attente de paiement.');
-    await markPaid(tx, order, method, actor);
-    if (order.status === 'pending_payment') await transition(tx, order, 'confirmed', actor, 'Paiement encaissé');
+    const due = orderDue(order);
+    if (order.paymentMethod === 'on_account' && amount !== null && amount !== due) {
+      throw new AppError('VALIDATION_FAILED', 'Vente à crédit : un acompte s’encaisse sur la facture, après la remise.', { fieldErrors: { amount: 'Montant total attendu' } });
+    }
+    const result = await recordOrderPayment(tx, order, method, amount ?? due, actor);
+    if (order.status === 'pending_payment') await transition(tx, order, 'confirmed', actor, result.due > 0n ? 'Acompte encaissé' : 'Paiement encaissé');
+    return result;
   });
+}
+
+/** Encaissement de tout le reste à payer au garage. */
+export async function collectPayment(actor: Actor, orderId: string, method: ManualMethod): Promise<void> {
+  await collectOrderPayment(actor, orderId, method, null);
 }
 
 /** Retrait au garage : le client donne son code ; on encaisse si ce n'est pas déjà fait. */
@@ -150,7 +187,7 @@ export async function completePickup(actor: Actor, orderId: string, input: { cod
     if (order.status !== 'ready_for_pickup') throw new AppError('PRECONDITION_FAILED', 'La commande n’est pas prête au retrait.');
     checkCode(pickupCode(order.id), input.code);
     if (order.paymentStatus === 'unpaid' && (mustCollect(order) || input.collect)) {
-      if (!input.collect) throw new AppError('VALIDATION_FAILED', `Encaissez ${formatAmount(order.grandTotal)} avant de remettre la commande.`, { fieldErrors: { collect: 'Encaissement obligatoire' } });
+      if (!input.collect) throw new AppError('VALIDATION_FAILED', `Encaissez ${formatAmount(orderDue(order))} avant de remettre la commande.`, { fieldErrors: { collect: 'Encaissement obligatoire' } });
       requirePermission(actor, 'payments.collect');
       await markPaid(tx, order, input.collect, actor);
     }
@@ -214,7 +251,7 @@ export async function completeDelivery(actor: Actor, orderId: string, input: { c
     const codeRequired = await getSetting('fulfillment.delivery_code_required', tx);
     if (codeRequired) checkCode(handoverCode(order.id), input.code);
     if (mustCollect(order)) {
-      if (!input.collected) throw new AppError('VALIDATION_FAILED', `Encaissez ${formatAmount(order.grandTotal)} avant de valider la livraison.`, { fieldErrors: { collected: 'Encaissement obligatoire' } });
+      if (!input.collected) throw new AppError('VALIDATION_FAILED', `Encaissez ${formatAmount(orderDue(order))} avant de valider la livraison.`, { fieldErrors: { collected: 'Encaissement obligatoire' } });
       await markPaid(tx, order, 'cash_on_delivery', actor);
     }
     await setDeliveryStatus(tx, delivery, 'delivered', actor, { deliveredAt: new Date(), proofType: codeRequired ? 'code' : 'none' });

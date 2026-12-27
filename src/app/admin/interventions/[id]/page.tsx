@@ -8,7 +8,10 @@ import {
   BILLABLE_TYPES, formatMinutes, getIntervention, getInvoiceDraft, listMechanics, mechanicCanMove, nextPhases, PART_STATUSES, PHASES, type Phase,
 } from '@/modules/interventions';
 import { customerDebts } from '@/modules/billing';
-import { COUNTER_METHOD_LABELS } from '@/modules/payments';
+import { COUNTER_METHOD_LABELS, listPaymentsForInvoice } from '@/modules/payments';
+import { onlinePaymentAvailable } from '@/modules/sales';
+import { checkPaymentAction } from '../../commandes/actions';
+import { MobileMoneyRequest } from '../../_components/mobile-money-request';
 import { QUOTE_STATUSES } from '@/modules/quotes';
 import { can } from '@/platform/rbac';
 import { toLocalInput } from '@/platform/time';
@@ -18,7 +21,7 @@ import { Alert, Breadcrumbs, Card, Details, fcfa, formatDate, formatDateTime, fo
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextArea, TextField } from '@/ui/form';
 import { FileDrop } from '@/ui/file-drop';
 import {
-  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, interventionPurchaseOrderAction, invoiceFollowupAction, partAction, releaseAction, remindInvoiceAction,
+  addNoteAction, addPhotosAction, addTaskAction, assignAction, changePhaseAction, collectInvoiceAction, requestInterventionMobileMoneyAction, interventionPurchaseOrderAction, invoiceFollowupAction, partAction, releaseAction, remindInvoiceAction,
   saveDetailsAction, taskStatusAction, timerAction, unassignAction,
 } from '../actions';
 import { PlanMaintenanceForm } from '../maintenance-form';
@@ -53,6 +56,11 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
   const needsReason = i.phase === 'awaiting_approval' || i.phase === 'ready' || moves.includes('cancelled');
   const billing = can(actor, 'invoices.read') || can(actor, 'invoices.manage');
   const draft = !i.invoice && can(actor, 'invoices.manage') && i.phase !== 'cancelled' ? await getInvoiceDraft(actor, i.id) : null;
+  // Mobile Money : demandes en attente de validation par le client, et possibilité d'en envoyer une.
+  const onlineOn = collect && owing && (await onlinePaymentAvailable());
+  const pendingMobile = i.invoice && collect
+    ? (await listPaymentsForInvoice(i.invoice.id)).filter((p) => p.provider === 'pawapay' && ['initiated', 'submitted', 'pending'].includes(p.status))
+    : [];
 
   return (
     <>
@@ -214,6 +222,13 @@ export default async function InterventionPage({ params }: { params: Promise<{ i
                       <SubmitButton pendingLabel="Encaissement…">Encaisser</SubmitButton>
                     </ActionForm>
                   )}
+                  {pendingMobile.map((p) => (
+                    <p key={p.id} className="flex flex-wrap items-center gap-2 rounded-sm bg-blue-50 px-3 py-2 text-sm">
+                      Demande Mobile Money de <strong className="tabular-nums">{fcfa(p.amount)}</strong> en attente de validation par le client.
+                      <ActionButton action={checkPaymentAction} fields={{ paymentId: p.id }} variant="link">Vérifier maintenant</ActionButton>
+                    </p>
+                  ))}
+                  {onlineOn && !pendingMobile.length && <MobileMoneyRequest action={requestInterventionMobileMoneyAction} fields={{ interventionId: i.id }} phone={i.contactPhone} due={i.invoice.due} />}
                   {i.invoice.due > 0n && collect && (
                     <details className="border-t border-steel-200 pt-3">
                       <summary className="cursor-pointer text-sm font-semibold text-blue-600">Échéance et relance</summary>

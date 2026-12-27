@@ -39,7 +39,7 @@ export async function listOrders(actor: Actor, filter: { tab: OrderTab; q?: stri
   const page = Math.max(1, filter.page ?? 1);
   const [rows, [total], counts] = await Promise.all([
     getDb().select({
-      id: orders.id, number: orders.number, status: orders.status, paymentStatus: orders.paymentStatus, fulfillmentMethod: orders.fulfillmentMethod,
+      id: orders.id, number: orders.number, status: orders.status, paymentStatus: orders.paymentStatus, amountPaid: orders.amountPaid, fulfillmentMethod: orders.fulfillmentMethod,
       paymentMethod: orders.paymentMethod, contactName: orders.contactName, contactPhone: orders.contactPhone, grandTotal: orders.grandTotal, placedAt: orders.placedAt,
       items: sql<number>`(select coalesce(sum(i.quantity), 0)::int from order_items i where i.order_id = "orders"."id")`,
     }).from(orders).where(where).orderBy(statuses.length && !statuses.includes('completed') && !statuses.includes('cancelled') ? asc(orders.placedAt) : desc(orders.placedAt))
@@ -107,7 +107,7 @@ export async function getOrderForCustomer(number: string, access: { customerId: 
 
 export const listCustomerOrders = (customerId: string) =>
   getDb().select({
-    id: orders.id, number: orders.number, status: orders.status, paymentStatus: orders.paymentStatus, fulfillmentMethod: orders.fulfillmentMethod,
+    id: orders.id, number: orders.number, status: orders.status, paymentStatus: orders.paymentStatus, amountPaid: orders.amountPaid, fulfillmentMethod: orders.fulfillmentMethod,
     grandTotal: orders.grandTotal, placedAt: orders.placedAt, items: sql<number>`(select coalesce(sum(i.quantity), 0)::int from order_items i where i.order_id = "orders"."id")`,
   }).from(orders).where(eq(orders.customerId, customerId)).orderBy(desc(orders.placedAt));
 
@@ -125,6 +125,8 @@ const DELIVERY_FIELDS = {
   deliveredAt: deliveries.deliveredAt, driverUserId: deliveries.driverUserId, driver: users.name, orderId: orders.id, number: orders.number, orderStatus: orders.status,
   paymentStatus: orders.paymentStatus, grandTotal: orders.grandTotal, contactName: orders.contactName, contactPhone: orders.contactPhone, address: orders.shippingAddress,
   customerNote: orders.customerNote, placedAt: orders.placedAt,
+  /** Reste à encaisser à la remise : rien pour une vente à crédit ou une commande réglée. */
+  amountDue: sql<string>`(case when ${orders.paymentStatus} = 'unpaid' and ${orders.paymentMethod} <> 'on_account' then ${orders.grandTotal} - ${orders.amountPaid} else 0 end)::text`.mapWith((v) => BigInt(v ?? 0)),
 };
 
 export async function listDeliveries(actor: Actor, filter: { statuses?: DeliveryStatus[] } = {}) {

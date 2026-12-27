@@ -1,7 +1,8 @@
-import { eq, inArray, like } from 'drizzle-orm';
+import { and, eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerDebts, dayOf, invoiceFollowup, listInvoices, sendPaymentReminders } from '@/modules/billing';
-import { invoices } from '@/modules/billing/infra/schema';
+import { invoices, receipts } from '@/modules/billing/infra/schema';
+import { payments } from '@/modules/payments/infra/schema';
 import { getCategoryTree, getProductForEdit, saveCategory, saveProduct } from '@/modules/catalog';
 import { saveCustomer, setCustomerCredit } from '@/modules/customers';
 import { adjustStock } from '@/modules/inventory';
@@ -12,7 +13,7 @@ import { uuidv7 } from '@/platform/ids';
 import { systemActor, toAuditActor, type Actor } from '@/platform/rbac';
 import { updateSetting } from '@/platform/settings';
 import { siteSettings } from '@/platform/settings/schema';
-import { collectCreditOrderPayment, creditStatus, invoiceOrder, markReadyForPickup, placeBackofficeOrder, startPreparing, type BackofficeOrderInput } from './index';
+import { checkDuePayments, collectCreditOrderPayment, creditStatus, requestOrderMobileMoney, invoiceOrder, markReadyForPickup, placeBackofficeOrder, startPreparing, type BackofficeOrderInput } from './index';
 import { completePickup, pickupCode } from './application/orders';
 import { orders } from './infra/schema';
 
@@ -119,11 +120,26 @@ describe('vente à crédit', () => {
     expect((await customerDebts(customerId)).total).toBe(8_000n);
   });
 
+  it('demande Mobile Money sur une vente à crédit remise : l’acompte est imputé à la facture', async () => {
+    const [open] = await getDb().select().from(orders).where(and(eq(orders.customerId, customerId), eq(orders.paymentStatus, 'unpaid')));
+    const started = await requestOrderMobileMoney(clerk, open!.id, { phone: '+24174345678', operator: 'AIRTEL_GAB', amount: 3_000n });
+    expect(started.state).toBe('pending');
+    await getDb().update(payments).set({ nextCheckAt: new Date(Date.now() - 1000) }).where(eq(payments.id, started.paymentId));
+    await checkDuePayments();
+    expect(await orderRow(open!.id)).toMatchObject({ paymentStatus: 'unpaid', amountPaid: 3_000n });
+    expect((await customerDebts(customerId)).total).toBe(5_000n);
+    const [payment] = await getDb().select().from(payments).where(eq(payments.id, started.paymentId));
+    const [receipt] = await getDb().select().from(receipts).where(eq(receipts.paymentId, payment!.id));
+    expect(receipt!.snapshot.balance).toEqual({ total: '8000', paidBefore: '0', remaining: '5000' });
+    // Remise de l'état attendu par la suite : solde au comptoir.
+    await collectCreditOrderPayment(clerk, open!.id, 'cash_counter', 3_000n);
+  });
+
   it('historique du client : réglé, reste dû, et rien de plus pour qui ne voit pas les factures', async () => {
     const history = await customerHistory(root, customerId);
-    expect(history.summary).toMatchObject({ invoiced: 24_000n, paid: 16_000n, due: 8_000n, orders: 2, visits: 0 });
-    expect(history.orders!.map((o) => [o.state, o.due])).toEqual([['due', 8_000n], ['paid', 0n]]);
-    expect(history.invoices!.map((i) => [i.state, i.paid, i.due])).toEqual([['due', 0n, 8_000n], ['paid', 16_000n, 0n]]);
+    expect(history.summary).toMatchObject({ invoiced: 24_000n, paid: 22_000n, due: 2_000n, orders: 2, visits: 0 });
+    expect(history.orders!.map((o) => [o.state, o.due])).toEqual([['due', 2_000n], ['paid', 0n]]);
+    expect(history.invoices!.map((i) => [i.state, i.paid, i.due])).toEqual([['due', 6_000n, 2_000n], ['paid', 16_000n, 0n]]);
 
     const reader: Actor = { ...clerk, permissions: new Set(['customers.read', 'orders.read']) };
     const limited = await customerHistory(reader, customerId);

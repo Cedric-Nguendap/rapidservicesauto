@@ -86,6 +86,14 @@ describe('commande saisie au back-office', () => {
     await expect(setOrderPurchaseOrder(clerk, id, null)).resolves.toBeUndefined();
   });
 
+  it('acompte à la commande : articles gardés au garage jusqu’au solde', async () => {
+    const { id } = await placeBackofficeOrder(root, base({ lines: [{ variantId: stocked, quantity: 1 }], collect: 'cash_counter', collectAmount: 1_000n }));
+    const row = (await getDb().select().from(orders).where(eq(orders.id, id)))[0]!;
+    expect(row).toMatchObject({ status: 'confirmed', paymentStatus: 'unpaid', amountPaid: 1_000n, reservedUntil: null });
+    expect((await listOrderDocuments(id)).receipts.map((r) => r.amount)).toEqual([1_000n]);
+    await expect(placeBackofficeOrder(root, base({ lines: [{ variantId: stocked, quantity: 1 }], collect: 'cash_counter', collectAmount: 1_000n, handOver: true }))).rejects.toThrow(/totalité/);
+  });
+
   it('Mobile Money : commande en attente de paiement, rien à encaisser au comptoir', async () => {
     const { id } = await placeBackofficeOrder(root, base({ paymentMethod: 'mobile_money_online' }));
     expect((await getDb().select({ s: orders.status }).from(orders).where(eq(orders.id, id)))[0]!.s).toBe('pending_payment');

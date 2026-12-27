@@ -30,6 +30,11 @@ export const PAYMENT_STATUS_LABELS: Record<OrderPaymentStatus, string> = {
 export const PAYMENT_STATUS_TONES: Record<OrderPaymentStatus, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
   unpaid: 'warning', pending: 'info', paid: 'success', partially_refunded: 'neutral', refunded: 'neutral',
 };
+type PaymentView = { paymentStatus: OrderPaymentStatus; amountPaid: bigint };
+/** Statut de paiement affiché : « Acompte versé » quand une partie seulement est réglée. */
+export const paymentLabel = (o: PaymentView) => (o.paymentStatus === 'unpaid' && o.amountPaid > 0n ? 'Acompte versé' : PAYMENT_STATUS_LABELS[o.paymentStatus]);
+export const paymentTone = (o: PaymentView) => (o.paymentStatus === 'unpaid' && o.amountPaid > 0n ? 'info' as const : PAYMENT_STATUS_TONES[o.paymentStatus]);
+
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   mobile_money_online: 'Mobile Money', cash_counter: 'Paiement au garage', cash_on_delivery: 'Paiement à la livraison',
   card_terminal: 'Carte bancaire (TPE)', bank_transfer: 'Virement', other: 'Autre', on_account: 'Sur compte (paiement différé)',

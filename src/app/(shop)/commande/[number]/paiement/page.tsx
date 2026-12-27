@@ -21,7 +21,9 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
   const orderHref = `/commande/${order.number}${t ? `?t=${t}` : ''}` as Route;
   // Vente à crédit : on règle la facture émise à la remise (solde restant).
   const credit = order.paymentMethod === 'on_account' && order.credit && order.credit.due > 0n ? order.credit : null;
-  if ((order.paymentMethod !== 'mobile_money_online' && !credit) || order.paymentStatus === 'paid' || order.status === 'cancelled') redirect(orderHref);
+  // Solde après un acompte versé au garage : payable en ligne aussi.
+  const balance = order.paymentMethod !== 'on_account' && order.amountPaid > 0n && order.status !== 'completed';
+  if ((order.paymentMethod !== 'mobile_money_online' && !credit && !balance) || order.paymentStatus === 'paid' || order.status === 'cancelled') redirect(orderHref);
 
   const [active, last, operators] = await Promise.all(
     credit ? [activePaymentForInvoice(credit.id), lastOnlinePaymentForInvoice(credit.id), listOperators()] : [activePaymentForOrder(order.id), lastOnlinePaymentForOrder(order.id), listOperators()],

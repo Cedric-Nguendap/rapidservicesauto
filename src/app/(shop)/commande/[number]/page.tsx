@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { Check, CircleX, FileText } from 'lucide-react';
 import { listOrderDocuments } from '@/modules/billing';
 import {
-  customerCanCancel, customerReturnWindow, FULFILLMENT_LABELS, getOrderForCustomer, listReturnsForOrder, RETURN_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES,
+  customerCanCancel, customerReturnWindow, onlinePaymentAvailable, FULFILLMENT_LABELS, getOrderForCustomer, listReturnsForOrder, RETURN_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, orderSteps, PAYMENT_METHOD_LABELS, paymentLabel, paymentTone,
 } from '@/modules/sales';
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { priceBasis, taxBreakdown } from '@/platform/money/tax';
@@ -35,7 +35,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const order = await getOrderForCustomer(decodeURIComponent(number), { customerId, token: query.t ?? null });
   if (!order) notFound();
   const tax = taxBreakdown({ grandTotal: order.grandTotal, taxTotal: order.taxIncluded, taxRateBps: order.taxRateBps, pricesIncludeTax: order.pricesIncludeTax });
-  const [shop, documents, returns, returnWindow] = await Promise.all([getShopInfo(), listOrderDocuments(order.id), listReturnsForOrder(order.id), customerReturnWindow(order)]);
+  const [shop, documents, returns, returnWindow, onlineOn] = await Promise.all([getShopInfo(), listOrderDocuments(order.id), listReturnsForOrder(order.id), customerReturnWindow(order), onlinePaymentAvailable()]);
   const docUrl = (kind: string, id: string) => `/api/documents/${kind}/${id}?t=${order.token}`;
   const docs = [
     ...documents.receipts.map((r) => ({ id: r.id, href: docUrl('recu', r.id), label: `Reçu ${r.number}`, amount: r.amount })),
@@ -55,6 +55,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {order.paymentMethod === 'mobile_money_online' && ['unpaid', 'pending'].includes(order.paymentStatus) && order.status !== 'cancelled' && (
         <Alert tone="warning" title={order.paymentStatus === 'pending' ? 'Paiement en cours de validation' : 'Commande en attente de paiement'}>
           <span className="mt-2 block"><ButtonLink href={`/commande/${order.number}/paiement${query.t ? `?t=${query.t}` : ''}`} size="sm">{order.paymentStatus === 'pending' ? 'Suivre le paiement' : `Payer ${fcfa(order.grandTotal - order.amountPaid)}`}</ButtonLink></span>
+        </Alert>
+      )}
+      {order.paymentMethod !== 'mobile_money_online' && order.paymentMethod !== 'on_account' && order.paymentStatus === 'unpaid' && order.amountPaid > 0n && !['cancelled', 'completed'].includes(order.status) && (
+        <Alert tone="info" title={`Acompte reçu : ${fcfa(order.amountPaid)}`}>
+          Reste à payer : <strong>{fcfa(order.grandTotal - order.amountPaid)}</strong>, au garage, à la remise ou par Mobile Money.
+          {onlineOn && <span className="mt-2 block"><ButtonLink href={`/commande/${order.number}/paiement${query.t ? `?t=${query.t}` : ''}`} size="sm">Payer {fcfa(order.grandTotal - order.amountPaid)} par Mobile Money</ButtonLink></span>}
         </Alert>
       )}
       {order.credit && order.credit.due > 0n && order.status !== 'cancelled' && (
@@ -77,7 +83,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <p className="text-sm text-steel-500">Commande du {formatDateTime(order.placedAt)}</p>
           <h1 className="font-mono text-3xl font-bold text-blue-900 sm:text-4xl">{order.number}</h1>
         </div>
-        <span className="flex gap-2"><Pill tone={ORDER_STATUS_TONES[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Pill><Pill tone={PAYMENT_STATUS_TONES[order.paymentStatus]}>{PAYMENT_STATUS_LABELS[order.paymentStatus]}</Pill></span>
+        <span className="flex gap-2"><Pill tone={ORDER_STATUS_TONES[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Pill><Pill tone={paymentTone(order)}>{paymentLabel(order)}</Pill></span>
       </div>
 
       {order.status === 'cancelled' ? (
@@ -153,7 +159,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             )}
           </Card>
           <Card title="Paiement">
-            <Details items={[['Moyen', PAYMENT_METHOD_LABELS[order.paymentMethod]], ['Statut', PAYMENT_STATUS_LABELS[order.paymentStatus]],
+            <Details items={[['Moyen', PAYMENT_METHOD_LABELS[order.paymentMethod]], ['Statut', paymentLabel(order)],
               ...order.payments.filter((p) => p.status === 'completed').map((p): [string, React.ReactNode] => [`Paiement ${p.reference}`, fcfa(p.amount)])]} />
           </Card>
           {docs.length > 0 && (

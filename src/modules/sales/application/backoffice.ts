@@ -9,7 +9,7 @@ import { getDb, type Executor } from '@/platform/db/client';
 import { AppError } from '@/platform/errors';
 import { requirePermission, type Actor } from '@/platform/rbac';
 import { formatAmount, insertOrder } from './checkout';
-import { complete, lockOrder, markPaid, transition } from './orders';
+import { complete, lockOrder, markPaid, recordOrderPayment, transition } from './orders';
 
 const likeTerm = (q: string) => `%${q.replace(/[%_\\]/g, '\\$&')}%`;
 
@@ -45,6 +45,8 @@ export interface BackofficeOrderInput {
   paymentMethod: 'cash_counter' | 'mobile_money_online' | 'on_account';
   /** Encaisser tout de suite (espèces, carte…). */
   collect: ManualMethod | null;
+  /** Montant encaissé tout de suite : vide = la totalité ; moins = acompte (pas avec une remise immédiate). */
+  collectAmount?: bigint | null;
   /** Vente au comptoir : la marchandise est remise immédiatement (stock sorti, commande terminée). */
   handOver: boolean;
   note: string | null;
@@ -112,7 +114,14 @@ export async function placeBackofficeOrder(actor: Actor, input: BackofficeOrderI
 
     if (input.collect || (credit && input.handOver)) {
       const order = await lockOrder(tx, id);
-      if (input.collect) await markPaid(tx, order, input.collect, actor);
+      if (input.collect) {
+        if (input.collectAmount != null && input.collectAmount < order.grandTotal) {
+          if (input.handOver) throw new AppError('VALIDATION_FAILED', 'Articles remis maintenant : encaissez la totalité, ou gardez-les jusqu’au solde.', { fieldErrors: { collectAmount: 'Totalité attendue' } });
+          await recordOrderPayment(tx, order, input.collect, input.collectAmount, actor);
+        } else {
+          await markPaid(tx, order, input.collect, actor);
+        }
+      }
       if (input.handOver) {
         // Remise immédiate : aucune étape intermédiaire n'est annoncée au client.
         await transition(tx, order, 'preparing', actor, 'Vente au comptoir', { notify: false });

@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { Receipt } from 'lucide-react';
-import { FULFILLMENT_LABELS, listCustomerOrders, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES } from '@/modules/sales';
+import {
+  FULFILLMENT_LABELS, listCustomerOrders, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, paymentLabel, paymentTone,
+} from '@/modules/sales';
 import { ButtonLink } from '@/ui/button';
 import { EmptyState, fcfa, formatDate, Pill } from '@/ui/display';
 import { requireCustomer } from '../../context';
@@ -26,7 +28,7 @@ export default async function MyOrdersPage() {
                 </span>
                 <span className="flex flex-wrap items-center gap-2">
                   <Pill tone={ORDER_STATUS_TONES[o.status]}>{ORDER_STATUS_LABELS[o.status]}</Pill>
-                  <Pill tone={PAYMENT_STATUS_TONES[o.paymentStatus]}>{PAYMENT_STATUS_LABELS[o.paymentStatus]}</Pill>
+                  <Pill tone={paymentTone(o)}>{paymentLabel(o)}</Pill>
                   <span className="font-display text-xl font-bold tabular-nums">{fcfa(o.grandTotal)}</span>
                 </span>
               </Link>

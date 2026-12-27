@@ -7,9 +7,10 @@ import { changeAppointmentStatus, getAppointment } from '@/modules/garage';
 import { getActor } from '@/modules/identity/session';
 import {
   addInterventionNote, addInterventionPhotos, addPart, addTask, cancelPart, consumePart, reservePart, returnPart, assignMechanic, changePhase, openIntervention, saveInterventionDetails, setInterventionPurchaseOrder, setTaskStatus,
-  formatMinutes, invoiceIntervention, startTimer, stopTimer, unassignMechanic, type Phase,
+  formatMinutes, getIntervention, interventionUrl, invoiceIntervention, startTimer, stopTimer, unassignMechanic, type Phase,
 } from '@/modules/interventions';
 import { COUNTER_METHOD_LABELS, type CounterMethod } from '@/modules/payments';
+import { requestInvoiceMobileMoney } from '@/modules/sales';
 import { AppError } from '@/platform/errors';
 import { fcfa } from '@/ui/display';
 import { can } from '@/platform/rbac';
@@ -179,6 +180,18 @@ export async function interventionPurchaseOrderAction(_: ActionState, form: Form
     const input = parseForm(idSchema.extend({ purchaseOrderNumber: f.optText(60) }), form);
     await setInterventionPurchaseOrder(actor, input.id, input.purchaseOrderNumber);
     return input.purchaseOrderNumber ? 'Bon de commande enregistré.' : 'Bon de commande retiré.';
+  });
+}
+
+/** Demande de paiement Mobile Money de la facture de l'intervention, envoyée au téléphone du client (solde ou acompte). */
+export async function requestInterventionMobileMoneyAction(_: ActionState, form: FormData) {
+  return staffAction(async (actor) => {
+    const input = parseForm(z.object({ interventionId: f.id(), phone: f.text(30), operator: f.text(40), amount: f.optAmount() }), form);
+    const i = await getIntervention(actor, input.interventionId);
+    if (!i?.invoice) throw new AppError('PRECONDITION_FAILED', 'Émettez d’abord la facture de l’intervention.');
+    const result = await requestInvoiceMobileMoney(actor, i.invoice.id, { phone: input.phone, operator: input.operator, amount: input.amount ?? null, url: interventionUrl(i) });
+    if (result.state === 'failed') throw new AppError('PRECONDITION_FAILED', `Demande refusée par l’opérateur : ${result.message}`);
+    return 'Demande envoyée : le client valide le paiement sur son téléphone. Le reçu sera émis à la confirmation.';
   });
 }
 

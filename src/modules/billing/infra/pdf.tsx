@@ -149,9 +149,9 @@ export interface ReceiptPdfData {
 }
 
 export function renderReceiptPdf(r: ReceiptPdfData): Promise<Buffer> {
-  const { seller } = r.snapshot;
+  const { seller, balance } = r.snapshot;
   return renderToBuffer(
-    <Shell title="Reçu de paiement" number={r.number} issuedAt={r.issuedAt} seller={seller} footer={`${seller.legalName} · Ce reçu atteste un paiement ; il ne vaut pas facture.`}>
+    <Shell title={balance && BigInt(balance.remaining) > 0n ? 'Reçu d’acompte' : 'Reçu de paiement'} number={r.number} issuedAt={r.issuedAt} seller={seller} footer={`${seller.legalName} · Ce reçu atteste un paiement ; il ne vaut pas facture.`}>
       <View style={s.parties}>
         <Seller seller={seller} />
         <View style={s.party}>
@@ -169,7 +169,12 @@ export function renderReceiptPdf(r: ReceiptPdfData): Promise<Buffer> {
           <Text style={{ flex: 1, textAlign: 'right' }}>{fcfa(r.amount)}</Text>
         </View>
       </View>
-      <View style={s.totals}><View style={s.grandTotal}><Text>Montant reçu</Text><Text>{fcfa(r.amount)}</Text></View></View>
+      <View style={s.totals}>
+        {balance && <Row label={r.snapshot.invoiceNumber ? 'Montant de la facture' : 'Montant de la commande'} value={fcfa(BigInt(balance.total))} />}
+        {balance && BigInt(balance.paidBefore) > 0n && <Row label="Déjà réglé" value={fcfa(BigInt(balance.paidBefore))} />}
+        <View style={s.grandTotal}><Text>Montant reçu</Text><Text>{fcfa(r.amount)}</Text></View>
+        {balance && <Row label="Reste à payer" value={fcfa(BigInt(balance.remaining))} bold />}
+      </View>
       <Text style={s.note}>Paiement reçu le {dateFmt.format(r.issuedAt)}. Merci de votre confiance.</Text>
     </Shell>,
   );
@@ -183,7 +188,14 @@ export interface InvoicePdfData {
   legalMentions: string | null;
   lines: { description: string; sku: string | null; quantity: string; unitPrice: bigint; lineTotal: bigint }[];
   credited: bigint;
+  /** Déjà réglé à la date d'impression (acomptes et paiements). */
+  paid?: bigint;
 }
+
+const remainingOf = (inv: InvoicePdfData) => {
+  const rest = inv.grandTotal - inv.credited - (inv.paid ?? 0n);
+  return rest > 0n ? rest : 0n;
+};
 
 const qty = (q: string) => Number(q).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
 
@@ -213,6 +225,8 @@ export function renderInvoicePdf(inv: InvoicePdfData): Promise<Buffer> {
         {inv.shippingTotal > 0n && <Row label="Livraison" value={fcfa(inv.shippingTotal)} />}
         <TaxTotals d={inv} />
         {inv.credited > 0n && <Row label="Avoirs émis" value={`-${fcfa(inv.credited)}`} />}
+        {!!inv.paid && inv.paid > 0n && <Row label="Déjà réglé à ce jour" value={`-${fcfa(inv.paid)}`} />}
+        {!!inv.paid && inv.paid > 0n && <Row label="Reste à payer" value={fcfa(remainingOf(inv))} bold />}
       </View>
       {inv.legalMentions && <Text style={s.note}>{pdfText(inv.legalMentions)}</Text>}
     </Shell>,

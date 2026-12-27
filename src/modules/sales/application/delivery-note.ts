@@ -1,7 +1,7 @@
 import 'server-only';
 import { renderDeliveryNote, sellerSnapshot } from '@/modules/billing';
 import type { Actor } from '@/platform/rbac';
-import { PAYMENT_STATUS_LABELS } from '../domain/order-status';
+import { paymentLabel } from '../domain/order-status';
 import { getOrderForStaff } from './queries';
 
 /**
@@ -24,8 +24,8 @@ export async function renderOrderDeliveryNote(actor: Actor, orderId: string): Pr
     deliveredAt: order.delivery?.deliveredAt ?? (order.status === 'completed' ? order.updatedAt : null),
     proof: order.delivery?.proofType ?? null,
     lines: order.items.map((i) => ({ sku: i.sku, description: i.variantLabel ? `${i.productName} — ${i.variantLabel}` : i.productName, quantity: i.quantity })),
-    amountDue: order.paymentStatus === 'unpaid' ? order.grandTotal : 0n,
-    paymentLabel: PAYMENT_STATUS_LABELS[order.paymentStatus],
+    amountDue: order.paymentStatus === 'unpaid' && order.paymentMethod !== 'on_account' ? order.grandTotal - order.amountPaid : 0n,
+    paymentLabel: order.paymentMethod === 'on_account' && order.paymentStatus === 'unpaid' ? 'Vente à crédit (facture)' : paymentLabel(order),
     customerNote: order.customerNote,
   });
   const prefix = order.fulfillmentMethod === 'delivery' ? 'BL' : 'BR';

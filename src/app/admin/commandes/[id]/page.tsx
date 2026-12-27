@@ -7,12 +7,12 @@ import { creditableAmount, invoicesEnabled, listOrderDocuments } from '@/modules
 import { listStaffWithPermission } from '@/modules/identity';
 import { requireStaff } from '@/modules/identity/session';
 import {
-  DELIVERY_STATUS_LABELS, DELIVERY_STATUS_TONES, FULFILLMENT_LABELS, getOrderForStaff, getReturnableOrder, listReturnsForOrder, ORDER_STATUS_LABELS, ORDER_STATUS_TONES,
-  PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONES, RETURN_STATUS_LABELS,
+  orderDue, onlinePaymentAvailable, DELIVERY_STATUS_LABELS, DELIVERY_STATUS_TONES, FULFILLMENT_LABELS, getOrderForStaff, getReturnableOrder, listReturnsForOrder, ORDER_STATUS_LABELS, ORDER_STATUS_TONES, PAYMENT_METHOD_LABELS, RETURN_STATUS_LABELS, paymentLabel, paymentTone,
 } from '@/modules/sales';
 import { RETURN_TONES } from '@/app/_shared/returns';
 import { createReturnAction } from '../../retours/actions';
 import { invoiceFollowupAction, remindInvoiceAction } from '../../interventions/actions';
+import { MobileMoneyRequest } from '../../_components/mobile-money-request';
 import { listRefundsForPayments, PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES, REFUND_STATUS_LABELS, failureLabel } from '@/modules/payments';
 import { priceBasis, taxBreakdown } from '@/platform/money/tax';
 import { can } from '@/platform/rbac';
@@ -21,7 +21,7 @@ import { buttonClass } from '@/ui/button';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from '@/ui/form';
 import {
   assignDriverAction, cancelOrderAction, checkPaymentAction, collectPaymentAction, completeDeliveryAction, completePickupAction, failDeliveryAction, orderStepAction,
-  collectCreditOrderAction, creditNoteAction, invoiceOrderAction, orderPurchaseOrderAction, refundOrderAction,
+  collectCreditOrderAction, creditNoteAction, requestOrderMobileMoneyAction, invoiceOrderAction, orderPurchaseOrderAction, refundOrderAction,
 } from '../actions';
 
 export const metadata: Metadata = { title: 'Commande' };
@@ -37,6 +37,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const collect = can(actor, 'payments.collect');
   const fields = { orderId: order.id };
   const unpaid = order.paymentStatus === 'unpaid';
+  const due = orderDue(order);
+  // Encaissement possible tant que la commande n'est pas remise (la remise encaisse le reste) ni en livraison.
+  const payable = unpaid && collect && due > 0n && !['cancelled', 'completed', 'shipped'].includes(order.status);
   // Vente à crédit : remise sans encaissement, facture émise à la remise puis réglée plus tard.
   const onAccount = order.paymentMethod === 'on_account';
   const credit = order.credit;
@@ -46,10 +49,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const refundList = await listRefundsForPayments(order.payments.map((p) => p.id));
   const refundable = order.amountPaid - order.amountRefunded - refundList.filter((r) => r.status === 'requested' || r.status === 'submitted').reduce((s, r) => s + r.amount, 0n);
   const canRefund = can(actor, 'payments.manage') && refundable > 0n;
-  const [documents, billingOn, returns, returnableOrder] = await Promise.all([
+  const [documents, billingOn, returns, returnableOrder, onlineOn] = await Promise.all([
     listOrderDocuments(order.id), invoicesEnabled(), listReturnsForOrder(order.id),
     manage && order.status === 'completed' ? getReturnableOrder(order.number, { actor }) : null,
+    collect ? onlinePaymentAvailable() : false,
   ]);
+  const receiptOf = new Map(documents.receipts.map((r) => [r.paymentId, r]));
   const manageInvoices = can(actor, 'invoices.manage');
   const invoiceable = manageInvoices && billingOn && !documents.invoice && order.status !== 'cancelled' && ['paid', 'partially_refunded'].includes(order.paymentStatus);
   const creditable = documents.invoice ? creditableAmount(documents.invoice.grandTotal, documents.invoice.credited) : 0n;
@@ -67,7 +72,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <PageHeader title={<span className="font-mono">{order.number}</span>} subtitle={
         <span className="flex flex-wrap items-center gap-2">
           <Pill tone={ORDER_STATUS_TONES[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Pill>
-          <Pill tone={PAYMENT_STATUS_TONES[order.paymentStatus]}>{PAYMENT_STATUS_LABELS[order.paymentStatus]}</Pill>
+          <Pill tone={paymentTone(order)}>{paymentLabel(order)}</Pill>
           <span>{FULFILLMENT_LABELS[order.fulfillmentMethod]} · {PAYMENT_METHOD_LABELS[order.paymentMethod]} · passée le {formatDateTime(order.placedAt)}</span>
         </span>
       }>
@@ -140,7 +145,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {order.payments.length > 0 && (
             <Card title="Paiements">
               <DataTable rows={order.payments} rowKey={(p) => p.id} columns={[
-                { header: 'Référence', primary: true, cell: (p) => <span className="font-mono">{p.reference}</span> },
+                { header: 'Référence', primary: true, cell: (p) => <span className="font-mono whitespace-nowrap">{p.reference}</span> },
                 { header: 'Moyen', cell: (p) => PAYMENT_METHOD_LABELS[p.method] },
                 { header: 'Montant', align: 'right', cell: (p) => fcfa(p.amount) },
                 { header: 'Statut', cell: (p) => (
@@ -150,8 +155,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     {['initiated', 'submitted', 'pending'].includes(p.status) && p.provider === 'pawapay' && <ActionButton action={checkPaymentAction} fields={{ paymentId: p.id }} variant="link">Vérifier maintenant</ActionButton>}
                   </span>
                 ) },
-                { header: 'Par', cell: (p) => p.collectedBy ?? (p.provider === 'pawapay' ? 'Mobile Money' : '—') },
-                { header: 'Le', cell: (p) => formatDateTime(p.completedAt ?? p.createdAt) },
+                { header: 'Par, le', cell: (p) => <span className="flex flex-col text-sm">{p.collectedBy ?? (p.provider === 'pawapay' ? 'Mobile Money' : '—')}<span className="whitespace-nowrap text-steel-500">{formatDateTime(p.completedAt ?? p.createdAt)}</span></span> },
+                { header: 'Reçu', cell: (p) => { const r = receiptOf.get(p.id); return r ? <span className="whitespace-nowrap">{docLink('recu', r.id, r.number)}</span> : '—'; } },
               ]} />
             </Card>
           )}
@@ -218,7 +223,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <ActionForm action={completePickupAction} success="toast">
                 <input type="hidden" name="orderId" value={order.id} />
                 <TextField label="Code de retrait donné par le client" name="code" inputMode="numeric" maxLength={6} autoComplete="off" required />
-                {unpaid && !onAccount && <SelectField label={`Encaissement de ${fcfa(order.grandTotal)}`} name="collect" options={COLLECT} hint="Obligatoire : la commande n’est pas payée." />}
+                {unpaid && !onAccount && <SelectField label={`Encaissement du reste : ${fcfa(due)}`} name="collect" options={COLLECT} hint="Obligatoire : la commande n’est pas entièrement payée." />}
                 {unpaid && onAccount && collect && <SelectField label="Encaisser maintenant (facultatif)" name="collect" options={[{ value: '', label: 'Non : facture à régler plus tard' }, ...COLLECT]} hint="Vente à crédit : la facture est émise à la remise." />}
                 <SubmitButton>Remettre au client</SubmitButton>
               </ActionForm>
@@ -228,7 +233,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <ActionForm action={completeDeliveryAction} success="toast">
                   <input type="hidden" name="orderId" value={order.id} />
                   <TextField label="Code de remise" name="code" inputMode="numeric" maxLength={6} autoComplete="off" />
-                  {unpaid && !onAccount && <CheckboxField name="collected" label={`${fcfa(order.grandTotal)} encaissés par le livreur`} />}
+                  {unpaid && !onAccount && <CheckboxField name="collected" label={`${fcfa(due)} encaissés par le livreur`} />}
                   {unpaid && onAccount && <p className="text-sm text-steel-700">Vente à crédit : rien à encaisser, la facture est émise à la remise.</p>}
                   <SubmitButton variant="secondary" size="sm">Valider la livraison</SubmitButton>
                 </ActionForm>
@@ -239,12 +244,23 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 </ActionForm>
               </div>
             )}
-            {unpaid && collect && !['cancelled', 'completed', 'shipped', 'ready_for_pickup'].includes(order.status) && (
-              <ActionForm action={collectPaymentAction} success="toast" className="flex-row items-end gap-2 border-t border-steel-100 pt-4">
-                <input type="hidden" name="orderId" value={order.id} />
-                <SelectField label={`Encaisser ${fcfa(order.grandTotal)}`} name="method" className="flex-1" options={COLLECT} />
-                <SubmitButton variant="neutral" size="md">Encaisser</SubmitButton>
-              </ActionForm>
+            {payable && (
+              <div className="flex flex-col gap-3 border-t border-steel-100 pt-4">
+                <p className="flex flex-wrap justify-between gap-2 text-sm">
+                  <span>Total {fcfa(order.grandTotal)}{order.amountPaid > 0n && <> · payé {fcfa(order.amountPaid)}</>}</span>
+                  <strong className="tabular-nums">Reste {fcfa(due)}</strong>
+                </p>
+                <ActionForm key={due.toString()} action={collectPaymentAction} success="toast" className="flex flex-col gap-3">
+                  <input type="hidden" name="orderId" value={order.id} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <TextField label="Montant (FCFA)" name="amount" inputMode="numeric" defaultValue={due.toString()} readOnly={onAccount} />
+                    <SelectField label="Moyen" name="method" options={COLLECT} />
+                  </div>
+                  <p className="text-xs text-steel-500">{onAccount ? 'Vente à crédit : paiement complet ici ; un acompte se règle sur la facture après la remise.' : 'Un montant inférieur au reste enregistre un acompte (reçu d’acompte).'}</p>
+                  <SubmitButton variant="neutral" size="md" className="self-start">Encaisser</SubmitButton>
+                </ActionForm>
+                {onlineOn && <MobileMoneyRequest action={requestOrderMobileMoneyAction} fields={{ orderId: order.id }} phone={order.contactPhone} due={due} />}
+              </div>
             )}
             {cancellable && (
               <details className="border-t border-steel-100 pt-3">
@@ -285,6 +301,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       <SubmitButton size="md" variant="neutral" className="self-start">Encaisser</SubmitButton>
                     </ActionForm>
                   )}
+                  {credit.due > 0n && collect && onlineOn && <MobileMoneyRequest action={requestOrderMobileMoneyAction} fields={{ orderId: order.id }} phone={order.contactPhone} due={credit.due} />}
                   {credit.due > 0n && collect && (
                     <details className="border-t border-steel-200 pt-3">
                       <summary className="cursor-pointer text-sm font-semibold text-blue-600">Échéance et relance</summary>

@@ -36,14 +36,14 @@ export default async function MyRoutePage() {
             <a href={`/api/documents/bon-de-livraison/${r.orderId}`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 font-semibold">
               <FileText size={18} strokeWidth={1.75} aria-hidden="true" />Bon de livraison à faire signer (PDF)
             </a>
-            <p className="text-sm">{r.paymentStatus === 'unpaid' ? <>À encaisser : <strong className="text-lg">{fcfa(r.grandTotal)}</strong></> : 'Déjà payée : rien à encaisser.'}</p>
+            <p className="text-sm">{r.amountDue > 0n ? <>À encaisser : <strong className="text-lg">{fcfa(r.amountDue)}</strong></> : r.paymentStatus === 'unpaid' ? 'Vente à crédit : rien à encaisser.' : 'Déjà payée : rien à encaisser.'}</p>
             {r.status === 'assigned' && <ActionButton action={departAction} fields={{ orderId: r.orderId }} variant="primary" size="lg" className="w-full">Je pars livrer</ActionButton>}
             {r.status === 'in_transit' && (
               <>
                 <ActionForm action={deliveredAction} success="toast" className="border-t border-steel-100 pt-4">
                   <input type="hidden" name="orderId" value={r.orderId} />
                   {codeRequired && <TextField label="Code donné par le client" name="code" inputMode="numeric" maxLength={6} autoComplete="off" required />}
-                  {r.paymentStatus === 'unpaid' && <CheckboxField name="collected" label={`J’ai encaissé ${fcfa(r.grandTotal)}`} />}
+                  {r.amountDue > 0n && <CheckboxField name="collected" label={`J’ai encaissé ${fcfa(r.amountDue)}`} />}
                   <SubmitButton size="lg" className="w-full">Livrée</SubmitButton>
                 </ActionForm>
                 <details>
