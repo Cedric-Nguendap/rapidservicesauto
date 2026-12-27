@@ -41,6 +41,7 @@ export async function listOrders(actor: Actor, filter: { tab: OrderTab; q?: stri
     getDb().select({
       id: orders.id, number: orders.number, status: orders.status, paymentStatus: orders.paymentStatus, amountPaid: orders.amountPaid, fulfillmentMethod: orders.fulfillmentMethod,
       paymentMethod: orders.paymentMethod, contactName: orders.contactName, contactPhone: orders.contactPhone, grandTotal: orders.grandTotal, placedAt: orders.placedAt,
+      purchaseOrderNumber: orders.purchaseOrderNumber,
       items: sql<number>`(select coalesce(sum(i.quantity), 0)::int from order_items i where i.order_id = "orders"."id")`,
     }).from(orders).where(where).orderBy(statuses.length && !statuses.includes('completed') && !statuses.includes('cancelled') ? asc(orders.placedAt) : desc(orders.placedAt))
       .limit(pageSize).offset((page - 1) * pageSize),

@@ -94,7 +94,7 @@ export function AdminShell({ groups, create, user, failedNotifications, canSearc
           {canSearch ? (
             <form action="/admin/recherche" role="search" className="relative min-w-0 flex-1">
               <Search size={18} strokeWidth={1.75} className="absolute top-1/2 left-3.5 -translate-y-1/2 text-steel-500" aria-hidden="true" />
-              <input ref={search} name="q" type="search" aria-label="Rechercher dans le back-office" placeholder="Commande, client, SKU, immatriculation…"
+              <input ref={search} name="q" type="search" aria-label="Rechercher dans le back-office" placeholder="N° (commande, facture, BC client…), client, SKU, immatriculation…"
                 className="h-11 w-full rounded-sm border border-steel-300 bg-steel-50 pr-16 pl-10 text-sm focus:border-blue-600 focus:bg-white focus:outline-none" />
               <kbd className="absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-sm border border-steel-300 bg-white px-1.5 font-mono text-xs text-steel-500 sm:block">Ctrl K</kbd>
             </form>

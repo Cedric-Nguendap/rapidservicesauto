@@ -132,7 +132,14 @@ Points clés :
 - **Vente au comptoir ou par téléphone** : bouton **Créer → Commande**. Option « remise immédiate » pour une
   vente terminée en une fois (aucun SMS intermédiaire n'est envoyé).
 - Une commande non payée à l'échéance de réservation est annulée automatiquement et le stock libéré.
-- **Recherche globale** : `Ctrl K` (numéro de commande, client, SKU, téléphone). Un numéro exact ouvre la commande.
+- **Recherche globale** : barre du haut ou `Ctrl K`. Elle cherche partout à la fois : commandes, interventions,
+  devis, factures, clients, produits (SKU, référence OEM), achats fournisseurs, retours et paiements.
+  - **Un numéro émis par RSA**, saisi en entier (CMD-, INT-, DEV-, FAC-, AV-, REC-, PAY-, RMB-, BC-, BR-, RET-,
+    RDV-, DEM-, INV-…), ouvre directement la fiche concernée. Pour un document, c'est la fiche qui le porte : une
+    facture, un reçu ou un paiement ouvre sa commande ou son intervention.
+  - **Un numéro de bon de commande client** affiche en tête une carte « Bon de commande client » qui regroupe la
+    commande, l'intervention et la facture qui le citent. Les résultats correspondants portent le badge « BC client ».
+  - Chacun ne voit que ce que son rôle permet d'ouvrir (un mécanicien : seulement ses interventions).
 
 ### Retours clients
 
@@ -238,7 +245,7 @@ reste à payer, que l'on peut réduire pour enregistrer un **acompte** (un reçu
   clients a les onglets **Tous / Particuliers / Professionnels** et une pastille « Pro ».
 - **Numéro de bon de commande du client** : quand une entreprise fournit son propre bon de commande, saisir son
   numéro sur la commande (nouvelle commande ou carte Client de la commande) ou sur l'intervention. Il figure sur la
-  facture (« Votre bon de commande : … ») et se recherche dans les commandes, interventions et factures. Il n'est
+  facture (« Votre bon de commande : … ») et se retrouve depuis la recherche globale (voir section 4). Il n'est
   plus modifiable une fois la facture émise.
 
 ### Vente à crédit (paiement différé)

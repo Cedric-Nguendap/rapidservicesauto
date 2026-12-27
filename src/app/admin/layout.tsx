@@ -11,6 +11,7 @@ import { NavigationProgress } from '@/ui/navigation-progress';
 import { Toaster } from '@/ui/toast';
 import { AlertCenter } from './_components/alert-center';
 import { AdminShell } from './admin-shell';
+import { SEARCH_PERMISSIONS } from './recherche/permissions';
 import { ADMIN_NAV, CREATE_LINKS, isAvailable } from './nav';
 
 /** Couleur des pastilles, comme sur la maquette : à traiter (orange), alerte (rouge), demande (jaune). */
@@ -47,7 +48,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         create={CREATE_LINKS.filter((c) => isAvailable(c) && can(actor, ...c.anyOf)).map(({ href, label }) => ({ href, label }))}
         user={{ name: actor.name, role: roleNames.join(', ') || 'Sans rôle' }}
         failedNotifications={failed}
-        canSearch={can(actor, 'orders.read', 'customers.read', 'catalog.read')}
+        canSearch={can(actor, ...SEARCH_PERMISSIONS)}
         signOut={signOutAction}
         alerts={<AlertCenter key={actor.userId} userId={actor.userId!} />}
         notice={<OfflineKeeper userId={actor.userId!} />}

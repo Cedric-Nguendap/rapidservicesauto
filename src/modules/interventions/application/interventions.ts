@@ -402,7 +402,7 @@ export async function listInterventions(actor: Actor, { view = 'en_cours', q, pa
     db.select({
       id: interventions.id, number: interventions.number, phase: interventions.phase, contactName: interventions.contactName, vehicleText: interventions.vehicleText,
       customerId: interventions.customerId, customerVehicleId: interventions.customerVehicleId, checkedInAt: interventions.checkedInAt,
-      estimatedCompletionAt: interventions.estimatedCompletionAt, reportedProblem: interventions.reportedProblem,
+      estimatedCompletionAt: interventions.estimatedCompletionAt, reportedProblem: interventions.reportedProblem, purchaseOrderNumber: interventions.purchaseOrderNumber,
       lead: sql<string | null>`(select u.name from intervention_assignments a join users u on u.id = a.mechanic_user_id where a.intervention_id = ${interventions.id} and a.role = 'lead')`,
     }).from(interventions).where(where).orderBy(view === 'en_cours' ? asc(interventions.checkedInAt) : desc(interventions.updatedAt))
       .limit(pageSize).offset((page - 1) * pageSize),
