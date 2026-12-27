@@ -23,6 +23,11 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build
 
+# ---------- pg_dump de la même version majeure que la base (postgres:16) ----------
+# Les paquets Alpine récents ne proposent que des clients PostgreSQL plus récents, dont les sauvegardes
+# ne se restaurent pas avec le pg_restore de la base 16 : on reprend celui de l'image officielle.
+FROM postgres:16-alpine AS pgtools
+
 # ---------- Image d'exécution ----------
 FROM node:${NODE_VERSION} AS runner
 WORKDIR /app
@@ -39,6 +44,14 @@ COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
 
+# Outils des sauvegardes (Paramètres › Sauvegardes, exécutées par le worker) : pg_dump 16 et ses
+# bibliothèques, gpg pour le chiffrement (tar est fourni par l'image). La construction échoue si pg_dump
+# ne démarre pas.
+COPY --from=pgtools /usr/local/bin/pg_dump /usr/local/bin/pg_dump
+COPY --from=pgtools /usr/local/lib/libpq.so.5* /usr/local/lib/
+RUN apk add --no-cache gnupg zstd-libs lz4-libs zlib krb5-libs libldap tini \
+ && pg_dump --version && gpg --version | head -n 1
+
 # Dossier des fichiers envoyés (stockage « Serveur ») : volume monté par docker-compose.
 RUN mkdir -p /app/data && chown node:node /app/data
 ENV DATA_DIR=/app/data
@@ -49,5 +62,8 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health/live || exit 1
 
+# tini (PID 1) relaie les signaux d'arrêt et récupère les processus terminés (agent gpg des sauvegardes) :
+# sans lui, ils resteraient « zombies » dans le conteneur du worker.
+ENTRYPOINT ["/sbin/tini", "--"]
 # Par défaut : serveur web. Le worker et les migrations surchargent la commande (docker-compose).
 CMD ["node", "server.js"]

@@ -1,3 +1,4 @@
+import { runBackup, runDueBackups } from '@/modules/backups';
 import { renderDocument, sendPaymentReminders } from '@/modules/billing';
 import { hasMarketingConsent } from '@/modules/customers';
 import { deliverNewsletter } from '@/modules/engagement';
@@ -30,6 +31,12 @@ export type JobHandler<N extends JobName> = (payload: JobPayload<N>, meta: { job
 export const handlers: { [N in JobName]: JobHandler<N> } = {
   'system.heartbeat': async () => {
     await recordHeartbeat(WORKER_HEARTBEAT);
+  },
+  'backup.tick': async () => {
+    await runDueBackups();
+  },
+  'backup.run': async (payload) => {
+    await runBackup(payload);
   },
   'system.cleanup': async () => {
     await purgeRateLimits();

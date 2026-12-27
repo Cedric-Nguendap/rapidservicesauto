@@ -41,6 +41,31 @@ fournisseur, remplir les champs, **Enregistrer**, puis **Tester la configuration
 - Un service « Incomplet » ou « Désactivé » n'envoie rien : les messages concernés apparaissent « ignorés » dans
   **Administration → Notifications**, et le paiement Mobile Money en ligne n'est pas proposé aux clients.
 
+### Sauvegardes
+
+**Paramètres → Sauvegardes** : sauvegarde automatique de tout le système (base de données, photos et
+documents), chiffrée, chaque jour à l'heure choisie (**heure du Gabon**). Rien à régler sur le serveur.
+
+1. Saisir l'**heure** (la nuit de préférence), la **conservation sur le serveur** (14 jours par défaut) et une
+   **phrase de chiffrement** de 16 caractères minimum. **La noter hors du système** (gestionnaire de mots de
+   passe) : sans elle, aucune sauvegarde ne peut être relue.
+2. Choisir la destination **Serveur + Google Cloud Storage** (recommandé : une sauvegarde gardée uniquement sur
+   le serveur disparaît avec lui), indiquer le compartiment dédié aux sauvegardes et coller la clé du compte de
+   service des sauvegardes (rôle « Créateur des objets Storage » sur ce compartiment). Laissée vide, c'est la clé
+   du stockage des fichiers qui sert. Préparation Google Cloud : guide de déploiement, §4.1.
+3. Cocher **Copier aussi les photos et documents** : la nuit, les nouveaux fichiers des compartiments de stockage
+   sont copiés dans le compartiment des sauvegardes (copie incrémentale).
+4. Activer **Sauvegarde automatique chaque jour**, **Enregistrer**, puis **Tester la configuration** et
+   **Sauvegarder maintenant**. Le résultat apparaît dans l'**Historique** (actualiser la page).
+
+- Désactiver l'interrupteur suspend les sauvegardes automatiques ; « Sauvegarder maintenant » reste possible.
+- Un échec déclenche une alerte « Système » pour les administrateurs, un bandeau sur le tableau de bord et un
+  nouvel essai 30 minutes plus tard (3 par jour au plus). Le bandeau apparaît aussi si aucune sauvegarde n'a
+  réussi depuis 36 heures.
+- Changer la phrase de chiffrement ne touche pas aux sauvegardes déjà faites : garder l'ancienne pour les relire.
+- Restaurer : encadré « Restaurer une sauvegarde » de la page et guide de déploiement, §5. Faire un essai de
+  restauration sur une base de test au moins une fois.
+
 ## 2. Personnel et rôles
 
 **Administration → Personnel et rôles** : inviter un membre de l'équipe et lui attribuer un ou plusieurs rôles.

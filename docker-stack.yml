@@ -76,6 +76,7 @@ services:
     environment:
       <<: *app-env
       SERVICE_NAME: worker
+    # Exécute aussi les sauvegardes (pg_dump, gpg) à l'heure réglée dans le back-office.
     command: ['node', 'dist/worker.js']
     volumes:
       - app-data:/app/data
@@ -125,54 +126,11 @@ services:
         delay: 5s
     logging: *logging
 
-  backup:
-    image: ${BACKUP_IMAGE:?BACKUP_IMAGE est obligatoire}
-    environment:
-      TZ: ${TZ:-Africa/Libreville}
-      PGHOST: postgres
-      PGPORT: '5432'
-      PGUSER: ${POSTGRES_USER}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ${POSTGRES_DB}
-      BACKUP_CRON: ${BACKUP_CRON:-30 2 * * *}
-      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-      BACKUP_PREFIX: ${APP_ENV:-production}
-      BACKUP_PASSPHRASE_FILE: /run/secrets/backup-passphrase
-      GCS_BACKUP_BUCKET: ${GCS_BACKUP_BUCKET:-}
-      GCS_CREDENTIALS_FILE: /run/secrets/gcs-backup.json
-    secrets:
-      - source: backup_passphrase
-        target: backup-passphrase
-      - source: gcs_backup
-        target: gcs-backup.json
-    volumes:
-      # Copies locales chiffrées (BACKUP_KEEP_DAYS jours).
-      - backups:/backups
-      # Fichiers stockés sur le serveur, sauvegardés avec la base.
-      - app-data:/app-data:ro
-    networks: [internal]
-    deploy:
-      placement: *placement
-      restart_policy:
-        condition: any
-        delay: 30s
-    logging: *logging
-
 networks:
   internal:
     driver: overlay
 
 volumes:
   postgres-data:
+  # Fichiers envoyés et copies locales des sauvegardes (dossier backups/, Paramètres › Sauvegardes).
   app-data:
-  backups:
-
-# Secrets Swarm créés par la CI depuis les secrets GitHub ; le suffixe (empreinte du contenu) permet de
-# les changer : un secret Swarm ne se modifie pas, il se remplace.
-secrets:
-  backup_passphrase:
-    name: ${STACK_NAME:-rsa}_backup_passphrase_${BACKUP_PASSPHRASE_VERSION:?}
-    file: ${BACKUP_PASSPHRASE_FILE:?}
-  gcs_backup:
-    name: ${STACK_NAME:-rsa}_gcs_backup_${GCS_BACKUP_VERSION:?}
-    file: ${GCS_BACKUP_FILE:?}

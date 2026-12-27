@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { backupWarning } from '@/modules/backups';
 import { debtSummary } from '@/modules/billing';
 import { requireStaff } from '@/modules/identity/session';
 import { PAYMENT_RECORD_STATUS_LABELS, PAYMENT_RECORD_STATUS_TONES } from '@/modules/payments';
@@ -10,10 +11,18 @@ import { getDashboard, isPeriod, PERIOD_SHORT, PERIODS, type Period } from '@/mo
 import { PAYMENT_METHOD_LABELS } from '@/modules/sales';
 import { getEnv } from '@/platform/config/env';
 import { cn } from '@/ui/cn';
-import { Card, DataTable, fcfa, PageHeader, Pill } from '@/ui/display';
+import { Alert, Card, DataTable, fcfa, PageHeader, Pill } from '@/ui/display';
 import { can } from '@/platform/rbac';
 import { WeeklyBars } from './_components/weekly-bars';
 import { homeFor } from './nav';
+
+const BACKUP_TITLES = {
+  disabled: 'Sauvegardes désactivées : aucune copie de la base n’est faite.',
+  never: 'Aucune sauvegarde réussie pour l’instant.',
+  late: 'Aucune sauvegarde réussie depuis plus de 36 heures.',
+  failed: 'La dernière sauvegarde a échoué.',
+  ok: '',
+} as const;
 import { formatNumber } from '@/platform/money';
 
 export const metadata: Metadata = { title: 'Tableau de bord' };
@@ -51,6 +60,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const debts = can(actor, 'invoices.read') ? await debtSummary(actor) : null;
   const demo = getEnv().APP_ENV !== 'production';
   const s = d.statuses;
+  // Sauvegardes : signalées à ceux qui les règlent (désactivées : seulement en production).
+  const backup = await backupWarning(actor);
+  const backupIssue = backup && (backup !== 'disabled' || !demo) ? backup : null;
 
   return (
     <>
@@ -68,6 +80,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ))}
         </nav>
       </PageHeader>
+
+      {backupIssue && (
+        <Alert tone={backupIssue === 'failed' ? 'danger' : 'warning'} title={BACKUP_TITLES[backupIssue]}>
+          <Link href="/admin/parametres/sauvegardes">Voir Paramètres › Sauvegardes</Link>
+        </Alert>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {debts && debts.count > 0 && (

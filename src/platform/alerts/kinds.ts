@@ -12,6 +12,7 @@ export const ALERT_KINDS = {
   intervention: 'Atelier',
   delivery: 'Livraison',
   stock: 'Stock',
+  system: 'Système',
 } as const;
 
 export type AlertKind = keyof typeof ALERT_KINDS;

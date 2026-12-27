@@ -6,17 +6,15 @@ depuis Internet. Nginx Proxy Manager (NPM) garde la main sur le domaine et le ce
 
 ```
 Navigateur ──HTTPS──▶ Nginx Proxy Manager ──http://<serveur>:4210──▶ Swarm : web ─┬─ postgres (réseau interne)
-                                                                       worker ──────┤
-                                                                       backup ──────┘
+                                                                       worker ──────┘
 GitHub Actions ──SSH (docker)──▶ docker stack deploy        Docker Hub ──▶ images
 ```
 
 | Service Swarm | Rôle |
 |---|---|
 | `rsa_web` | Application ; applique les migrations à chaque démarrage, puis sert le site sur le port 4210 de l'hôte |
-| `rsa_worker` | Tâches de fond (notifications, expirations, vérifications de paiement) |
+| `rsa_worker` | Tâches de fond (notifications, expirations, vérifications de paiement) et sauvegarde quotidienne chiffrée |
 | `rsa_postgres` | Base PostgreSQL 16, jamais exposée |
-| `rsa_backup` | Sauvegarde chiffrée quotidienne (copies sur le serveur + Google Cloud facultatif) |
 
 Mises à jour **sans coupure** : la nouvelle version démarre avant l'arrêt de l'ancienne ; si elle n'est pas
 en bonne santé, **Swarm revient seul à la précédente** et GitHub signale l'échec.
@@ -124,8 +122,6 @@ sont transmis à chaque déploiement.
 | Secret | `SSH_PRIVATE_KEY` | contenu complet de `rsa-ci` |
 | Secret | `SSH_KNOWN_HOSTS` | contenu de `known_hosts.txt` |
 | Secret | `PRODUCTION_ENV` | la configuration de production (modèle ci-dessous) |
-| Secret | `BACKUP_PASSPHRASE` | `openssl rand -base64 48` — **à conserver aussi dans un coffre-fort** |
-| Secret | `GCS_BACKUP_CREDENTIALS` | facultatif : clé JSON du compte de service des sauvegardes |
 | Variable | `SSH_PORT` | seulement si différent de 22 |
 | Variable | `DEPLOY_ENABLED` | `true` — **à mettre en dernier** |
 
@@ -144,9 +140,6 @@ POSTGRES_USER=rsa
 POSTGRES_PASSWORD=          # openssl rand -hex 24
 POSTGRES_DB=rsa
 TZ=Africa/Libreville
-BACKUP_CRON=30 2 * * *
-BACKUP_KEEP_DAYS=14
-GCS_BACKUP_BUCKET=          # facultatif (copie hors serveur)
 # Premier déploiement uniquement : crée le super administrateur, puis RETIRER ADMIN_PASSWORD.
 ADMIN_EMAIL=admin@rapideservicesauto.com
 ADMIN_NAME=Administrateur
@@ -154,7 +147,7 @@ ADMIN_PASSWORD=             # 12 caractères minimum
 ```
 
 E-mails, SMS, paiement Mobile Money et stockage des images se configurent ensuite dans le back-office
-(Paramètres › Intégrations), pas ici. Les autres variables possibles sont décrites dans `.env.example`.
+(Paramètres › Intégrations), et les sauvegardes dans Paramètres › Sauvegardes (§4), pas ici. Les autres variables possibles sont décrites dans `.env.example`.
 
 Recommandé : limiter l'environnement `production` aux branches `main` et étiquettes `v*`
 (*Deployment branches and tags*) et protéger `main` (demande de fusion et CI verte obligatoires).
@@ -218,23 +211,56 @@ l'utiliser) : une version précédente reste compatible avec la base, le retour 
 
 ## 4. Sauvegardes
 
-- Chaque nuit (`BACKUP_CRON`, heure de `TZ`) : base + fichiers envoyés, chiffrés (GPG AES-256) avec
-  `BACKUP_PASSPHRASE`, conservés `BACKUP_KEEP_DAYS` jours dans le volume `rsa_backups` du serveur et,
-  si `GCS_BACKUP_BUCKET` est renseigné, copiés sur Google Cloud Storage (fortement recommandé : une
-  sauvegarde uniquement sur le serveur disparaît avec lui). Durée de conservation sur le bucket : règle
-  de cycle de vie (ex. 35 jours).
-- Sauvegarde immédiate, sur le serveur :
-  `docker exec $(docker ps -q -f name=rsa_backup) /usr/local/bin/backup.sh`
-- Copies locales : `docker run --rm -v rsa_backups:/b alpine ls -lh /b`
-- **Sans `BACKUP_PASSPHRASE`, les sauvegardes sont illisibles** : la garder hors de GitHub aussi.
+Tout se règle dans le back-office, **Paramètres › Sauvegardes** (aucune variable d'environnement, aucun
+secret GitHub) : activation, heure (heure du Gabon), durée de conservation sur le serveur, destination Google
+Cloud et phrase de chiffrement. Le worker (`rsa_worker`) exécute la sauvegarde chaque jour à l'heure réglée :
+
+1. copie de la base (`pg_dump`, format custom) et des fichiers enregistrés sur le serveur, **chiffrées**
+   (OpenPGP AES-256, `gpg`) avec la phrase de chiffrement ;
+2. copies gardées sur le serveur (volume `rsa_app-data`, dossier `backups/`) pendant la durée choisie ;
+3. si la destination est Google Cloud : envoi des deux fichiers dans le compartiment des sauvegardes
+   (`production/base/…`) et **copie incrémentale** des compartiments de stockage des photos et documents
+   (`production/fichiers/public|private/…`) : chaque nuit, seuls les nouveaux fichiers partent.
+
+Historique, « Sauvegarder maintenant » et « Tester la configuration » sont sur la même page. Un échec est
+signalé aux administrateurs (alerte « Système ») et sur le tableau de bord, avec un nouvel essai 30 minutes
+plus tard (3 par jour au plus). Si le worker était arrêté à l'heure prévue, la sauvegarde est rattrapée à son
+redémarrage.
+
+### 4.1 Préparer Google Cloud (une fois)
+
+1. **Compartiment dédié** (Cloud Storage › Créer) : par exemple `rsa-sauvegardes`, région
+   `europe-west1`, classe *Standard* ou *Nearline*, accès public **bloqué**, contrôle d'accès uniforme.
+2. **Cycle de vie** (onglet *Cycle de vie* du compartiment) : *Supprimer l'objet*, âge 35 jours,
+   **avec la condition « Le nom de l'objet commence par » `production/base/`**. Sans cette condition, la règle
+   effacerait aussi les copies des photos et documents (`production/fichiers/`), qui ne sont envoyées qu'une fois.
+3. Recommandé : *Protection* › suppression réversible (*soft delete*) 30 jours, sur ce compartiment **et**
+   sur ceux des photos et documents.
+4. **Compte de service** (IAM › Comptes de service › Créer) : `rsa-sauvegardes`, sans rôle au niveau du
+   projet. Dans le compartiment des sauvegardes › *Autorisations* › Accorder l'accès : ce compte, rôle
+   **« Créateur des objets Storage »** (`roles/storage.objectCreator`). Il écrit, mais ne peut ni lire ni
+   effacer : un serveur piraté ne peut pas détruire les sauvegardes. Créer une clé JSON pour ce compte.
+5. Pour copier les photos et documents, la clé du **stockage des fichiers** (Paramètres › Intégrations) doit
+   pouvoir lire ses deux compartiments : c'est déjà le cas si elle peut y écrire (« Administrateur des objets Storage »).
+6. Back-office › Paramètres › Sauvegardes : coller la clé JSON, le nom du compartiment, choisir l'heure, saisir
+   la phrase de chiffrement (`openssl rand -base64 32`), activer, **Enregistrer**, puis **Tester la configuration**
+   et **Sauvegarder maintenant**.
+
+**Conserver la phrase de chiffrement hors du système** (gestionnaire de mots de passe) : sans elle, les
+sauvegardes sont illisibles. Elle est enregistrée chiffrée avec `APP_SECRET` : pour remonter la base sur un
+nouveau serveur, il faut aussi le même `APP_SECRET` (sinon, ressaisir les clés dans le back-office).
+
+Copies sur le serveur : `docker run --rm -v rsa_app-data:/d alpine ls -lh /d/backups`
 
 ## 5. Restaurer une sauvegarde (à tester avant la mise en production)
 
 Sur le serveur, en root :
 
 ```bash
-# 1. Récupérer la sauvegarde (copie locale, ou : gcloud storage cp gs://<bucket>/production/<fichier> .)
-docker run --rm -v rsa_backups:/b -v "$PWD":/out alpine cp /b/<fichier>.dump.gpg /out/
+# 1. Récupérer la sauvegarde : copie du serveur…
+docker run --rm -v rsa_app-data:/d -v "$PWD":/out alpine cp /d/backups/<fichier>.dump.gpg /out/
+#    … ou depuis Google Cloud (compte ayant le droit de lecture) :
+#    gcloud storage cp gs://<compartiment>/production/base/<fichier>.dump.gpg .
 # 2. Déchiffrer (la phrase est demandée)
 gpg --decrypt --output restore.dump <fichier>.dump.gpg
 # 3. Arrêter l'application, restaurer, redémarrer
@@ -243,6 +269,13 @@ docker exec -i $(docker ps -q -f name=rsa_postgres) pg_restore --clean --if-exis
 docker service scale rsa_web=1 rsa_worker=1
 rm restore.dump <fichier>.dump.gpg
 ```
+
+Fichiers :
+
+- enregistrés sur le serveur : `gpg --decrypt <fichier>.tar.gpg | docker run --rm -i -v rsa_app-data:/d alpine tar -C /d -xf -` ;
+- sur Google Cloud : recopier `gs://<compartiment>/production/fichiers/private/` dans le compartiment privé et
+  `…/public/` dans le compartiment public (`gcloud storage rsync -r …`). Une copie suffixée `.vN` est une version
+  plus récente d'un fichier remplacé : la renommer sans le suffixe si c'est elle qu'il faut garder.
 
 Le critère d'acceptation §25 impose d'exécuter réellement cette procédure sur un environnement de
 staging avant la première mise en production, et d'en consigner le résultat.

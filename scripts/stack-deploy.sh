@@ -2,14 +2,12 @@
 # Déploie la pile Docker Swarm sur le VPS, À DISTANCE : exécuté par GitHub Actions (ou depuis un poste),
 # jamais sur le serveur. Le Docker du serveur est piloté par SSH (DOCKER_HOST=ssh://root@vps).
 #
-#   DOCKER_HOST=ssh://root@vps RSA_ENV_FILE=production.env BACKUP_PASSPHRASE=… \
+#   DOCKER_HOST=ssh://root@vps RSA_ENV_FILE=production.env \
 #     ./scripts/stack-deploy.sh docker.io/compte/rapide-services-auto 1.2.0
 #
 # Variables :
 #   DOCKER_HOST               Docker du serveur (ssh://utilisateur@hôte:port)
 #   RSA_ENV_FILE              fichier de configuration de production (contenu du secret PRODUCTION_ENV)
-#   BACKUP_PASSPHRASE         phrase de chiffrement des sauvegardes (obligatoire, 32 caractères minimum)
-#   GCS_BACKUP_CREDENTIALS    clé JSON du compte de service des sauvegardes (facultatif)
 #   STACK_NAME                nom de la pile (défaut rsa ; ex. rsa-staging)
 set -euo pipefail
 
@@ -21,8 +19,6 @@ IMAGE="${1:-}"; VERSION="${2:-}"
 [[ -n "$IMAGE" && "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ ]] || fail "Usage : stack-deploy.sh <docker.io/compte/depot> <version>"
 [[ -n "${DOCKER_HOST:-}" ]] || fail "DOCKER_HOST manquant (ex. ssh://root@vps)."
 [[ -f "${RSA_ENV_FILE:-}" ]] || fail "RSA_ENV_FILE : fichier de configuration introuvable."
-BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-}"
-[[ ${#BACKUP_PASSPHRASE} -ge 32 ]] || fail "BACKUP_PASSPHRASE manquante ou trop courte (32 caractères minimum)."
 STACK_NAME="${STACK_NAME:-rsa}"
 export STACK_NAME RSA_ENV_FILE="$(cd "$(dirname "$RSA_ENV_FILE")" && pwd)/$(basename "$RSA_ENV_FILE")"
 
@@ -43,17 +39,8 @@ APP_SECRET="${APP_SECRET:-}"; PROXY_SHARED_SECRET="${PROXY_SHARED_SECRET:-}"
 [[ ${#PROXY_SHARED_SECRET} -ge 32 ]] || fail "PROXY_SHARED_SECRET : 32 caractères minimum (le même que dans Nginx Proxy Manager)."
 [[ "${POSTGRES_PASSWORD:-}" =~ ^[A-Za-z0-9]{24,}$ ]] || fail "POSTGRES_PASSWORD : 24 lettres ou chiffres minimum."
 [[ -n "${POSTGRES_USER:-}" && -n "${POSTGRES_DB:-}" ]] || fail "POSTGRES_USER et POSTGRES_DB sont obligatoires."
-export APP_IMAGE="${IMAGE}:${VERSION}" BACKUP_IMAGE="${IMAGE}:backup-${VERSION}"
-
-# Secrets Swarm : fichiers temporaires (supprimés à la fin), nom suffixé par l'empreinte du contenu.
-work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-printf '%s' "$BACKUP_PASSPHRASE" > "$work/backup-passphrase"
-gcs="${GCS_BACKUP_CREDENTIALS:-}"; [[ -n "$gcs" ]] || gcs='{}'     # « {} » : pas de copie hors serveur
-printf '%s' "$gcs" > "$work/gcs-backup.json"
-chmod 600 "$work"/*
-digest() { sha256sum "$1" | cut -c1-12; }
-export BACKUP_PASSPHRASE_FILE="$work/backup-passphrase" BACKUP_PASSPHRASE_VERSION="$(digest "$work/backup-passphrase")"
-export GCS_BACKUP_FILE="$work/gcs-backup.json" GCS_BACKUP_VERSION="$(digest "$work/gcs-backup.json")"
+# Les sauvegardes sont exécutées par le worker et réglées dans le back-office (Paramètres › Sauvegardes).
+export APP_IMAGE="${IMAGE}:${VERSION}"
 
 say "Serveur Docker ${DOCKER_HOST#ssh://}"
 swarm="$(docker info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}')" || fail "Docker du serveur injoignable par SSH.
@@ -89,10 +76,10 @@ for _ in $(seq 1 60); do
 done
 deployed "${running:-}" && [[ "${replicas:-}" == "1/1" ]] || fail "Délai dépassé : voir « docker service ps ${web} » sur le serveur."
 
-# Anciennes versions des secrets : supprimées si plus utilisées (un secret utilisé est conservé par Swarm).
+# Secrets de l'ancien service de sauvegarde (remplacé par le worker, réglé dans le back-office) : nettoyage.
 for prefix in "${STACK_NAME}_backup_passphrase_" "${STACK_NAME}_gcs_backup_"; do
   docker secret ls --filter "name=$prefix" --format '{{.Name}}' | while read -r name; do
-    [[ "$name" == *"_${BACKUP_PASSPHRASE_VERSION}" || "$name" == *"_${GCS_BACKUP_VERSION}" ]] || docker secret rm "$name" >/dev/null 2>&1 || true
+    docker secret rm "$name" >/dev/null 2>&1 || true
   done
 done
 

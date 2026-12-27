@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Bell, BellRing, CalendarClock, Download, FileText, MessageSquare, PackageMinus, ShoppingBag, Star, Truck, Undo2, Volume2, VolumeX, Wallet, Wrench, X, type LucideProps,
+  Bell, BellRing, CalendarClock, DatabaseBackup, Download, FileText, MessageSquare, PackageMinus, ShoppingBag, Star, Truck, Undo2, Volume2, VolumeX, Wallet, Wrench, X, type LucideProps,
 } from 'lucide-react';
 import { ALERT_KINDS, type AlertKind, type StaffAlert } from '@/platform/alerts/kinds';
 import { buttonClass } from '@/ui/button';
@@ -28,6 +28,7 @@ const KIND_STYLE: Record<AlertKind, { icon: ComponentType<LucideProps>; tone: st
   intervention: { icon: Wrench, tone: 'bg-blue-100 text-blue-700' },
   delivery: { icon: Truck, tone: 'bg-orange-100 text-orange-700' },
   stock: { icon: PackageMinus, tone: 'bg-yellow-50 text-yellow-800' },
+  system: { icon: DatabaseBackup, tone: 'bg-danger-50 text-danger-700' },
 };
 
 interface InstallPrompt extends Event {

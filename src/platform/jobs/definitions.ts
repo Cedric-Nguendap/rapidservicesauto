@@ -29,6 +29,28 @@ export const jobDefinitions = {
     expireInSeconds: 60,
     cron: '* * * * *',
   }),
+  'backup.tick': define({
+    payload: z.object({}).strict(),
+    description: 'Lance la sauvegarde du jour dès que l’heure réglée dans Paramètres › Sauvegardes (heure du Gabon) est atteinte.',
+    retryLimit: 0,
+    retryDelaySeconds: 0,
+    retryBackoff: false,
+    expireInSeconds: 240,
+    cron: '*/5 * * * *',
+  }),
+  'backup.run': define({
+    payload: z.object({
+      trigger: z.enum(['scheduled', 'manual']),
+      day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+      requestedBy: z.uuid().nullable(),
+    }).strict(),
+    description: 'Sauvegarde complète : base de données, fichiers, copie hors serveur (une seule à la fois).',
+    // Pas de réessai automatique : un échec est signalé, le planificateur refait un essai 30 minutes plus tard.
+    retryLimit: 0,
+    retryDelaySeconds: 0,
+    retryBackoff: false,
+    expireInSeconds: 4 * 3600,
+  }),
   'system.cleanup': define({
     payload: z.object({}).strict(),
     description: 'Purge les compteurs de débit et les données techniques expirées.',

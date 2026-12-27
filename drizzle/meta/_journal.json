@@ -232,6 +232,13 @@
       "when": 1798328083909,
       "tag": "0032_credit_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798370552369,
+      "tag": "0033_backups",
+      "breakpoints": true
     }
   ]
 }

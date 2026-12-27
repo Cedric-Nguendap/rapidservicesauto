@@ -155,9 +155,8 @@ flowchart LR
 
   subgraph VPS["VPS dédié — Docker Compose"]
     WEB[web : Next.js standalone<br/>pages, Server Actions, webhooks]
-    WRK[worker : même image<br/>pg-boss, tâches planifiées]
+    WRK[worker : même image<br/>pg-boss, tâches planifiées,<br/>sauvegarde pg_dump + gpg]
     PG[(PostgreSQL 16<br/>volume persistant)]
-    BKP[backup : pg_dump planifié]
   end
 
   subgraph G["Google Cloud Storage"]
@@ -175,8 +174,7 @@ flowchart LR
   B -- 443 --> APACHE --> WEB
   WEB --> PG
   WRK --> PG
-  BKP --> PG
-  BKP --> GBKP
+  WRK --> GBKP
   WEB -- URL signées --> GPRIV
   B -- envoi direct via URL signée --> GPUB & GPRIV
   B -- images publiques --> GPUB
@@ -193,9 +191,8 @@ flowchart LR
 |---|---|---|
 | Nginx Proxy Manager | Déjà en place : domaine, certificat Let's Encrypt, HSTS, relais avec en-tête secret (`docker/proxy/nginx-proxy-manager.conf`) | 80 / 443 |
 | `web` | Migrations (verrou en base) puis `node server.js` (sortie `standalone` de Next.js), healthcheck `/api/health/live` | Port 4210 de l'hôte (3000 dans le conteneur) ; refuse toute requête sans l'en-tête secret du proxy |
-| `worker` | Même image, commande `node worker.js` : jobs pg-boss et tâches planifiées | Non |
+| `worker` | Même image, commande `node worker.js` : jobs pg-boss, tâches planifiées et sauvegarde quotidienne chiffrée (réglée dans Paramètres › Sauvegardes : `pg_dump` + `gpg`, copies locales avec rotation, compartiment GCS) | Non |
 | `postgres` | PostgreSQL 16, volume nommé, réseau overlay interne | **Non** (jamais exposé sur Internet) |
-| `backup` | `pg_dump` quotidien chiffré, copies locales avec rotation et, si configuré, bucket GCS | Non |
 
 Tous les services : `restart: unless-stopped`, rotation des journaux Docker, limites mémoire.
 
@@ -1071,10 +1068,9 @@ rapide-services-auto/
 │  └─ integration/                # Testcontainers : paiement, stock, webhooks
 ├─ docker/
 │  ├─ Dockerfile                  # multi-étapes : build Next.js standalone + worker, image finale node:alpine non-root
-│  ├─ proxy/nginx-proxy-manager.conf # bloc « Advanced » du Proxy Host NPM (relais, IP réelle, en-tête secret)
-│  └─ backup.sh                   # pg_dump chiffré → bucket GCS de sauvegarde
+│  └─ proxy/nginx-proxy-manager.conf # bloc « Advanced » du Proxy Host NPM (relais, IP réelle, en-tête secret)
 ├─ docker-compose.yml             # dev local : postgres, fake-gcs-server, mailpit
-├─ docker-stack.yml               # pile Swarm de production : web, worker, postgres, backup
+├─ docker-stack.yml               # pile Swarm de production : web, worker, postgres
 ├─ scripts/stack-deploy.sh        # déploiement à distance (exécuté par GitHub Actions)
 ├─ .env.example                   # documenté, sans secret (APP_URL, PROXY_SHARED_SECRET, DATABASE_URL, SMTP_*, TWILIO_*, PAWAPAY_*, GCS_*…)
 └─ .github/workflows/ci.yml
