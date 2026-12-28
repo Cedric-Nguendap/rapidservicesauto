@@ -1,6 +1,8 @@
+import { Download } from 'lucide-react';
 import type { Metadata } from 'next';
 import { formatBytes, getBackupOverview, PASSPHRASE_MIN, type BackupHealth, type BackupRun } from '@/modules/backups';
 import { requireStaff } from '@/modules/identity/session';
+import { ButtonLink } from '@/ui/button';
 import { can } from '@/platform/rbac';
 import { Alert, Card, DataTable, Details, formatDateTime, PageHeader, Pill, TabLinks, type Tone } from '@/ui/display';
 import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, SwitchField, TextArea, TextField } from '@/ui/form';
@@ -43,6 +45,28 @@ function content(run: BackupRun) {
   );
 }
 
+function Downloads({ run, stored }: { run: BackupRun; stored: Set<string> }) {
+  if (run.status !== 'succeeded') return <span className="text-steel-500">—</span>;
+  const files = [
+    { part: 'base', name: run.databaseFile, label: 'Base' },
+    { part: 'fichiers', name: run.filesFile, label: 'Fichiers' },
+  ].filter((f): f is { part: string; name: string; label: string } => !!f.name);
+  const available = files.filter((f) => stored.has(f.name));
+  if (!available.length) {
+    return <span className="text-xs text-steel-500">{run.offsite ? 'Supprimée du serveur · reste sur Google Cloud' : 'Supprimée du serveur'}</span>;
+  }
+  return (
+    <span className="flex flex-wrap gap-2">
+      {available.map((f) => (
+        <ButtonLink key={f.part} href={`/api/admin/sauvegardes/${run.id}/${f.part}`} download={f.name} variant="neutral" size="sm"
+          title={f.name} aria-label={`Télécharger ${f.label.toLowerCase()} du ${formatDateTime(run.startedAt)}`}>
+          <Download size={16} strokeWidth={1.75} aria-hidden="true" />{f.label}
+        </ButtonLink>
+      ))}
+    </span>
+  );
+}
+
 function HealthAlert({ health, lastError }: { health: BackupHealth; lastError: string | null }) {
   switch (health) {
     case 'disabled':
@@ -60,7 +84,7 @@ function HealthAlert({ health, lastError }: { health: BackupHealth; lastError: s
 
 export default async function BackupsPage() {
   const actor = await requireStaff('settings.read');
-  const { config, runs, lastSuccess, running, health, next, imminent } = await getBackupOverview(actor);
+  const { config, runs, lastSuccess, running, health, next, imminent, stored } = await getBackupOverview(actor);
   const editable = can(actor, 'settings.manage');
   const lastFailed = runs.find((r) => r.status !== 'running');
   return (
@@ -130,13 +154,19 @@ export default async function BackupsPage() {
           { header: 'Contenu', cell: content },
           { header: 'Destination', cell: (r) => <span className="font-mono text-xs">{r.destination}</span> },
           { header: 'Durée', align: 'right', cell: duration },
+          ...(editable ? [{ header: 'Télécharger', cell: (r: BackupRun) => <Downloads run={r} stored={stored} /> }] : []),
         ]} />
+        {editable && (
+          <p className="text-sm text-steel-600">
+            Les fichiers téléchargés restent chiffrés : la phrase de chiffrement est nécessaire pour les relire. Gardez-les en lieu sûr ; chaque téléchargement est inscrit au journal d’audit.
+          </p>
+        )}
       </Card>
 
       <Card title="Restaurer une sauvegarde">
         <ol className="list-decimal space-y-1 pl-5 text-sm text-steel-700">
-          <li>Récupérer le fichier <span className="font-mono">…-base-….dump.gpg</span> : sur le serveur (dossier <span className="font-mono">backups</span> des données de l’application) ou dans le compartiment Google Cloud.</li>
-          <li>Le déchiffrer avec la phrase de chiffrement : <span className="font-mono">gpg --decrypt --output restore.dump fichier.dump.gpg</span>.</li>
+          <li>Récupérer le fichier <span className="font-mono">…-base-….dump.gpg</span> : bouton « Base » de l’historique ci-dessus, ou dans le compartiment Google Cloud pour les copies plus anciennes.</li>
+          <li>Le déchiffrer avec la phrase de chiffrement : <span className="font-mono">gpg --decrypt --output restore.dump fichier.dump.gpg</span> (l’archive des fichiers : <span className="font-mono">gpg --decrypt fichier.tar.gpg | tar -x</span>).</li>
           <li>Arrêter l’application, restaurer avec <span className="font-mono">pg_restore</span>, redémarrer. Procédure complète : guide de déploiement, « Restaurer une sauvegarde ».</li>
         </ol>
         <p className="text-sm text-steel-600">Faites un essai de restauration sur une base de test au moins une fois : une sauvegarde jamais relue n’est pas une garantie.</p>

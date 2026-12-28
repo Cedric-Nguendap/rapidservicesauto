@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { ADMIN_STATE, feedback, hydrated, trackPageErrors } from './helpers';
 
@@ -60,6 +61,18 @@ test('sauvegardes : réglage, sauvegarde à la demande et historique', async ({ 
     await expect(admin.getByText('À jour')).toBeVisible();
   } else {
     await expect(row).toContainText(/Réussie|pg_dump introuvable/);
+  }
+
+  if (await row.getByText('Réussie').count()) {
+    // Téléchargement de la copie chiffrée de la base depuis l'historique.
+    const [download] = await Promise.all([admin.waitForEvent('download'), row.getByRole('link', { name: /Télécharger base/ }).click()]);
+    expect(download.suggestedFilename()).toMatch(/-base-\d{8}T\d{6}Z\.dump\.gpg$/);
+    const content = await readFile(await download.path());
+    // Message OpenPGP (premier octet : bit 7 levé), jamais le dump en clair (« PGDMP »).
+    expect(content[0]! & 0x80).toBe(0x80);
+    expect(content.subarray(0, 5).toString()).not.toBe('PGDMP');
+  } else {
+    await expect(row.getByRole('link', { name: /Télécharger/ })).toHaveCount(0);
   }
   await admin.screenshot({ path: 'test-results/sauvegardes.png', fullPage: true });
   errors.assertNone();

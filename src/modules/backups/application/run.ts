@@ -17,6 +17,7 @@ import { atLocal, backupHealth, coveredToday, dueDay, localDay, nextRun, STALE_R
 import { backupMirroredObjects, backupRuns } from '../infra/schema';
 import { getBackupConfig, getBackupConfigView, type BackupConfig } from './config';
 import { gcsOffsite, gcsSources, type OffsiteStore, type SourceBucket } from './destination';
+import { backupDir, storedBackupFiles } from './download';
 import { systemTools, type BackupTools, type Producer } from './tools';
 
 const log = createLogger({ service: 'backups' });
@@ -60,7 +61,7 @@ async function defaultDeps(config: BackupConfig): Promise<BackupDeps> {
   } else if (gcsStorage) {
     notes.push('Copie des fichiers Google Cloud désactivée.');
   }
-  return { tools: systemTools, offsite, sources, dir: path.join(dataDir(), 'backups'), dataRoot: dataDir(), prefix: getEnv().APP_ENV, notes };
+  return { tools: systemTools, offsite, sources, dir: backupDir(), dataRoot: dataDir(), prefix: getEnv().APP_ENV, notes };
 }
 
 const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
@@ -277,9 +278,11 @@ export interface BackupOverview {
   next: Date | null;
   /** L'heure réglée est passée et la sauvegarde du jour reste à faire : elle part dans les prochaines minutes. */
   imminent: boolean;
+  /** Copies encore présentes sur le serveur, donc téléchargeables. */
+  stored: Set<string>;
 }
 
-export async function getBackupOverview(actor: Actor, now = new Date()): Promise<BackupOverview> {
+export async function getBackupOverview(actor: Actor, now = new Date(), dir = backupDir()): Promise<BackupOverview> {
   const config = await getBackupConfigView(actor);
   const db = getDb();
   const runs = await db.select().from(backupRuns).orderBy(desc(backupRuns.startedAt)).limit(30);
@@ -290,6 +293,7 @@ export async function getBackupOverview(actor: Actor, now = new Date()): Promise
     config, runs, lastSuccess: lastSuccess ?? null, running: runs.some((r) => r.status === 'running'),
     health: backupHealth({ enabled: config.enabled && config.hasPassphrase, lastSuccess: lastSuccess?.finishedAt ?? null, lastStatus: (finished?.status as 'succeeded' | 'failed' | undefined) ?? null, now }),
     next, imminent: !!next && next.getTime() <= now.getTime(),
+    stored: await storedBackupFiles(dir),
   };
 }
 

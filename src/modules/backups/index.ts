@@ -3,6 +3,7 @@ export {
   runBackup, runDueBackups, requestBackupNow, getBackupOverview, backupWarning, testBackupConfig,
   type BackupDeps, type BackupOverview, type BackupRun, type DepsResolver, type RunInput,
 } from './application/run';
+export { openBackupFile, storedBackupFiles, backupDir, BACKUP_PARTS, type BackupDownload, type BackupPart } from './application/download';
 export type { BackupTools, Producer } from './application/tools';
 export type { OffsiteStore, SourceBucket } from './application/destination';
 export { formatBytes, localDay, type BackupHealth } from './domain/schedule';

@@ -6,12 +6,13 @@ import { text } from 'node:stream/consumers';
 import { desc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { staffAlerts } from '@/platform/alerts/schema';
+import { auditLogs } from '@/platform/audit/schema';
 import { getDb } from '@/platform/db/client';
 import { integrationConfigs } from '@/platform/integrations/schema';
 import { systemActor, type Actor } from '@/platform/rbac';
 import { backupMirroredObjects, backupRuns } from './infra/schema';
 import {
-  getBackupConfig, getBackupOverview, requestBackupNow, runBackup, runDueBackups, saveBackupConfig, testBackupConfig,
+  getBackupConfig, getBackupOverview, openBackupFile, requestBackupNow, runBackup, runDueBackups, saveBackupConfig, testBackupConfig,
   type BackupConfigInput, type BackupDeps, type BackupTools, type OffsiteStore, type RunInput, type SourceBucket,
 } from './index';
 
@@ -261,5 +262,33 @@ describe('back-office', () => {
     expect(overview).toMatchObject({ health: 'ok', running: false });
     expect(overview.lastSuccess?.status).toBe('succeeded');
     expect(overview.next).toBeInstanceOf(Date);
+  });
+
+  it('télécharge les copies chiffrées encore sur le serveur, et le trace', async () => {
+    const runId = (await runBackup({ trigger: 'manual' }, deps()))!;
+    const run = await lastRun();
+    const backups = path.join(dir, 'backups');
+    expect((await getBackupOverview(root, new Date(), backups)).stored.has(run.databaseFile!)).toBe(true);
+
+    await expect(openBackupFile(viewer, runId, 'base', backups)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const base = await openBackupFile(root, runId, 'base', backups);
+    expect(base).toMatchObject({ filename: run.databaseFile });
+    expect(await text(base.stream)).toBe(`ENC[${PASS.length}]:PGDMP base`);
+    const files = await openBackupFile(root, runId, 'fichiers', backups);
+    expect(await text(files.stream)).toBe(`ENC[${PASS.length}]:TAR media`);
+    const audit = await getDb().select().from(auditLogs).where(eq(auditLogs.entityId, runId));
+    expect(audit.map((a) => a.action)).toEqual(['backup.downloaded', 'backup.downloaded']);
+
+    // Copie supprimée par la rotation : plus proposée, et un message clair si le lien est rouvert.
+    await rm(path.join(backups, run.databaseFile!));
+    expect((await getBackupOverview(root, new Date(), backups)).stored.has(run.databaseFile!)).toBe(false);
+    await expect(openBackupFile(root, runId, 'base', backups)).rejects.toThrow(/reste disponible dans le compartiment Google Cloud/);
+  });
+
+  it('ne propose rien pour une sauvegarde en échec ou inconnue', async () => {
+    failDump = true;
+    const failed = (await runBackup({ trigger: 'manual' }, deps()))!;
+    await expect(openBackupFile(root, failed, 'base', path.join(dir, 'backups'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(openBackupFile(root, '00000000-0000-7000-8000-000000000000', 'base', path.join(dir, 'backups'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

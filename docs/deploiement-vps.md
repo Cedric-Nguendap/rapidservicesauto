@@ -257,7 +257,7 @@ Copies sur le serveur : `docker run --rm -v rsa_app-data:/d alpine ls -lh /d/bac
 Sur le serveur, en root :
 
 ```bash
-# 1. Récupérer la sauvegarde : copie du serveur…
+# 1. Récupérer la sauvegarde : bouton « Base » de l'historique (Paramètres › Sauvegardes), copie du serveur…
 docker run --rm -v rsa_app-data:/d -v "$PWD":/out alpine cp /d/backups/<fichier>.dump.gpg /out/
 #    … ou depuis Google Cloud (compte ayant le droit de lecture) :
 #    gcloud storage cp gs://<compartiment>/production/base/<fichier>.dump.gpg .

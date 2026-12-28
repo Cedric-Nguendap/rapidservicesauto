@@ -62,6 +62,11 @@ documents), chiffrée, chaque jour à l'heure choisie (**heure du Gabon**). Rien
 - Un échec déclenche une alerte « Système » pour les administrateurs, un bandeau sur le tableau de bord et un
   nouvel essai 30 minutes plus tard (3 par jour au plus). Le bandeau apparaît aussi si aucune sauvegarde n'a
   réussi depuis 36 heures.
+- **Télécharger** : dans l'**Historique**, les boutons **Base** et **Fichiers** d'une sauvegarde réussie
+  téléchargent ses copies, telles quelles : chiffrées, donc illisibles sans la phrase de chiffrement. Seules les
+  copies encore sur le serveur sont proposées (durée de conservation) ; les plus anciennes restent dans le
+  compartiment Google Cloud. Réservé à ceux qui règlent les paramètres ; chaque téléchargement est inscrit au
+  journal d'audit. Ranger le fichier en lieu sûr (disque externe, coffre) : c'est une copie de toutes les données.
 - Changer la phrase de chiffrement ne touche pas aux sauvegardes déjà faites : garder l'ancienne pour les relire.
 - Restaurer : encadré « Restaurer une sauvegarde » de la page et guide de déploiement, §5. Faire un essai de
   restauration sur une base de test au moins une fois.
