@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -20,8 +21,12 @@ afterAll(async () => {
 });
 
 const decrypt = (file: string, passphrase: string) => {
+  // Dossier gpg créé d'avance : absent, gpg déchiffre quand même mais termine en erreur (code 2).
   const home = path.join(dir, `home-${Math.random().toString(36).slice(2)}`);
-  return spawnSync('gpg', ['--batch', '--quiet', '--homedir', home, '--pinentry-mode', 'loopback', '--passphrase', passphrase, '--decrypt', file]);
+  mkdirSync(home, { mode: 0o700 });
+  const result = spawnSync('gpg', ['--batch', '--quiet', '--homedir', home, '--pinentry-mode', 'loopback', '--passphrase', passphrase, '--decrypt', file]);
+  spawnSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent']);
+  return result;
 };
 
 describe.skipIf(!hasTar)('sortie des commandes', () => {
