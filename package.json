@@ -23,6 +23,7 @@
     "db:migrate": "tsx --env-file=.env src/platform/db/migrate-cli.ts",
     "seed:demo": "tsx --conditions=react-server --env-file=.env src/cli/seed-demo.ts",
     "admin:create": "tsx --conditions=react-server --env-file=.env src/cli/create-admin.ts",
+    "backup:restore": "tsx --conditions=react-server --env-file=.env src/cli/restore-backup.ts",
     "db:studio": "drizzle-kit studio",
     "test:e2e": "playwright test"
   },

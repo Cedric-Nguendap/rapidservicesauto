@@ -164,10 +164,14 @@ export default async function BackupsPage() {
       </Card>
 
       <Card title="Restaurer une sauvegarde">
+        <p className="text-sm text-steel-700">
+          Une commande remet tout le système dans l’état d’une sauvegarde : base de données et fichiers du serveur. Elle vérifie d’abord le
+          fichier et la phrase de chiffrement, demande confirmation, puis bascule en quelques secondes ; l’ancienne base est gardée sous un autre nom.
+        </p>
         <ol className="list-decimal space-y-1 pl-5 text-sm text-steel-700">
-          <li>Récupérer le fichier <span className="font-mono">…-base-….dump.gpg</span> : bouton « Base » de l’historique ci-dessus, ou dans le compartiment Google Cloud pour les copies plus anciennes.</li>
-          <li>Le déchiffrer avec la phrase de chiffrement : <span className="font-mono">gpg --decrypt --output restore.dump fichier.dump.gpg</span> (l’archive des fichiers : <span className="font-mono">gpg --decrypt fichier.tar.gpg | tar -x</span>).</li>
-          <li>Arrêter l’application, restaurer avec <span className="font-mono">pg_restore</span>, redémarrer. Procédure complète : guide de déploiement, « Restaurer une sauvegarde ».</li>
+          <li>Arrêter le worker : <span className="font-mono">docker service scale rsa_worker=0</span>.</li>
+          <li>Dans le conteneur web : <span className="font-mono">node dist/restore-backup.js --derniere</span> (ou le chemin d’un fichier téléchargé ci-dessus).</li>
+          <li>Redémarrer l’application et le worker, puis lancer « Sauvegarder maintenant ». Procédure complète : guide de déploiement, « Restaurer une sauvegarde ».</li>
         </ol>
         <p className="text-sm text-steel-600">Faites un essai de restauration sur une base de test au moins une fois : une sauvegarde jamais relue n’est pas une garantie.</p>
       </Card>

@@ -254,25 +254,74 @@ Copies sur le serveur : `docker run --rm -v rsa_app-data:/d alpine ls -lh /d/bac
 
 ## 5. Restaurer une sauvegarde (à tester avant la mise en production)
 
-Sur le serveur, en root :
+Une seule commande remet **tout le système** dans l'état de la sauvegarde : la base de données (vidée
+puis remplie par la copie) et les fichiers enregistrés sur le serveur (archive de la même sauvegarde).
+
+Ce qu'elle fait, dans l'ordre :
+
+1. déchiffre et vérifie la copie (`pg_restore --list`) : une phrase fausse ou un fichier abîmé arrête tout
+   ici, **rien n'est modifié** ;
+2. demande de confirmer en tapant le nom de la base (sauf `--oui`) ;
+3. restaure la copie dans une base neuve, à côté de l'actuelle, puis la met au niveau de la version de
+   l'application (migrations) : une sauvegarde ancienne se restaure donc aussi ;
+4. bascule en quelques secondes : connexions coupées, base actuelle renommée `<base>_avant_<date>` (gardée
+   par sécurité), base restaurée renommée à sa place ;
+5. remplace le dossier `media/` par celui de l'archive (l'ancien est gardé : `media.avant-restauration-<date>`) ;
+6. efface la copie déchiffrée.
+
+Phrase de chiffrement : variable `BACKUP_PASSPHRASE`, sinon celle enregistrée dans Paramètres › Sauvegardes
+(lue dans la base actuelle), sinon elle est demandée à l'écran.
+
+### Sur le serveur (production)
 
 ```bash
-# 1. Récupérer la sauvegarde : bouton « Base » de l'historique (Paramètres › Sauvegardes), copie du serveur…
-docker run --rm -v rsa_app-data:/d -v "$PWD":/out alpine cp /d/backups/<fichier>.dump.gpg /out/
-#    … ou depuis Google Cloud (compte ayant le droit de lecture) :
-#    gcloud storage cp gs://<compartiment>/production/base/<fichier>.dump.gpg .
-# 2. Déchiffrer (la phrase est demandée)
-gpg --decrypt --output restore.dump <fichier>.dump.gpg
-# 3. Arrêter l'application, restaurer, redémarrer
-docker service scale rsa_web=0 rsa_worker=0
-docker exec -i $(docker ps -q -f name=rsa_postgres) pg_restore --clean --if-exists --no-owner -U rsa -d rsa < restore.dump
-docker service scale rsa_web=1 rsa_worker=1
-rm restore.dump <fichier>.dump.gpg
+# Sauvegardes présentes sur le serveur (sans argument : liste et aide)
+docker exec -it $(docker ps -q -f name=rsa_web | head -1) node dist/restore-backup.js
+
+# 1. Arrêter le worker (aucune tâche ni sauvegarde pendant la bascule)
+docker service scale rsa_worker=0
+# 2. Restaurer la plus récente (ou indiquer un fichier : /app/data/backups/<fichier>.dump.gpg)
+docker exec -it $(docker ps -q -f name=rsa_web | head -1) node dist/restore-backup.js --derniere
+# 3. Redémarrer
+docker service update --force rsa_web
+docker service scale rsa_worker=1
 ```
 
-Fichiers :
+Options : `--fichiers <archive>.tar.gpg` (par défaut : celle de la même sauvegarde, si elle existe),
+`--sans-fichiers` (base seule), `--supprimer-ancienne` (ne pas garder l'ancienne base), `--oui` (sans
+confirmation), `--aide`.
 
-- enregistrés sur le serveur : `gpg --decrypt <fichier>.tar.gpg | docker run --rm -i -v rsa_app-data:/d alpine tar -C /d -xf -` ;
+Restaurer un fichier venu d'ailleurs (téléchargé depuis le back-office, ou depuis Google Cloud avec un compte
+ayant le droit de lecture : `gcloud storage cp gs://<compartiment>/production/base/<fichier>.dump.gpg .`) :
+
+```bash
+docker cp <fichier>.dump.gpg $(docker ps -q -f name=rsa_web | head -1):/app/data/backups/
+docker exec -it $(docker ps -q -f name=rsa_web | head -1) node dist/restore-backup.js /app/data/backups/<fichier>.dump.gpg
+```
+
+**Serveur neuf** (le précédent est perdu) : déployer la pile avec le **même `APP_SECRET`** (sinon les clés
+enregistrées dans le back-office sont à ressaisir), copier la sauvegarde comme ci-dessus, restaurer : la phrase
+est demandée puisque la base neuve n'en contient pas.
+
+Une fois tout vérifié, supprimer l'ancienne base :
+`docker exec -it $(docker ps -q -f name=rsa_postgres) psql -U <POSTGRES_USER> -d postgres -c 'DROP DATABASE "<base>_avant_<date>";'`
+et l'ancien dossier : `docker run --rm -v rsa_app-data:/d alpine rm -rf /d/media.avant-restauration-<date>`.
+
+### Sur un poste de développement
+
+```bash
+pnpm backup:restore -- <chemin>/<fichier>.dump.gpg   # base de .env (DATABASE_URL) et dossier DATA_DIR
+pnpm backup:restore -- --derniere
+```
+
+Utile pour examiner une sauvegarde de production en local (bouton « Base » de l'historique). Outils :
+`gpg` (fourni par Git pour Windows) et `pg_restore` 16 ; sans client PostgreSQL installé, `pg_restore` est
+lancé dans un conteneur `postgres:16-alpine` (Docker Desktop démarré). L'utilisateur de la base doit pouvoir
+créer des bases (c'est le cas de `POSTGRES_USER` des images officielles).
+
+### Photos et documents sur Google Cloud
+
+Ils ne sont pas touchés par la commande (ils sont restés dans leurs compartiments). S'il faut les remettre :
 - sur Google Cloud : recopier `gs://<compartiment>/production/fichiers/private/` dans le compartiment privé et
   `…/public/` dans le compartiment public (`gcloud storage rsync -r …`). Une copie suffixée `.vN` est une version
   plus récente d'un fichier remplacé : la renommer sans le suffixe si c'est elle qu'il faut garder.

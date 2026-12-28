@@ -47,7 +47,7 @@ COPY --from=build --chown=node:node /app/drizzle ./drizzle
 # Outils des sauvegardes (Paramètres › Sauvegardes, exécutées par le worker) : pg_dump 16 et ses
 # bibliothèques, gpg pour le chiffrement (tar est fourni par l'image). La construction échoue si pg_dump
 # ne démarre pas.
-COPY --from=pgtools /usr/local/bin/pg_dump /usr/local/bin/pg_dump
+COPY --from=pgtools /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/
 COPY --from=pgtools /usr/local/lib/libpq.so.5* /usr/local/lib/
 RUN apk add --no-cache gnupg zstd-libs lz4-libs zlib krb5-libs libldap tini \
  && pg_dump --version && gpg --version | head -n 1

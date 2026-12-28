@@ -68,7 +68,9 @@ documents), chiffrée, chaque jour à l'heure choisie (**heure du Gabon**). Rien
   compartiment Google Cloud. Réservé à ceux qui règlent les paramètres ; chaque téléchargement est inscrit au
   journal d'audit. Ranger le fichier en lieu sûr (disque externe, coffre) : c'est une copie de toutes les données.
 - Changer la phrase de chiffrement ne touche pas aux sauvegardes déjà faites : garder l'ancienne pour les relire.
-- Restaurer : encadré « Restaurer une sauvegarde » de la page et guide de déploiement, §5. Faire un essai de
+- Restaurer : une commande remet tout le système dans l'état d'une sauvegarde (base de données et fichiers du
+  serveur), `node dist/restore-backup.js --derniere` sur le serveur ou `pnpm backup:restore` en développement.
+  L'ancienne base est gardée sous un autre nom. Procédure : guide de déploiement, §5. Faire un essai de
   restauration sur une base de test au moins une fois.
 
 ## 2. Personnel et rôles
