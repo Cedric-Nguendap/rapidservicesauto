@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { getEnv } from '@/platform/config/env';
 
 /**
@@ -39,7 +39,9 @@ function run(command: string, args: string[], env?: Record<string, string>): Pro
       reject(new Error(error.code === 'ENOENT' ? `${command} introuvable sur le serveur (image Docker à jour ?)` : error.message)));
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${command} a échoué (code ${code}) : ${stderr.trim().split('\n').slice(-3).join(' ') || 'sans message'}`))));
   });
-  return { stream: child.stdout, stdin: child.stdin, done };
+  // Lu tout de suite : Node jette la sortie d'une commande terminée avant qu'on ait commencé à la lire
+  // (une petite archive tar finit avant que gpg soit prêt). Le tampon intermédiaire garde la contre-pression.
+  return { stream: child.stdout.pipe(new PassThrough()), stdin: child.stdin, done };
 }
 
 /** Connexion de pg_dump par variables PG* : le mot de passe n'apparaît pas dans la liste des processus. */

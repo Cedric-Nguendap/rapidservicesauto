@@ -173,6 +173,12 @@ describe('exécution d’une sauvegarde', () => {
     expect((await getBackupOverview(root)).health).toBe('failed');
   });
 
+  it('refuse une copie vide (commande sans sortie)', async () => {
+    await runBackup({ trigger: 'manual' }, deps({ tools: { ...tools, archive: () => ({ stream: Readable.from([]), done: Promise.resolve() }) } }));
+    expect(await lastRun()).toMatchObject({ status: 'failed', error: 'Copie vide : la commande n’a rien produit.' });
+    expect((await readdir(path.join(dir, 'backups'))).filter((name) => name.endsWith('.partial'))).toEqual([]);
+  });
+
   it('enregistre aussi une configuration inutilisable comme un échec', async () => {
     await runBackup({ trigger: 'manual' }, () => {
       throw new Error('Clé Google Cloud illisible');

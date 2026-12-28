@@ -24,6 +24,21 @@ const decrypt = (file: string, passphrase: string) => {
   return spawnSync('gpg', ['--batch', '--quiet', '--homedir', home, '--pinentry-mode', 'loopback', '--passphrase', passphrase, '--decrypt', file]);
 };
 
+describe.skipIf(!hasTar)('sortie des commandes', () => {
+  it('garde la sortie d’une commande terminée avant d’être lue', async () => {
+    await mkdir(path.join(dir, 'rapide', 'media'), { recursive: true });
+    await writeFile(path.join(dir, 'rapide', 'media', 'photo.webp'), 'image');
+    const producer = systemTools.archive(path.join(dir, 'rapide'), 'media');
+    await producer.done; // tar a fini : personne n'a encore lu sa sortie
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const chunks: Buffer[] = [];
+    for await (const chunk of producer.stream) chunks.push(chunk as Buffer);
+    const archive = Buffer.concat(chunks);
+    expect(archive.length).toBeGreaterThan(512);
+    expect(archive.includes(Buffer.from('photo.webp'))).toBe(true);
+  });
+});
+
 describe.skipIf(!hasGpg)('chiffrement des sauvegardes (gpg)', () => {
   it('produit un fichier OpenPGP relisible avec la phrase, et seulement avec elle', async () => {
     const file = path.join(dir, 'base.dump.gpg');

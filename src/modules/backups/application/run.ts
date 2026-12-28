@@ -1,7 +1,7 @@
 import 'server-only';
 import { access, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { and, desc, eq, gte, lt, or } from 'drizzle-orm';
 import { raiseAlert } from '@/platform/alerts';
 import { recordAudit } from '@/platform/audit';
@@ -70,9 +70,17 @@ const exists = (file: string) => access(file).then(() => true, () => false);
 /** Produit un fichier chiffré ; écrit sous un nom provisoire, renommé seulement s'il est complet. */
 async function produce(tools: BackupTools, producer: Producer, passphrase: string, file: string): Promise<number> {
   const partial = `${file}.partial`;
+  let bytes = 0;
+  const counted = producer.stream.pipe(new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      bytes += chunk.length;
+      callback(null, chunk);
+    },
+  }));
   // On attend la fin des deux commandes, même en cas d'échec, avant d'effacer le fichier provisoire.
-  const [encrypted, produced] = await Promise.allSettled([tools.encrypt(producer.stream, passphrase, partial), producer.done]);
-  const failure = [produced, encrypted].find((r) => r.status === 'rejected');
+  const [encrypted, produced] = await Promise.allSettled([tools.encrypt(counted, passphrase, partial), producer.done]);
+  const empty = { status: 'rejected' as const, reason: new Error('Copie vide : la commande n’a rien produit.') };
+  const failure = [produced, encrypted].find((r) => r.status === 'rejected') ?? (bytes === 0 ? empty : undefined);
   if (failure) {
     await rm(partial, { force: true });
     throw failure.reason;
